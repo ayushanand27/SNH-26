@@ -620,6 +620,9 @@ pub enum AbstainReason {
     LowEvidence,
     /// The output check found a problem that blocks the answer.
     OutputCheck,
+    /// The next model call could have pushed the question over its rupee
+    /// budget, so it was not made (see [`crate::budget`]).
+    Budget,
 }
 
 /// The decision to show [`ABSTAIN_MESSAGE`] instead of the answer.

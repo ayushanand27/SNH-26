@@ -69,3 +69,12 @@ fn response_round_trips_through_json() {
     let back: ChatResponse = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
     assert_eq!(back, r);
 }
+
+#[test]
+fn prompt_bytes_counts_utf8_bytes_of_roles_and_contents() {
+    // "system" 6 + "Be brief." 9 + "user" 4 + "Best time to sow wheat?" 23 = 42.
+    assert_eq!(req().prompt_bytes(), 42);
+    // Each Devanagari code point is 3 bytes in UTF-8: "user" 4 + 5 × 3 = 19.
+    let hi = ChatRequest::new("m", vec![Message::user("गेहूं")], 1, 0.0);
+    assert_eq!(hi.prompt_bytes(), 19);
+}

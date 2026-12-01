@@ -69,6 +69,15 @@ pub struct Tier {
     pub requests_per_day: u32,
 }
 
+/// The hard spending limit for one question.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Budget {
+    /// Rupees one question may be billed, over every model call it makes.
+    /// See [`crate::budget`] for the check made before each call.
+    pub max_inr_per_question: f64,
+}
+
 /// Where data, results and the cache live, relative to the repo root.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -116,6 +125,8 @@ pub struct Settings {
     pub tiers: BTreeMap<String, Tier>,
     /// File locations.
     pub paths: Paths,
+    /// Per-question spending limit.
+    pub budget: Budget,
     /// API keys, filled from the environment, never from `config.toml`.
     #[serde(skip)]
     pub keys: Keys,
@@ -129,6 +140,12 @@ impl Settings {
     pub fn validate(&self) -> Result<(), ConfigError> {
         if self.usd_to_inr <= 0.0 {
             return Err(ConfigError::Invalid("usd_to_inr must be above 0".into()));
+        }
+        let limit = self.budget.max_inr_per_question;
+        if !(limit.is_finite() && limit > 0.0) {
+            return Err(ConfigError::Invalid(
+                "budget.max_inr_per_question must be a number above 0".into(),
+            ));
         }
         if self.tiers.is_empty() {
             return Err(ConfigError::Invalid("at least one tier is needed".into()));

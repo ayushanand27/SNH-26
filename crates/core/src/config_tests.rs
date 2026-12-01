@@ -134,3 +134,55 @@ fn zero_price_is_rejected() {
     let err = load(&path, &dir.path().join("none.env"), &empty_env, false).unwrap_err();
     assert!(matches!(err, ConfigError::Invalid(_)), "{err}");
 }
+
+#[test]
+fn real_config_has_a_positive_question_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = load(
+        &real_config(),
+        &dir.path().join("none.env"),
+        &empty_env,
+        false,
+    )
+    .unwrap();
+    assert!(s.budget.max_inr_per_question > 0.0);
+}
+
+/// The real config with the budget line replaced by `line`.
+fn load_with_budget_line(line: &str) -> Result<Settings, ConfigError> {
+    let dir = tempfile::tempdir().unwrap();
+    let text = std::fs::read_to_string(real_config()).unwrap();
+    let start = text.find("max_inr_per_question").unwrap();
+    let end = start + text[start..].find('\n').unwrap();
+    let bad = format!("{}{line}{}", &text[..start], &text[end..]);
+    let path = dir.path().join("bad.toml");
+    std::fs::write(&path, bad).unwrap();
+    load(&path, &dir.path().join("none.env"), &empty_env, false)
+}
+
+#[test]
+fn zero_negative_nan_or_infinite_budget_is_rejected() {
+    for line in [
+        "max_inr_per_question = 0.0",
+        "max_inr_per_question = -0.5",
+        "max_inr_per_question = nan",
+        "max_inr_per_question = inf",
+    ] {
+        let err = load_with_budget_line(line).unwrap_err();
+        assert!(matches!(err, ConfigError::Invalid(_)), "{line}: {err}");
+    }
+}
+
+#[test]
+fn missing_budget_fails_to_load() {
+    // Fail closed: no budget means no run, never an unlimited one.
+    let dir = tempfile::tempdir().unwrap();
+    let text = std::fs::read_to_string(real_config()).unwrap();
+    let start = text.find("[budget]").unwrap();
+    let end = start + text[start..].find("\n\n").unwrap_or(text.len() - start);
+    let bad = format!("{}{}", &text[..start], &text[end..]);
+    let path = dir.path().join("bad.toml");
+    std::fs::write(&path, bad).unwrap();
+    let err = load(&path, &dir.path().join("none.env"), &empty_env, false).unwrap_err();
+    assert!(matches!(err, ConfigError::Parse(_)), "{err}");
+}
