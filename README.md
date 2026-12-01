@@ -47,19 +47,19 @@ The full statement is in [docs/PROBLEM.md](docs/PROBLEM.md).
 | Execution | Executor walks the DAG in topological order and records every node | `crates/app/src/executor.rs` |
 | Confidence check | Majority vote over sampled answers; agreement share is the confidence | `crates/core/src/confidence.rs` |
 | Escalation / termination | Escalate one step up the ladder when agreement is below threshold and budget remains; otherwise stop with a recorded `stop_reason` | `confidence.rs`, `plan.rs`, `executor.rs` |
-| Which model should run | Ladder T1 → T3 → T2, sorted by price | `plan.rs` (`escalation_ladder`) |
+| Which model should run | Ladder T1 → T3, sorted by price | `plan.rs` (`escalation_ladder`) |
 | Whether retrieval is necessary | `Retrieve` node only in Moderate and HighRisk plans; BM25 over Kisan Call Centre answers | `plan.rs`, `crates/core/src/bm25.rs` |
 | Whether vision/audio is required | Text questions: decided "not needed" and recorded. No vision model is built. Hindi audio input is optional and on the cut list | `estimator.rs`, [docs/PLAN.md](docs/PLAN.md) |
 | Whether an external tool is invoked | Dose gate (label-table lookup with unit conversion) and BM25 retrieval. Weather tool is on the cut list | `crates/core/src/dose.rs`, `bm25.rs` |
-| Whether another model verifies | `Verify` node with a different model family (T2 Qwen checks T3 gpt-oss) in HighRisk | `plan.rs` |
+| Whether another model verifies | `Verify` node: a second model (T1) judges the T3 answer in HighRisk; on rejection T3 retries with the objection | `plan.rs`, `executor.rs` |
 | How much budget to allocate | `Plan.budget_inr` per route | `plan.rs` |
 | When to stop reasoning | `Stop` node, confidence rule, budget rule, dose gate | `plan.rs`, `executor.rs` |
-| At least 3 components/models | 3 LLM tiers + BM25 retrieval + dose gate | `config.toml`, `bm25.rs`, `dose.rs` |
+| At least 3 components/models | 2 LLM tiers (T1, T3) + LLM judge votes + BM25 retrieval + dose gate | `config.toml`, `bm25.rs`, `dose.rs` |
 | Dynamic routing | Route and plan chosen per question | `estimator.rs`, `plan.rs` |
 | Confidence estimation | Vote agreement; calibration measured with ECE | `confidence.rs`, `crates/core/src/eval.rs` |
 | Cost/latency tracking | Every call logged with tokens (reasoning included), ms, USD, INR and the DAG node | `crates/core/src/cost.rs`, `results/calls.jsonl` |
-| Automatic escalation | Cascade up the ladder on low agreement | `confidence.rs`, `executor.rs` |
-| Measurable improvement over a fixed pipeline | Replay against always-T1, always-T3, always-T2, cascade and oracle on a frozen test split with bootstrap CIs | `eval.rs` |
+| Automatic escalation | One step up the ladder on low agreement (at the top, one retry with the judge's objection) | `confidence.rs`, `executor.rs` |
+| Measurable improvement over a fixed pipeline | Replay against always-T1, always-T3, cascade and oracle on a frozen test split with bootstrap CIs | `eval.rs` |
 
 ## Architecture
 
@@ -72,14 +72,13 @@ flowchart TD
         R[BM25 retrieval<br/>KCC corpus]
         T1[T1 gpt-oss-20b]
         T3[T3 gpt-oss-120b]
-        T2[T2 qwen3.8-27b]
         SC[Self-check<br/>sampled answers]
         V[Cross-model verify]
         DG[Dose gate<br/>unit conversion + label table]
     end
     GG --> EX
     EX --> CC{Confidence check<br/>vote agreement vs threshold}
-    CC -->|low and budget left| ESC[Escalate one step<br/>T1 → T3 → T2]
+    CC -->|low and budget left| ESC[Escalate one step<br/>T1 → T3]
     ESC --> EX
     CC -->|confident or budget spent| STOP[Stop]
     DG -->|Unsafe or Unknown| HELP[Remove dose<br/>show KCC helpline 1800-180-1551]
@@ -103,7 +102,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 |-------|------|------------|---------------------------|------------------------|
 | Easy | Short factual question, no chemical or dose | Answer(T1) → Stop | about 120 ms | TBD after run |
 | Moderate | Needs local context or several parts | Retrieve(BM25) → Answer(T1) → SelfCheck(T1 samples) → Stop, escalate if agreement is low | about 600 ms | TBD after run |
-| HighRisk | Any pesticide, chemical or dose | Retrieve → Answer(T3) → Verify(T2) → DoseGate → Stop | about 2.5 s | TBD after run |
+| HighRisk | Any pesticide, chemical or dose | Retrieve → Answer(T3) → Verify(T1) → DoseGate → Stop; on rejection T3 retries once with the objection | about 2.5 s | TBD after run |
 
 The latency column on the left is the example in the problem statement, not our measurement. Groq latency depends on load, reasoning effort and output length.
 
@@ -115,9 +114,9 @@ All models are served by Groq. Prices are USD per 1M tokens, read from Groq's mo
 |------|-------|-----------:|------------:|---------------------------:|------|
 | T1 | `openai/gpt-oss-20b` | 0.075 | 0.30 | $0.000225 = ₹0.02078 | Cheap first answer, self-check samples |
 | T3 | `openai/gpt-oss-120b` | 0.15 | 0.60 | $0.000450 = ₹0.04156 | Stronger answer, first escalation step |
-| T2 | `qwen/qwen3.8-27b` (preview) | 0.80 | 4.00 | $0.002800 = ₹0.25858 | Different-family verifier, last resort |
+| ~~T2~~ | `qwen/qwen3.8-27b` (preview) | 0.80 | 4.00 | $0.002800 = ₹0.25858 | **Dropped 1 Dec 2026** (cost, preview status) |
 
-**Note on the names.** T2 was planned as the middle tier, but Groq prices it above T3. So escalation is ordered by measured price (input price + output price): **T1 (0.375) → T3 (0.75) → T2 (4.80)**. T2 is a Groq preview model that may be removed at short notice. Whether to keep it is an open decision in [docs/PLAN.md](docs/PLAN.md).
+**Note on the names.** T2 was planned as the middle tier, but Groq prices it above T3 and it is a preview model, so it was dropped from `config.toml` on 1 Dec 2026. The ladder is now **T1 (0.375) → T3 (0.75)**, and in HighRisk T1 judges the T3 answer. Tier names keep their meaning, so T2 is simply absent.
 
 Free-tier limits per model (from `config.toml` and Groq's rate-limits page): 30 requests/min, 8,000 tokens/min, 1,000 requests/day. The research notes also record 200,000 tokens/day.
 
@@ -147,25 +146,28 @@ cargo test --workspace
 4. Ask one question without any API key (offline mock answers):
 
 ```bash
-cargo run -p kisanroute -- ask "How much imidacloprid per acre for cotton aphids?" --offline
+cargo run -p kisanroute -- --offline ask "How much imidacloprid per acre for cotton aphids?"
 ```
 
-The output is the full trace: estimate, plan, every node with tokens, ms and INR, the dose gate verdict, and the stop reason.
+The output is the full trace: estimate (score, route, reasons), plan and budget, every step with tier, provider, tokens, ms and INR, the confidence, the dose gate verdict, the stop reason and the answer. Add `--json` for the trace as JSON.
 
-5. Ask with real models:
+5. Ask with real models (needs only `GROQ_API_KEY` in `.env`):
 
 ```bash
 cargo run -p kisanroute -- ask "When should I sow wheat in Bihar?"
 ```
 
-6. Start the HTTP server for the demo page:
+If a Groq call fails (free-tier cap, no network), the same request goes to a local Ollama server (`OLLAMA_HOST`, default `http://localhost:11434`; `OLLAMA_MODEL`, default `gpt-oss:20b`), priced at ₹0 and marked `ollama` in the trace. `--ollama` skips Groq entirely. Groq answers are cached in `cache/`, so a re-run costs ₹0 (marked `groq*`).
+
+6. Run the demo: one easy, one moderate and one high-risk question, each through the router and through a fixed one-model pipeline (always T3 by default, `--baseline T1` to change), then a comparison table of calls, latency, INR, saving and whether the fixed pipeline showed a dose the gate would block:
 
 ```bash
-cargo run -p kisanroute -- serve --port 8080            # live models
-cargo run -p kisanroute -- serve --port 8080 --offline  # mock answers
+cargo run -p kisanroute -- demo                      # live (about 12 Groq calls, well inside the free tier)
+cargo run -p kisanroute -- --offline demo            # mock answers
+cargo run -p kisanroute -- demo --out results/demo_traces.json
 ```
 
-Other commands: `smoke` (one live call per tier to check keys and model ids), `prep`, `run-tiers --split dev|test`, `eval`. See [docs/INTERFACES.md](docs/INTERFACES.md).
+Not built yet: `serve`, `smoke`, `prep`, `run-tiers`, `eval` (see [docs/PLAN.md](docs/PLAN.md)).
 
 Logs go to stderr. Set the level with `RUST_LOG`, for example `RUST_LOG=kisanroute=debug`.
 
@@ -189,10 +191,10 @@ The goal is a fair, repeatable comparison against fixed pipelines.
 
 1. **Benchmark.** BhashaBench-Krishi English multiple-choice questions, labelled easy, medium and hard. Our design notes record 15,405 questions (6,754 easy, 6,941 medium, 1,710 hard), to be confirmed from the downloaded file. Scoring is exact letter match. No LLM judge.
 2. **Frozen split.** `prep` makes a stratified dev and test split by difficulty, ordered by sha256(seed | level | id) with `seed = 42`. The test file's sha256 is recorded in the results before any tuning. Thresholds and estimator settings are tuned on dev only.
-3. **Run every tier once.** `run-tiers` runs T1 (with samples), T3 and T2 on every question and stores the outputs (the RouterBench approach). Every policy is then replayed from the same stored answers, so comparisons are fair and cost nothing extra.
+3. **Run every tier once.** `run-tiers` runs T1 (with samples) and T3 on every question and stores the outputs (the RouterBench approach). Every policy is then replayed from the same stored answers, so comparisons are fair and cost nothing extra.
 4. **Policies compared.**
-   - always-T1, always-T3, always-T2 (the fixed pipelines)
-   - cascade: T1 → T3 → T2 on low agreement
+   - always-T1, always-T3 (the fixed pipelines)
+   - cascade: T1 → T3 on low agreement
    - oracle: cheapest tier that got the question right (an upper bound, not a real system)
    - routed: KisanRoute (estimator + plan + confidence + escalation)
 5. **Metrics.** Accuracy with bootstrap 95% confidence intervals; INR per 1,000 questions (all calls counted, including samples, verification, failed calls and reasoning tokens); p50 and p95 latency; escalation rate; expected calibration error (ECE); cost versus accuracy Pareto front. All per difficulty level too.
@@ -233,7 +235,6 @@ Test split sha256: TBD after run
 |--------|--:|-------------------|----------------------:|-------:|-------:|----------------:|
 | always-T1 | TBD | TBD after run | TBD | TBD | TBD | n/a |
 | always-T3 | TBD | TBD after run | TBD | TBD | TBD | n/a |
-| always-T2 | TBD | TBD after run | TBD | TBD | TBD | n/a |
 | cascade | TBD | TBD after run | TBD | TBD | TBD | TBD |
 | routed (KisanRoute) | TBD | TBD after run | TBD | TBD | TBD | TBD |
 | oracle (bound) | TBD | TBD after run | TBD | n/a | n/a | n/a |
@@ -244,7 +245,6 @@ Test split sha256: TBD after run
 |-----------|--------------:|---------------------:|---------------------:|
 | always-T1 | TBD after run | TBD after run | TBD after run |
 | always-T3 | TBD after run | TBD after run | TBD after run |
-| always-T2 | TBD after run | TBD after run | TBD after run |
 
 **Calibration:** ECE TBD after run.
 
@@ -272,7 +272,8 @@ If the router does not beat a fixed pipeline on some measure, this section will 
 - **Dose table.** Rows come from the CIB&RC list and stay marked unverified until hand-checked against the PDF. The source itself says it is **for guidance, not legal purposes**. KisanRoute is not a substitute for the label, a KVK or the Kisan Call Centre.
 - **Coverage of the gate.** Local units such as bigha are not converted. Any dose the gate cannot parse is blocked, which can block safe advice.
 - **Vision and audio.** No vision model. Audio input is optional and may be cut.
-- **Preview model.** T2 is a Groq preview model and may disappear.
+- **Two tiers.** With T2 dropped, the HighRisk verifier (T1 gpt-oss-20b) is the same model family as the answer (T3 gpt-oss-120b), so their errors may correlate. The dose gate runs after it regardless.
+- **Gate over-blocks.** In a live run a correct imidacloprid answer was blocked because its worked arithmetic had a bare "100 ml" with no per-hectare basis. The answer prompt now asks for a basis on every amount; the gate itself still blocks anything it cannot read.
 - **Prices change.** Prices and limits were read on 1 Dec 2026. Recheck before a large run.
 
 ## Repo layout
@@ -325,7 +326,6 @@ Rules this repo follows: [docs/CODING_STANDARDS.md](docs/CODING_STANDARDS.md).
 | Kisan Call Centre Q&A (`mr-oogway/kccdata` on Hugging Face) | Retrieval corpus, safety slice, demo questions | See the dataset card; KCC data originates from the Government of India |
 | CIB&RC "Major Uses of Pesticides (Insecticides)" as on 30.09.2025 (JAU mirror), and PPQS bio-insecticides list as on 31.03.2024 | Dose table | Government publications, "for guidance, not legal purposes" |
 | `openai/gpt-oss-20b`, `openai/gpt-oss-120b` via Groq | T1 and T3 | Open-weight models; served under Groq's terms |
-| `qwen/qwen3.8-27b` via Groq (preview) | T2 | Served under Groq's terms; preview |
 | Kisan Call Centre helpline 1800-180-1551 | Hand-off for blocked doses | Government of India service |
 
 Design references: RouteLLM, FrugalGPT, AutoMix, Hybrid LLM, RouterBench, RouterEval, HybridFlow, Conformal Cascade, NeMo Guardrails; engineering practice from openai/codex (`codex-rs`) and TensorZero. Sources with links are in [docs/FAILURES.md](docs/FAILURES.md) and `docs/notes/research.md`.
