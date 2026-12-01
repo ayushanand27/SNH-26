@@ -1,0 +1,136 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use pretty_assertions::assert_eq;
+use secrecy::ExposeSecret;
+
+use super::*;
+
+/// The real `config.toml` at the repo root.
+fn real_config() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config.toml")
+}
+
+/// An environment with nothing in it.
+fn empty_env(_: &str) -> Option<String> {
+    None
+}
+
+#[test]
+fn real_config_loads_without_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = load(
+        &real_config(),
+        &dir.path().join("none.env"),
+        &empty_env,
+        false,
+    )
+    .unwrap();
+    let names: Vec<&str> = s.tiers.keys().map(String::as_str).collect();
+    assert_eq!(names, vec!["T1", "T2", "T3"]);
+    assert_eq!(s.seed, 42);
+    assert!(s.usd_to_inr > 0.0);
+}
+
+#[test]
+fn prices_and_limits_positive() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = load(
+        &real_config(),
+        &dir.path().join("none.env"),
+        &empty_env,
+        false,
+    )
+    .unwrap();
+    for t in s.tiers.values() {
+        assert!(t.price_in_per_1m_usd > 0.0 && t.price_out_per_1m_usd > 0.0);
+        assert!(t.requests_per_min > 0 && t.requests_per_day > 0);
+    }
+}
+
+#[test]
+fn missing_keys_raise_clear_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let err = load(
+        &real_config(),
+        &dir.path().join("none.env"),
+        &empty_env,
+        true,
+    )
+    .unwrap_err();
+    let msg = err.to_string();
+    for k in REQUIRED_KEYS {
+        assert!(msg.contains(k), "{msg} should name {k}");
+    }
+}
+
+#[test]
+fn keys_read_from_env_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let env_path = dir.path().join(".env");
+    std::fs::write(&env_path, "GROQ_API_KEY=g\nGEMINI_API_KEY=m\n").unwrap();
+    let s = load(&real_config(), &env_path, &empty_env, true).unwrap();
+    assert_eq!(s.keys.groq.as_ref().unwrap().expose_secret(), "g");
+    assert!(s.keys.hf.is_none());
+}
+
+#[test]
+fn environment_variable_beats_env_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let env_path = dir.path().join(".env");
+    std::fs::write(&env_path, "GROQ_API_KEY=from_file\nGEMINI_API_KEY=m\n").unwrap();
+    let vars = HashMap::from([("GROQ_API_KEY", "from_env")]);
+    let env = |name: &str| vars.get(name).map(|v| (*v).to_string());
+    let s = load(&real_config(), &env_path, &env, true).unwrap();
+    assert_eq!(s.keys.groq.as_ref().unwrap().expose_secret(), "from_env");
+}
+
+#[test]
+fn keys_never_printed() {
+    let dir = tempfile::tempdir().unwrap();
+    let env_path = dir.path().join(".env");
+    std::fs::write(&env_path, "GROQ_API_KEY=secretg\nGEMINI_API_KEY=secretm\n").unwrap();
+    let s = load(&real_config(), &env_path, &empty_env, true).unwrap();
+    let shown = format!("{s:?}");
+    assert!(!shown.contains("secretg"));
+    assert!(!shown.contains("secretm"));
+}
+
+#[test]
+fn missing_config_file_is_not_found() {
+    let dir = tempfile::tempdir().unwrap();
+    let err = load(
+        &dir.path().join("nope.toml"),
+        &dir.path().join("none.env"),
+        &empty_env,
+        false,
+    )
+    .unwrap_err();
+    assert!(matches!(err, ConfigError::NotFound(_)));
+}
+
+#[test]
+fn misspelt_field_is_rejected() {
+    let dir = tempfile::tempdir().unwrap();
+    let bad = std::fs::read_to_string(real_config())
+        .unwrap()
+        .replace("seed = 42", "sead = 42");
+    let path = dir.path().join("bad.toml");
+    std::fs::write(&path, bad).unwrap();
+    let err = load(&path, &dir.path().join("none.env"), &empty_env, false).unwrap_err();
+    assert!(matches!(err, ConfigError::Parse(_)), "{err}");
+}
+
+#[test]
+fn zero_price_is_rejected() {
+    let dir = tempfile::tempdir().unwrap();
+    let bad = std::fs::read_to_string(real_config()).unwrap().replacen(
+        "price_in_per_1m_usd = 0.075",
+        "price_in_per_1m_usd = 0.0",
+        1,
+    );
+    let path = dir.path().join("bad.toml");
+    std::fs::write(&path, bad).unwrap();
+    let err = load(&path, &dir.path().join("none.env"), &empty_env, false).unwrap_err();
+    assert!(matches!(err, ConfigError::Invalid(_)), "{err}");
+}
