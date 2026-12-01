@@ -13,7 +13,7 @@
 //! | Mode | First try | On failure |
 //! |---|---|---|
 //! | `--offline` | [`MockClient::farmer_demo`] | never fails |
-//! | default | Groq (cached, rate-limited) | Ollama, if reachable |
+//! | default | Groq (cached, circuit breaker, rate-limited) | Ollama, if reachable |
 //! | `--ollama` | Ollama | error |
 
 use std::collections::HashMap;
@@ -22,7 +22,8 @@ use std::path::Path;
 use anyhow::{Context, anyhow};
 use kisanroute_core::Settings;
 use kisanroute_llm::{
-    CachedClient, ChatRequest, ChatResponse, GroqClient, LlmClient, MockClient, RateLimited,
+    CachedClient, ChatRequest, ChatResponse, CircuitBreaker, GroqClient, LlmClient, MockClient,
+    RateLimited,
 };
 use secrecy::SecretString;
 use serde::Serialize;
@@ -86,7 +87,7 @@ struct Ollama {
 
 /// The model clients for one run.
 pub struct Backend {
-    groq: Option<CachedClient<RateLimited<GroqClient>>>,
+    groq: Option<CachedClient<CircuitBreaker<RateLimited<GroqClient>>>>,
     ollama: Option<Ollama>,
     mock: Option<MockClient>,
 }
@@ -144,8 +145,12 @@ impl Backend {
                     .map(|t| (t.model.clone(), t.requests_per_min))
                     .collect();
                 let client = GroqClient::new(key).context("building the Groq client")?;
+                // Stack, outside in: cache (reruns are free) → circuit breaker
+                // (after 5 failures in a row a model is skipped for 30 s, so a
+                // dead provider fails fast to the Ollama fallback instead of
+                // burning retries) → rate limiter (free-tier RPM) → Groq.
                 Some(CachedClient::new(
-                    RateLimited::new(client, rpm),
+                    CircuitBreaker::new(RateLimited::new(client, rpm)),
                     settings.paths.cache_dir.clone(),
                 ))
             }
