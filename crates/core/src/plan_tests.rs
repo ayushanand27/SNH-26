@@ -26,8 +26,8 @@ fn tier(name: &str) -> String {
 }
 
 #[test]
-fn ladder_is_cheapest_first_t1_t3_t2() {
-    assert_eq!(escalation_ladder(&settings()), vec!["T1", "T3", "T2"]);
+fn ladder_is_cheapest_first_t1_t3() {
+    assert_eq!(escalation_ladder(&settings()), vec!["T1", "T3"]);
 }
 
 #[test]
@@ -37,7 +37,7 @@ fn ladder_breaks_price_ties_by_name() {
         t.price_in_per_1m_usd = 1.0;
         t.price_out_per_1m_usd = 1.0;
     }
-    assert_eq!(escalation_ladder(&s), vec!["T1", "T2", "T3"]);
+    assert_eq!(escalation_ladder(&s), vec!["T1", "T3"]);
 }
 
 #[test]
@@ -55,12 +55,8 @@ fn call_estimate_worked_examples() {
         0.000_330 * s.usd_to_inr,
         epsilon = 1e-12
     );
-    // (600 × 0.80 + 400 × 4.00) / 1e6 = 0.002080 USD
-    assert_relative_eq!(
-        call_estimate_inr(&s, "T2"),
-        0.002_080 * s.usd_to_inr,
-        epsilon = 1e-12
-    );
+    // T2 was dropped from config.toml, so it has no price.
+    assert_relative_eq!(call_estimate_inr(&s, "T2"), 0.0);
     assert_relative_eq!(call_estimate_inr(&s, "T9"), 0.0);
 }
 
@@ -102,7 +98,7 @@ fn moderate_plan_retrieves_answers_and_self_checks() {
 }
 
 #[test]
-fn high_risk_plan_verifies_with_another_family_and_gates_the_dose() {
+fn high_risk_plan_verifies_with_a_second_model_and_gates_the_dose() {
     let s = settings();
     let plan = plan_for(&estimate(HIGH_Q), &s);
     assert_eq!(
@@ -110,24 +106,24 @@ fn high_risk_plan_verifies_with_another_family_and_gates_the_dose() {
         vec![
             NodeKind::Retrieve { k: RETRIEVE_K },
             NodeKind::Answer { tier: tier("T3") },
-            NodeKind::Verify { tier: tier("T2") },
+            NodeKind::Verify { tier: tier("T1") },
             NodeKind::DoseGate,
             NodeKind::Stop,
         ]
     );
-    // Answer T3 + Verify T2 + reserve T2
-    let expected = call_estimate_inr(&s, "T3") + 2.0 * call_estimate_inr(&s, "T2");
+    // Answer T3 + Verify T1 + one retry on T3 (no tier above T3)
+    let expected = 2.0 * call_estimate_inr(&s, "T3") + call_estimate_inr(&s, "T1");
     assert_relative_eq!(plan.budget_inr, expected, epsilon = 1e-12);
-    assert_relative_eq!(plan.budget_inr, 0.414_652, epsilon = 1e-6);
+    assert_relative_eq!(plan.budget_inr, 0.076_189, epsilon = 1e-6);
 }
 
 #[test]
-fn budgets_grow_with_risk() {
+fn easy_is_the_cheapest_budget() {
     let s = settings();
     let e = plan_for(&estimate(EASY_Q), &s).budget_inr;
     let m = plan_for(&estimate(MODERATE_Q), &s).budget_inr;
     let h = plan_for(&estimate(HIGH_Q), &s).budget_inr;
-    assert!(e < m && m < h);
+    assert!(e < m && e < h);
 }
 
 #[test]
@@ -142,7 +138,7 @@ fn every_template_is_a_chain_in_topo_order() {
 }
 
 #[test]
-fn single_tier_config_reuses_that_tier_and_has_no_reserve() {
+fn single_tier_config_reuses_that_tier_and_reserves_one_retry() {
     let mut s = settings();
     s.tiers.retain(|name, _| name == "T1");
     let plan = plan_for(&estimate(HIGH_Q), &s);
@@ -150,7 +146,7 @@ fn single_tier_config_reuses_that_tier_and_has_no_reserve() {
     assert_eq!(plan.nodes[2].kind, NodeKind::Verify { tier: tier("T1") });
     assert_relative_eq!(
         plan.budget_inr,
-        2.0 * call_estimate_inr(&s, "T1"),
+        3.0 * call_estimate_inr(&s, "T1"),
         epsilon = 1e-12
     );
 }
@@ -230,7 +226,7 @@ fn mermaid_lists_nodes_then_edges() {
 fn mermaid_high_risk_has_four_edges() {
     let m = plan_for(&estimate(HIGH_Q), &settings()).mermaid();
     assert_eq!(m.matches("-->").count(), 4);
-    assert!(m.contains("n2[\"Verify T2\"]"));
+    assert!(m.contains("n2[\"Verify T1\"]"));
     assert!(m.contains("n3[\"DoseGate\"]"));
 }
 
@@ -250,4 +246,12 @@ fn node_kind_serialises_with_a_type_tag() {
     assert_eq!(json, r#"{"type":"verify","tier":"T2"}"#);
     let json = serde_json::to_string(&NodeKind::DoseGate).unwrap();
     assert_eq!(json, r#"{"type":"dose_gate"}"#);
+}
+
+#[test]
+fn verifier_is_third_rung_else_cheapest() {
+    let three: Vec<String> = vec!["A".into(), "B".into(), "C".into()];
+    assert_eq!(verifier_tier(&three), "C");
+    assert_eq!(verifier_tier(&three[..2]), "A");
+    assert_eq!(verifier_tier(&[]), "");
 }

@@ -23,15 +23,9 @@ requests_per_min = 30
 tokens_per_min = 8000
 requests_per_day = 1000
 
-# Preview model: Groq may remove it at short notice, and it costs more than T3.
-[tiers.T2]
-provider = "groq"
-model = "qwen/qwen3.8-27b"
-price_in_per_1m_usd = 0.80
-price_out_per_1m_usd = 4.00
-requests_per_min = 30
-tokens_per_min = 8000
-requests_per_day = 1000
+# T2 (qwen/qwen3.8-27b, a Groq preview model at $0.80 / $4.00 per 1M) was dropped on
+# 1 Dec 2026: it cost 6x T3 and could vanish at short notice. Tier names keep
+# their meaning, so the ladder is now T1 -> T3.
 
 [tiers.T3]
 provider = "groq"

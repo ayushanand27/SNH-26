@@ -27,7 +27,7 @@ fn real_config_loads_without_keys() {
     )
     .unwrap();
     let names: Vec<&str> = s.tiers.keys().map(String::as_str).collect();
-    assert_eq!(names, vec!["T1", "T2", "T3"]);
+    assert_eq!(names, vec!["T1", "T3"]);
     assert_eq!(s.seed, 42);
     assert!(s.usd_to_inr > 0.0);
 }

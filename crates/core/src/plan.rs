@@ -16,7 +16,7 @@
 //! |---|---|
 //! | Easy | Answer(cheapest) → Stop |
 //! | Moderate | Retrieve → Answer(cheapest) → SelfCheck(cheapest, 3 samples) → Stop |
-//! | HighRisk | Retrieve → Answer(2nd cheapest) → Verify(3rd cheapest, a different model family) → DoseGate → Stop |
+//! | HighRisk | Retrieve → Answer(2nd cheapest) → Verify(3rd cheapest, else the cheapest: see [`verifier_tier`]) → DoseGate → Stop |
 //!
 //! # The budget calculation
 //! Before any call is made we do not know the real token counts, so the budget
@@ -33,20 +33,23 @@
 //! ```text
 //! T1 gpt-oss-20b:  (600 × 0.075 + 400 × 0.30) / 1e6 = (45 + 120)  / 1e6 = $0.000165 → ₹0.015238
 //! T3 gpt-oss-120b: (600 × 0.15  + 400 × 0.60) / 1e6 = (90 + 240)  / 1e6 = $0.000330 → ₹0.030476
-//! T2 qwen3.8-27b:  (600 × 0.80  + 400 × 4.00) / 1e6 = (480 + 1600)/ 1e6 = $0.002080 → ₹0.192088
 //! ```
 //!
 //! Retrieve (local BM25), DoseGate (table lookup) and Stop make no model call,
 //! so they cost ₹0. On top of the planned nodes, every plan keeps a reserve of
 //! [`ESCALATION_RESERVE_CALLS`] = 1 call on the next tier up the ladder from the
 //! answering tier, so the executor can escalate once without breaking the
-//! budget (if there is no tier above, there is no reserve).
+//! budget. If there is no tier above, the reserve is one retry on the
+//! answering tier itself.
 //!
 //! ```text
 //! Easy     = Answer T1 (0.015238)                         + reserve T3 (0.030476) = ₹0.045713
 //! Moderate = Answer T1 + 3 SelfCheck T1 = 4 × 0.015238 = 0.060951 + reserve T3   = ₹0.091427
-//! HighRisk = Answer T3 (0.030476) + Verify T2 (0.192088) = 0.222564 + reserve T2  = ₹0.414652
+//! HighRisk = Answer T3 (0.030476) + Verify T1 (0.015238) = 0.045714 + retry T3   = ₹0.076189
 //! ```
+//!
+//! T2 (`qwen/qwen3.8-27b`, ₹0.192088 per call) was dropped from `config.toml`
+//! on 1 Dec 2026, so HighRisk now costs about a fifth of its old ₹0.414652 plan.
 //!
 //! These are planning estimates. The real spend is measured per call in
 //! [`crate::cost`], reasoning tokens included.
@@ -170,7 +173,7 @@ pub struct Plan {
 ///
 /// Ties are broken by tier name, so the order never depends on map order.
 /// With today's `config.toml`: T1 = 0.075 + 0.30 = 0.375, T3 = 0.15 + 0.60 =
-/// 0.75, T2 = 0.80 + 4.00 = 4.80, so the ladder is **T1, T3, T2**.
+/// 0.75, so the ladder is **T1, T3**.
 ///
 /// Summing the two prices weighs input and output equally. Our calls are
 /// roughly 600 in / 400 out, so this ranks tiers the same way as the full
@@ -202,9 +205,8 @@ pub fn call_estimate_inr(settings: &Settings, tier: &str) -> f64 {
 /// Build the graph for a question from its estimate.
 ///
 /// Tiers come from [`escalation_ladder`]: "cheapest" is `ladder[0]`, "2nd
-/// cheapest" is `ladder[1]`, and the HighRisk verifier is `ladder[2]` (with
-/// today's config that is T2, a different model family from the gpt-oss
-/// answer, so its errors are less likely to match). With fewer tiers the plan
+/// cheapest" is `ladder[1]`, and the HighRisk verifier comes from
+/// [`verifier_tier`] (today T1 checks the T3 answer). With fewer tiers the plan
 /// reuses the most expensive one that exists. With no tiers at all, tier names
 /// are empty and the executor will reject them; [`Settings::validate`] already
 /// forbids that.
@@ -250,7 +252,9 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
             vec![
                 NodeKind::Retrieve { k: RETRIEVE_K },
                 NodeKind::Answer { tier: tier_at(1) },
-                NodeKind::Verify { tier: tier_at(2) },
+                NodeKind::Verify {
+                    tier: verifier_tier(&ladder),
+                },
                 NodeKind::DoseGate,
                 NodeKind::Stop,
             ],
@@ -274,8 +278,13 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
         .filter_map(|n| n.kind.model_calls())
         .map(|(tier, calls)| f64::from(calls) * call_estimate_inr(settings, tier))
         .sum();
-    // Reserve: one call on the rung above the answering tier, if there is one.
-    let reserve = ladder.get(answer_rung + 1).map_or(0.0, |t| {
+    // Reserve: one call on the rung above the answering tier; at the top of
+    // the ladder, one retry on the answering tier itself.
+    let reserve_tier = ladder
+        .get(answer_rung + 1)
+        .or_else(|| ladder.get(answer_rung))
+        .or_else(|| ladder.last());
+    let reserve = reserve_tier.map_or(0.0, |t| {
         f64::from(ESCALATION_RESERVE_CALLS) * call_estimate_inr(settings, t)
     });
 
@@ -284,6 +293,21 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
         nodes,
         budget_inr: planned + reserve,
     }
+}
+
+/// The tier that checks a HighRisk answer.
+///
+/// `ladder[2]` when three or more tiers exist (a different, dearer model).
+/// With two tiers (today: T1, T3, since T2 was dropped) the answer comes from
+/// `ladder[1]`, so the cheaper `ladder[0]` checks it: a second model reading
+/// the answer is still a second opinion, and the dose gate runs after it
+/// whatever it says. With one tier, that tier checks itself.
+pub fn verifier_tier(ladder: &[String]) -> String {
+    ladder
+        .get(2)
+        .or_else(|| ladder.first())
+        .cloned()
+        .unwrap_or_default()
 }
 
 impl Plan {
