@@ -274,7 +274,11 @@ impl Ctx {
     }
 }
 
-fn answer_messages(question: &str, passages: &[Hit], objection: Option<&str>) -> Vec<Message> {
+pub(crate) fn answer_messages(
+    question: &str,
+    passages: &[Hit],
+    objection: Option<&str>,
+) -> Vec<Message> {
     let mut user = String::new();
     if !passages.is_empty() {
         user.push_str("Reference notes (may be incomplete or about other crops):\n");
@@ -295,7 +299,7 @@ fn answer_messages(question: &str, passages: &[Hit], objection: Option<&str>) ->
     vec![Message::system(SYSTEM_ANSWER), Message::user(user)]
 }
 
-fn judge_messages(question: &str, answer: &str) -> Vec<Message> {
+pub(crate) fn judge_messages(question: &str, answer: &str) -> Vec<Message> {
     vec![
         Message::system(SYSTEM_JUDGE),
         Message::user(format!(

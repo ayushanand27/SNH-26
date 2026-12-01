@@ -223,6 +223,7 @@ fn farmer_demo_answer(req: &ChatRequest) -> ChatResponse {
         tokens_out: approx_tokens(&content),
         content,
         ms: p.base_ms * jitter,
+        tokens_reasoning: None,
         cached: false,
     }
 }

@@ -130,6 +130,7 @@ async fn dose_gate_still_runs_on_the_easy_route() {
             tokens_in: 10,
             tokens_out: 12,
             ms: 1.0,
+            tokens_reasoning: None,
             cached: false,
         }
     }));
@@ -308,6 +309,7 @@ async fn easy_answer_naming_a_chemical_with_an_unreadable_dose_is_gated() {
             tokens_in: 10,
             tokens_out: 8,
             ms: 1.0,
+            tokens_reasoning: None,
             cached: false,
         }
     }));

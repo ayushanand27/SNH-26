@@ -170,6 +170,9 @@ impl LlmClient for GroqClient {
             tokens_in: usage.prompt_tokens,
             tokens_out: usage.completion_tokens,
             ms,
+            tokens_reasoning: usage
+                .completion_tokens_details
+                .and_then(|d| d.reasoning_tokens),
             cached: false,
         })
     }
@@ -283,6 +286,15 @@ struct WireMessage {
 struct WireUsage {
     prompt_tokens: u64,
     completion_tokens: u64,
+    /// `{"reasoning_tokens": n}` on reasoning models; absent on others.
+    #[serde(default)]
+    completion_tokens_details: Option<WireCompletionDetails>,
+}
+
+#[derive(Deserialize)]
+struct WireCompletionDetails {
+    #[serde(default)]
+    reasoning_tokens: Option<u64>,
 }
 
 #[derive(Deserialize)]

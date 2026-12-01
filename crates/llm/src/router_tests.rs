@@ -10,6 +10,7 @@ fn named(name: &'static str) -> MockClient {
         tokens_in: 1,
         tokens_out: 1,
         ms: 0.0,
+        tokens_reasoning: None,
         cached: false,
     })
 }

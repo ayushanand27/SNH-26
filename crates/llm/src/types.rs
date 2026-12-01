@@ -142,6 +142,10 @@ pub struct ChatResponse {
     /// Output tokens as the provider counted them, **including hidden
     /// reasoning tokens** (billed as output).
     pub tokens_out: u64,
+    /// Hidden reasoning tokens inside `tokens_out`, when the provider reports
+    /// them; `None` when it does not (never estimated).
+    #[serde(default)]
+    pub tokens_reasoning: Option<u64>,
     /// Wall-clock milliseconds of the original call. A cache hit keeps the
     /// original figure so latency tables show what the route really takes.
     pub ms: f64,

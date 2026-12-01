@@ -35,6 +35,7 @@ fn resp(content: &str, ms: f64) -> ChatResponse {
         tokens_in: 10,
         tokens_out: 20,
         ms,
+        tokens_reasoning: None,
         cached: false,
     }
 }

@@ -64,6 +64,7 @@ fn response_round_trips_through_json() {
         tokens_in: 10,
         tokens_out: 20,
         ms: 123.5,
+        tokens_reasoning: None,
         cached: false,
     };
     let back: ChatResponse = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
