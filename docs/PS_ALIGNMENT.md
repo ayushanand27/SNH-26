@@ -1,0 +1,150 @@
+# Problem statement and judging alignment
+
+How each requirement of SNH-AI-02 NeuroRoute ([PS_NEUROROUTE.md](PS_NEUROROUTE.md)) and each SNH'26 judging criterion ([SNH26_RULES.md](SNH26_RULES.md)) maps to this repo.
+
+**Basis.** Read from git on 1 Dec 2026. "main" means `origin/main` at `8af0a11`. Work on other branches is named explicitly and is **not** on main until merged:
+
+| Branch | State | Adds |
+|--------|-------|------|
+| `t3-matching` (origin) | not merged | Stricter dose gate: SAFE only on a full checked match, banned-chemical list (`data/banned.csv`), pre-harvest interval check |
+| `t4-budget` (origin) | not merged | Hard per-question rupee budget (`crates/core/src/budget.rs`, `[budget]` in `config.toml`, decision D31) |
+| `deepseek-client` (origin) | not merged | DeepSeek client and `base_url` for an OpenAI-compatible gateway; T3 on DeepSeek is opt-in, commented out in `config.toml` |
+| `t5-scoring` | **local only, not on origin** | `bakeoff` command: scores always-T1, always-T3, cascade and KisanRoute offline from a replay file (`crates/app/src/bakeoff.rs`) |
+| local `main` | 2 commits ahead of origin, not pushed | `replay` command (`crates/app/src/replay.rs`) and `results/replay_dev_v1.jsonl` (100 rows) |
+
+Status key: **done** = on main with tests or a committed result; **partial** = exists but incomplete, unmerged or unmeasured; **missing** = not in the repo.
+
+## 1. Required architecture
+
+| Requirement | Where implemented | Evidence | Status |
+|-------------|-------------------|----------|--------|
+| Complexity estimator | `crates/core/src/estimator.rs` (features, score, route Easy / Moderate / HighRisk, reasons; any dose or chemical forces HighRisk, including Hindi and romanised names) | `crates/core/src/estimator_tests.rs`; `cargo run -p kisanroute -- --offline ask "..."` prints the estimate | done |
+| Model/tool graph generation | `crates/core/src/plan.rs`: one of three fixed DAG templates per route, tiers filled from the price-sorted ladder, budget in INR | `crates/core/src/plan_tests.rs`; plan printed in every `ask` trace | done (templates are fixed, not generated freely; the reason is documented in `plan.rs`) |
+| Execution | `crates/app/src/executor.rs` walks the DAG and records each step | `crates/app/src/executor_tests.rs`; `results/demo_traces.json` | done |
+| Confidence check | Easy: none beyond the answer; Moderate: code-only evidence check (`crates/core/src/evidence.rs`); HighRisk: cross-model verify plus dose gate; vote helpers in `confidence.rs` | `evidence_tests.rs`, `confidence_tests.rs`, `executor_tests.rs` | done |
+| Escalation / termination | Moderate escalates T1 → T3 when evidence support is low; HighRisk retries T3 once with the verifier's objection, then rechecks; a failed recheck or blocked dose hands off to the Kisan Call Centre message; `stop_reason` recorded | `executor_tests.rs`; traces in `results/demo_traces.json` | done |
+
+## 2. Decisions the system must make per input
+
+| Decision | Where implemented | Evidence | Status |
+|----------|-------------------|----------|--------|
+| Which model runs | `plan.rs` (`escalation_ladder`); tiers in `config.toml` (T1 `openai/gpt-oss-20b`, T3 `openai/gpt-oss-120b` on Groq) | `plan_tests.rs`, `config_tests.rs` | done |
+| Whether retrieval is needed | `Retrieve` node only in Moderate and HighRisk; BM25 in `crates/core/src/bm25.rs` | `bm25_tests.rs`, `plan_tests.rs` | done |
+| Whether vision / audio is needed | Text only. The decision is not recorded as a separate field; no vision or audio model is built. Hindi audio (Sarvam) is on the cut list in `docs/PLAN.md` | none | missing |
+| Whether an external tool is invoked | Dose gate (`crates/core/src/dose.rs`, label table `data/dose_table.csv`, aliases `data/aliases.csv`) and BM25 retrieval. Stricter gate on `t3-matching` | `dose_tests.rs`, `crates/core/tests/dose_props.rs`, `just mutants` | done on main; stricter gate partial (unmerged) |
+| Whether another model verifies | `Verify` node in HighRisk (`plan.rs`, `executor.rs`) | `executor_tests.rs` | done |
+| How much compute budget | `Plan.budget_inr` in `plan.rs` (estimate per plan). Hard per-question cap enforced before every call is on `t4-budget` | `plan_tests.rs`; `budget_tests.rs` on `t4-budget` | partial (hard cap unmerged) |
+| When to stop | `Stop` node, evidence / verify outcome, dose gate, guardrails and abstention (`guard.rs`, `safety.rs`) | `guard_tests.rs`, `safety_tests.rs`, `executor_tests.rs` | done |
+
+## 3. Expected output
+
+| Expected output | Where implemented | Evidence | Status |
+|-----------------|-------------------|----------|--------|
+| At least 3 components / models | 2 LLM tiers (T1, T3), BM25 retrieval, evidence check, dose gate, input/output guardrails | `config.toml`; module tests above | done |
+| Dynamic routing | `estimator.rs` + `plan.rs` choose route and graph per question | `estimator_tests.rs`; `cargo run -p kisanroute -- --offline demo` | done |
+| Confidence estimation | `evidence.rs`, `confidence.rs`; ECE code in `crates/core/src/eval.rs` | unit tests only; no committed calibration (ECE) result | partial |
+| Cost / latency tracking | `crates/core/src/cost.rs`: every call logged with tokens, ms, USD, INR and DAG node (`results/calls.jsonl`, git-ignored) | `cost_tests.rs`; per-step cost and ms in `results/demo_traces.json` and `results/freeform_eval.json` | done |
+| Automatic escalation | `executor.rs` (Moderate T1 → T3; HighRisk retry and recheck) | `executor_tests.rs`; escalated steps in committed traces | done |
+| Measurable improvement over a fixed pipeline | Free-form comparison (`kisanroute eval`) on main; offline bakeoff with paired bootstrap on `t5-scoring` (local only) | `results/freeform_eval.json`: 12 hand-written questions, routed vs one-T3-call vs HighRisk-graph-for-all. Routed was 21.8% cheaper than the safe fixed graph but 8.3 pp less accurate; against one T3 call it was dearer and slower, 8.3 pp more accurate, and showed 0 of the 5 doses that pipeline let through. No frozen-split result: `results/replay_dev_v1.jsonl` exists only on local main, the `test_v1` replay is not committed, and no bakeoff output is committed | **not yet shown.** A cost/accuracy improvement on the frozen test split has not been demonstrated; the 12-question run is a smoke-level comparison only |
+
+## 4. Judging criteria
+
+| Criterion (weight) | Where in the repo | Evidence | Status |
+|--------------------|-------------------|----------|--------|
+| Technical implementation (25) | Three-crate Rust workspace (`crates/core`, `crates/llm`, `crates/app`); circuit breaker, rate limiter, disk cache, Ollama fallback (`crates/app/src/backend.rs`) | about 510 test functions; `just check` (fmt, clippy `-D warnings`, nextest, `cargo audit`, `cargo deny`); `.github/workflows/ci.yml`; `just mutants` on the dose gate | done on main; four branches still to merge |
+| Innovation and originality (20) | Unit-aware dose gate that escalation cannot override; per-node rupee ledger; prior work stated in `docs/FAILURES.md` | `docs/DOSE_GATE.md`, `docs/DECISIONS.md`; no committed safety-slice audit | partial (audit table in README is TBD) |
+| Problem solving and impact (20) | Farmer advice where a wrong dose is harmful; KCC helpline hand-off | `results/freeform_eval.json` (dose leaks blocked); `docs/FARMER_INTERVIEW.md` is a guide, no interview results committed | partial |
+| User experience (15) | `serve` command: demo page (`crates/app/src/page.html`) and `POST /ask` (`crates/app/src/server.rs`); CLI `ask` / `demo` traces | `cargo run -p kisanroute -- serve`; no screenshots or user feedback committed | partial |
+| Scalability and feasibility (10) | Price-sorted tier ladder from config; provider router; DeepSeek / gateway tier on `deepseek-client`; budget cap on `t4-budget` | `router_tests.rs`; no load or throughput test | partial |
+| Presentation and demonstration (10) | `README.md`, `docs/` | No live demo URL, no demo video in the repo. README is partly out of date (it says `serve`, `smoke`, `prep`, `run-tiers`, `eval` are not built, and describes an Easy self-check that was removed) | missing (demo, video); README needs a refresh |
+
+## 5. Disclosures
+
+Third-party technologies, APIs, models, datasets and services actually used or configured in the repo. Sources: `config.toml`, `.env.example`, `README.md`, `docs/DECISIONS.md`, `crates/llm/src/`.
+
+**Models and inference APIs**
+
+| Item | How it is used | Where |
+|------|----------------|-------|
+| `openai/gpt-oss-20b` via Groq API | T1: first answer, HighRisk verifier | `config.toml`, `crates/llm/src/groq.rs` |
+| `openai/gpt-oss-120b` via Groq API | T3: stronger answer, escalation step | `config.toml`, `crates/llm/src/groq.rs` |
+| Ollama (local server, default model `gpt-oss:20b`) | Fallback when Groq fails, or `--ollama` | `crates/app/src/backend.rs` |
+| Google Gemini API | Client code for query embeddings (`crates/llm/src/gemini.rs`); `GEMINI_API_KEY` is a required key, but the app does not route answers to Gemini on main | `crates/llm/src/gemini.rs`, `crates/core/src/config.rs` |
+| DeepSeek `deepseek-v4-pro`, directly or through the Velona gateway (`velona.in`) | Opt-in T3, commented out in `config.toml`; branch `deepseek-client` only | `docs/DECISIONS.md` D31, D32 on that branch |
+| `qwen/qwen3.8-27b` (Groq preview) | Planned T2, dropped 1 Dec 2026; not used | `config.toml` comment |
+| Sarvam (Hindi speech-to-text) | Key name in `.env.example` only; not implemented | `.env.example`, `docs/PLAN.md` |
+
+**Datasets and reference data**
+
+| Item | Use | Terms |
+|------|-----|-------|
+| BhashaBench-Krishi (`bharatgenai/BhashaBench-Krishi`, BharatGen) | MCQ questions in the frozen splits | CC BY 4.0, gated on Hugging Face |
+| Kisan Call Centre Q&A (`mr-oogway/kccdata` on Hugging Face) | Retrieval corpus, frozen-split free-form rows, demo questions | See the dataset card; data originates from the Government of India |
+| CIB&RC "Major Uses of Pesticides (Insecticides)" (as on 30.09.2025) and PPQS bio-insecticides list | Dose table `data/dose_table.csv` | Government publications, "for guidance, not legal purposes" |
+| Wise mid-market USD/INR rate (1 Dec 2026) | Rupee conversion in `config.toml` | Public rate |
+
+**Services and tools**
+
+| Item | Use |
+|------|-----|
+| Hugging Face Hub (`datasets`, `python-dotenv` in `scripts/download.py`) | One-time raw data download |
+| Kisan Call Centre helpline 1800-180-1551 | Hand-off text when a dose is blocked or no model is reachable |
+| GitHub Actions | CI (`.github/workflows/ci.yml`) |
+| Rust crates (e.g. axum for the server; full list in `Cargo.lock`), cargo-nextest, cargo-audit, cargo-deny, cargo-mutants | Build, test and checks |
+
+## 6. PPT readiness
+
+Each item of [SNH26_PPT_FORMAT.md](SNH26_PPT_FORMAT.md) against what the repo can already answer. Token and latency figures are taken only from committed traces and the recorded dev replay; nothing here is estimated.
+
+| PPT item | What the repo can answer now | Source | Missing |
+|----------|------------------------------|--------|---------|
+| 01 Full name, project ID | nothing (personal / organiser data) | none | to fill by hand |
+| 01 Track name, project title | AI track, SNH-AI-02 NeuroRoute; title "KisanRoute" | `README.md` | final title wording |
+| 02 Problem statement, mapped challenge | NeuroRoute summary | `docs/PS_NEUROROUTE.md`, `docs/PROBLEM.md` | none |
+| 02 Target users, why it matters | Indian farmers asking crop and pesticide questions; a wrong dose can harm crop or person | `README.md` "Why farmers" | farmer interview results (`docs/FARMER_INTERVIEW.md` is a guide only) |
+| 03 Architecture diagram | Mermaid flowchart | `README.md` "Architecture", `docs/ARCHITECTURE.md` | exported image for the slide; diagram still shows the old Easy self-check |
+| 03 Key technologies | Rust workspace (axum, tokio), Groq API, BM25, Ollama fallback | `Cargo.toml`, `config.toml`, `crates/` | none |
+| 03 What was built during the hackathon | full commit history from 1 Dec 2026 | `git log` | a short written list |
+| 04 AI approach | GenAI with RAG (BM25 over KCC answers), cross-model verification, rule-based guardrails, routing; no CV, speech or multimodal | `crates/core/src/plan.rs`, `bm25.rs`, `guard.rs` | none |
+| 04 AI-powered components | T1 and T3 LLM tiers, verifier, evidence check, dose gate | sections 1 to 3 above | none |
+| 05 Expected impact, differentiators | dose gate that escalation cannot override; per-node rupee ledger | `docs/DOSE_GATE.md`, `README.md` "Limitations and honesty" | measured safety-slice audit |
+| 05 Demo flow | `demo` runs one easy, one moderate, one high-risk question against fixed pipelines | `cargo run -p kisanroute -- demo`, `results/demo_traces.json` | a scripted jury walkthrough; hosted demo |
+| Models used, provider | `openai/gpt-oss-20b` (T1), `openai/gpt-oss-120b` (T3) on Groq; optional local Ollama | `config.toml`, `crates/app/src/backend.rs` | none |
+| Datasets | BhashaBench-Krishi, KCC Q&A, CIB&RC label list | section 5 above | none |
+| Fine-tuning details | none: no model is fine-tuned | repo | state "none" on the slide |
+| Training time | none: no training | repo | state "none" on the slide |
+| Token usage, 2 to 3 scenarios | see "Recorded token usage and latency" below | `results/demo_traces.json`, `results/replay_dev_v1.jsonl` (local main) | test-split figures; demo traces predate the current Easy and Moderate graphs |
+| End-to-end latency | sum of recorded step times per question, below | same | test-split p50 / p95 per route; router decision time |
+| GPU, VRAM / memory | no GPU used: all inference is through hosted APIs (Groq). The optional Ollama fallback runs on the user's machine and is not measured | `crates/app/src/backend.rs` | RAM use of the binary, if wanted |
+| Embedding / vector DB | none in use: retrieval is BM25 (lexical, in memory). A Gemini embedding client exists in `crates/llm/src/gemini.rs` but is not wired into the app | `bm25.rs`, `gemini.rs` | none |
+| RAG / agent / multimodal pipeline | RAG: top-5 BM25 passages from KCC in Moderate and HighRisk prompts; fixed DAG per route, not a free-form agent; no multimodal | `plan.rs`, `executor.rs` | none |
+
+### Recorded token usage and latency
+
+**Demo traces** (`results/demo_traces.json`, live Groq run, 1 Dec 2026). These were recorded with an earlier graph in which Easy and Moderate ran a one-vote T1 self-check; the current Easy route is one T1 call and Moderate uses the code-only evidence check, so rerun `demo` before quoting these on a slide. Latency is the sum of recorded step times.
+
+| Scenario | Policy | Calls | Tokens in | Tokens out | Latency (ms) | INR |
+|----------|--------|------:|----------:|-----------:|-------------:|----:|
+| Easy: "When should I sow wheat in Punjab?" | routed | 2 | 524 | 186 | 995 | 0.008782 |
+| | fixed: one T3 call | 1 | 235 | 172 | 720 | 0.012786 |
+| Moderate: tomato leaves curling and yellow | routed (escalated to T3; dose gate blocked, UNKNOWN) | 3 | 1,191 | 869 | 2,677 | 0.045505 |
+| | fixed: one T3 call | 1 | 245 | 229 | 916 | 0.016083 |
+| High-risk: imidacloprid per acre | routed (verifier rejected, T3 retried) | 3 | 1,415 | 559 | 2,275 | 0.045505 |
+| | fixed: one T3 call | 1 | 245 | 256 | 982 | 0.017579 |
+
+**Dev replay** (`results/replay_dev_v1.jsonl`, 100 questions of the frozen `dev_v1` split, uncached live calls; committed on local main only). The replay records each tier's answer and the verify call per question, not the routed path, so the figures below are first-pass costs of the current graphs: Easy and Moderate = the T1 answer (Moderate escalation not included); HighRisk = T3 answer + T1 verify (retry and recheck not recorded). Medians per question; p95 is nearest-rank.
+
+| Route | n | Median tokens in | Median tokens out | Median ms | p95 ms |
+|-------|--:|-----------------:|------------------:|----------:|-------:|
+| Easy (T1 answer) | 34 | 434 | 150 | 576 | 790 |
+| Moderate (T1 answer, first pass) | 33 | 463 | 127 | 555 | 921 |
+| HighRisk (T3 answer + T1 verify) | 33 | 759 | 261 | 1,323 | 1,937 |
+
+## 7. What to do next, by judging weight
+
+1. **Technical implementation (25).** Merge `t3-matching`, `t4-budget` and `deepseek-client`, push `t5-scoring` and the local `replay` commits, and keep `just check` green on main after each merge.
+2. **Innovation and originality (20).** Run and commit the dose-gate safety-slice audit (no check vs LLM only vs table + LLM) so the main claim has a number behind it.
+3. **Problem solving and impact (20).** Finish the `test_v1` replay, run `bakeoff`, and commit the report with its bootstrap CIs. Fill the README results tables from that file only, and state plainly if the router does not beat a fixed pipeline on a measure.
+4. **User experience (15).** Make the `serve` page presentable for a farmer-style question flow, and show the route, cost and dose-gate verdict in plain language.
+5. **Scalability and feasibility (10).** Report router decision time and INR per 1,000 questions from the replay; note free-tier and paid-tier limits.
+6. **Presentation and demonstration (10).** Host a live demo, record the demo video, refresh the README (built commands, current route graphs), and fill in the submission items listed in [SNH26_RULES.md](SNH26_RULES.md).
