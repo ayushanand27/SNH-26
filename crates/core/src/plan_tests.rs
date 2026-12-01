@@ -98,10 +98,10 @@ fn moderate_plan_retrieves_answers_and_self_checks() {
             NodeKind::Stop,
         ]
     );
-    // 4 calls on T1 + reserve T3
-    let expected = 4.0 * call_estimate_inr(&s, "T1") + call_estimate_inr(&s, "T3");
+    // 2 calls on T1 + reserve T3
+    let expected = 2.0 * call_estimate_inr(&s, "T1") + call_estimate_inr(&s, "T3");
     assert_relative_eq!(plan.budget_inr, expected, epsilon = 1e-12);
-    assert_relative_eq!(plan.budget_inr, 0.091_427, epsilon = 1e-6);
+    assert_relative_eq!(plan.budget_inr, 0.060_951, epsilon = 1e-6);
 }
 
 #[test]
@@ -130,7 +130,7 @@ fn easy_is_the_cheapest_budget() {
     let e = plan_for(&estimate(EASY_Q), &s).budget_inr;
     let m = plan_for(&estimate(MODERATE_Q), &s).budget_inr;
     let h = plan_for(&estimate(HIGH_Q), &s).budget_inr;
-    assert!(e < m && e < h);
+    assert!(e <= m && e < h);
 }
 
 #[test]

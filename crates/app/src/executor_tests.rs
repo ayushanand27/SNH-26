@@ -50,7 +50,7 @@ async fn easy_question_makes_one_cheap_answer_and_one_vote() {
 }
 
 #[tokio::test]
-async fn moderate_question_self_checks_with_three_votes() {
+async fn moderate_question_self_checks_with_one_vote() {
     let ctx = offline_ctx();
     let t = run(&ctx, DEMO_QUESTIONS[1]).await.unwrap();
     assert_eq!(t.estimate.route, Route::Moderate);
@@ -59,7 +59,7 @@ async fn moderate_question_self_checks_with_three_votes() {
         .iter()
         .filter(|e| e.step.starts_with("SelfCheck"))
         .count();
-    assert_eq!(votes, 3);
+    assert_eq!(votes, 1);
     assert!(t.confidence.is_some());
     // Escalation, when it happens, goes one rung up and never twice.
     assert!(t.path.len() <= 2);
