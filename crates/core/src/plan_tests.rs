@@ -76,10 +76,10 @@ fn easy_plan_is_answer_one_vote_then_stop() {
             NodeKind::Stop
         ]
     );
-    // Answer T1 + 1 vote T1 + reserve T3
-    let expected = 2.0 * call_estimate_inr(&s, "T1") + call_estimate_inr(&s, "T3");
+    // Answer T1 + 1 vote T1 + reserve T3 + recheck T1
+    let expected = 3.0 * call_estimate_inr(&s, "T1") + call_estimate_inr(&s, "T3");
     assert_relative_eq!(plan.budget_inr, expected, epsilon = 1e-12);
-    assert_relative_eq!(plan.budget_inr, 0.060_951, epsilon = 1e-6);
+    assert_relative_eq!(plan.budget_inr, 0.076_189, epsilon = 1e-6);
 }
 
 #[test]
@@ -98,10 +98,10 @@ fn moderate_plan_retrieves_answers_and_self_checks() {
             NodeKind::Stop,
         ]
     );
-    // 2 calls on T1 + reserve T3
-    let expected = 2.0 * call_estimate_inr(&s, "T1") + call_estimate_inr(&s, "T3");
+    // 2 calls on T1 + reserve T3 + recheck T1
+    let expected = 3.0 * call_estimate_inr(&s, "T1") + call_estimate_inr(&s, "T3");
     assert_relative_eq!(plan.budget_inr, expected, epsilon = 1e-12);
-    assert_relative_eq!(plan.budget_inr, 0.060_951, epsilon = 1e-6);
+    assert_relative_eq!(plan.budget_inr, 0.076_189, epsilon = 1e-6);
 }
 
 #[test]
@@ -118,10 +118,10 @@ fn high_risk_plan_verifies_with_a_second_model_and_gates_the_dose() {
             NodeKind::Stop,
         ]
     );
-    // Answer T3 + Verify T1 + one retry on T3 (no tier above T3)
-    let expected = 2.0 * call_estimate_inr(&s, "T3") + call_estimate_inr(&s, "T1");
+    // Answer T3 + Verify T1 + one retry on T3 (no tier above T3) + recheck T1
+    let expected = 2.0 * call_estimate_inr(&s, "T3") + 2.0 * call_estimate_inr(&s, "T1");
     assert_relative_eq!(plan.budget_inr, expected, epsilon = 1e-12);
-    assert_relative_eq!(plan.budget_inr, 0.076_189, epsilon = 1e-6);
+    assert_relative_eq!(plan.budget_inr, 0.091_427, epsilon = 1e-6);
 }
 
 #[test]
@@ -153,7 +153,7 @@ fn single_tier_config_reuses_that_tier_and_reserves_one_retry() {
     assert_eq!(plan.nodes[2].kind, NodeKind::Verify { tier: tier("T1") });
     assert_relative_eq!(
         plan.budget_inr,
-        3.0 * call_estimate_inr(&s, "T1"),
+        4.0 * call_estimate_inr(&s, "T1"),
         epsilon = 1e-12
     );
 }

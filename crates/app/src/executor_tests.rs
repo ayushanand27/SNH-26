@@ -45,8 +45,8 @@ async fn easy_question_makes_one_cheap_answer_and_one_vote() {
     let t = run(&ctx, DEMO_QUESTIONS[0]).await.unwrap();
     assert_eq!(t.estimate.route, Route::Easy);
     assert_eq!(t.path.first().map(String::as_str), Some("T1"));
-    // Answer + 1 vote, plus one escalation call if the vote said no.
-    assert_eq!(t.calls, if t.escalated { 3 } else { 2 });
+    // Answer + 1 vote, plus an escalation call and its recheck if the vote said no.
+    assert_eq!(t.calls, if t.escalated { 4 } else { 2 });
     assert!(t.total_inr > 0.0);
 }
 
@@ -165,5 +165,27 @@ async fn unknown_gate_reports_low_confidence() {
     {
         assert!(t.confidence.unwrap() <= 0.40 + 1e-12);
         assert!(t.answer.contains("1800-180-1551"));
+    }
+}
+
+#[tokio::test]
+async fn every_escalation_is_rechecked_and_a_failed_recheck_abstains() {
+    let ctx = offline_ctx();
+    for q in DEMO_QUESTIONS {
+        let t = run(&ctx, q).await.unwrap();
+        if !t.escalated {
+            continue;
+        }
+        let recheck = t.events.iter().find(|e| e.step.starts_with("Recheck"));
+        assert!(recheck.is_some(), "{q}: escalated without a recheck");
+        if t.model_confidence == Some(0.0) && t.gate.as_ref().is_none_or(|g| !g.verdict.blocks()) {
+            assert!(
+                t.abstention.is_some(),
+                "{q}: failed recheck did not abstain"
+            );
+            assert!(t.answer.contains("1800-180-1551"));
+        }
+        // Calls stay inside the plan: answer + check + escalate + recheck.
+        assert!(t.calls <= 4);
     }
 }

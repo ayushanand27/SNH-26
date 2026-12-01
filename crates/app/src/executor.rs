@@ -20,8 +20,11 @@
 //! Each plan reserves [`ESCALATION_RESERVE_CALLS`] = 1 extra call (see
 //! `plan.rs`). On low confidence the question is re-answered once on the next
 //! tier up, or, at the top of the ladder, re-answered on the same tier with the
-//! judge's objection in the prompt. There is never a second escalation, so the
-//! spend is bounded. The dose gate runs after any escalation and cannot be
+//! judge's objection in the prompt. The new answer is then judged once more
+//! on the checking tier (the recheck). If that judge still says no, the model
+//! confidence is 0.0 and the answer is replaced by the abstain message that
+//! points to the Kisan Call Centre, so the ladder is **T1 → T3 → KCC**. There
+//! is never a second escalation, so the spend is bounded. The dose gate runs after any escalation and cannot be
 //! overridden. `stop_reason` records why the run ended.
 //!
 //! # Guardrails and the final confidence
@@ -504,13 +507,14 @@ async fn run_plan(
                 confidence = Some(conf);
                 if should_escalate(conf, CONFIDENCE_THRESHOLD) {
                     let objection = reasons.first().map(String::as_str);
-                    stop_reason = escalate(
+                    let (why, new_conf) = escalate(
                         ctx,
                         &qid,
                         question,
                         &passages,
                         &ladder,
                         id,
+                        tier,
                         conf,
                         objection,
                         &mut escalations,
@@ -520,6 +524,8 @@ async fn run_plan(
                         &mut t,
                     )
                     .await?;
+                    stop_reason = why;
+                    confidence = Some(new_conf);
                 } else {
                     stop_reason = format!("confident ({conf:.2} ≥ {CONFIDENCE_THRESHOLD})");
                 }
@@ -543,13 +549,14 @@ async fn run_plan(
                 let note = format!("verdict {}", letter.map_or('?', |l| l));
                 t.push_call(id, node.kind.label(), tier, &c, note);
                 if should_escalate(conf, CONFIDENCE_THRESHOLD) {
-                    stop_reason = escalate(
+                    let (why, new_conf) = escalate(
                         ctx,
                         &qid,
                         question,
                         &passages,
                         &ladder,
                         id,
+                        tier,
                         conf,
                         Some(&reason),
                         &mut escalations,
@@ -559,6 +566,8 @@ async fn run_plan(
                         &mut t,
                     )
                     .await?;
+                    stop_reason = why;
+                    confidence = Some(new_conf);
                 } else {
                     stop_reason = "verifier agreed".into();
                 }
@@ -680,7 +689,8 @@ async fn run_plan(
 }
 
 /// Re-answer once on the next tier up (or the same tier with the objection
-/// at the top of the ladder). Returns the stop reason.
+/// at the top of the ladder), then judge the new answer once on `check_tier`.
+/// Returns the stop reason and the judge's confidence in the new answer.
 #[expect(
     clippy::too_many_arguments,
     reason = "executor state is threaded explicitly to keep the walk readable"
@@ -692,6 +702,7 @@ async fn escalate(
     passages: &[Hit],
     ladder: &[String],
     node_id: usize,
+    check_tier: &str,
     conf: f64,
     objection: Option<&str>,
     escalations: &mut u32,
@@ -699,10 +710,11 @@ async fn escalate(
     answer_tier: &mut String,
     path: &mut Vec<String>,
     t: &mut Totals,
-) -> anyhow::Result<String> {
+) -> anyhow::Result<(String, f64)> {
     if *escalations >= ESCALATION_RESERVE_CALLS {
-        return Ok(format!(
-            "low confidence ({conf:.2}) and escalation reserve spent"
+        return Ok((
+            format!("low confidence ({conf:.2}) and escalation reserve spent"),
+            conf,
         ));
     }
     let rung = ladder.iter().position(|x| x == answer_tier).unwrap_or(0);
@@ -737,9 +749,35 @@ async fn escalate(
         &c,
         format!("confidence {conf:.2} < {CONFIDENCE_THRESHOLD}"),
     );
-    Ok(format!(
-        "escalated to {next} after low confidence ({conf:.2})"
-    ))
+    // Re-check the escalated answer once (RECHECK_CALLS in plan.rs). If the
+    // judge still says no, the model confidence becomes 0.0, the final
+    // confidence falls under the abstain line, and the farmer is sent to KCC.
+    let r = ctx
+        .call(
+            qid,
+            check_tier,
+            "recheck",
+            judge_messages(question, answer),
+            JUDGE_MAX_TOKENS,
+            0.0,
+            None,
+        )
+        .await?;
+    let letter = parse_letter(&r.content);
+    let new_conf = if letter == Some('A') { 1.0 } else { 0.0 };
+    t.push_call(
+        node_id,
+        format!("Recheck {check_tier}"),
+        check_tier,
+        &r,
+        format!("verdict {}", letter.map_or('?', |l| l)),
+    );
+    let reason = if new_conf >= CONFIDENCE_THRESHOLD {
+        format!("escalated to {next} after low confidence ({conf:.2}); recheck agreed")
+    } else {
+        format!("escalated to {next}; recheck still disagreed, handing off to KCC")
+    };
+    Ok((reason, new_conf))
 }
 
 /// The fixed-pipeline baseline: one call on `tier`, no retrieval, no checks.

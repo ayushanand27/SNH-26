@@ -40,12 +40,15 @@
 //! [`ESCALATION_RESERVE_CALLS`] = 1 call on the next tier up the ladder from the
 //! answering tier, so the executor can escalate once without breaking the
 //! budget. If there is no tier above, the reserve is one retry on the
-//! answering tier itself.
+//! answering tier itself. The reserve also holds [`RECHECK_CALLS`] = 1 call
+//! on the checking tier, so the escalated answer is judged once more: if
+//! that judge also says no, the executor abstains and sends the farmer to
+//! the Kisan Call Centre instead of showing an unchecked answer.
 //!
 //! ```text
-//! Easy     = Answer T1 + 1 SelfCheck T1 = 2 × 0.015238 = 0.030476 + reserve T3   = ₹0.060951
-//! Moderate = Answer T1 + 1 SelfCheck T1 = 2 × 0.015238 = 0.030476 + reserve T3   = ₹0.060951
-//! HighRisk = Answer T3 (0.030476) + Verify T1 (0.015238) = 0.045714 + retry T3   = ₹0.076189
+//! Easy     = Answer T1 + 1 SelfCheck T1 = 0.030476 + reserve T3 0.030476 + recheck T1 0.015238 = ₹0.076189
+//! Moderate = Answer T1 + 1 SelfCheck T1 = 0.030476 + reserve T3 0.030476 + recheck T1 0.015238 = ₹0.076189
+//! HighRisk = Answer T3 (0.030476) + Verify T1 (0.015238) = 0.045714 + retry T3 0.030476 + recheck T1 0.015238 = ₹0.091427
 //! ```
 //!
 //! T2 (`qwen/qwen3.8-27b`, ₹0.192088 per call) was dropped from `config.toml`
@@ -77,6 +80,8 @@ pub const EASY_CHECK_SAMPLES: u32 = 1;
 pub const EST_TOKENS_IN: u64 = 600;
 /// Output tokens (reasoning included) assumed per model call when budgeting.
 pub const EST_TOKENS_OUT: u64 = 400;
+/// Judge calls held back to re-check an escalated answer (T1 → T3 → judge → KCC).
+pub const RECHECK_CALLS: u32 = 1;
 /// Calls on the next tier up held back in every budget for one escalation.
 pub const ESCALATION_RESERVE_CALLS: u32 = 1;
 
@@ -301,11 +306,21 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
     let reserve = reserve_tier.map_or(0.0, |t| {
         f64::from(ESCALATION_RESERVE_CALLS) * call_estimate_inr(settings, t)
     });
+    // Re-check: one more judge call on the tier of the plan's check node.
+    let recheck = nodes
+        .iter()
+        .find_map(|n| match &n.kind {
+            NodeKind::SelfCheck { tier, .. } | NodeKind::Verify { tier } => Some(tier.as_str()),
+            _ => None,
+        })
+        .map_or(0.0, |t| {
+            f64::from(RECHECK_CALLS) * call_estimate_inr(settings, t)
+        });
 
     Plan {
         route: est.route,
         nodes,
-        budget_inr: planned + reserve,
+        budget_inr: planned + reserve + recheck,
     }
 }
 
