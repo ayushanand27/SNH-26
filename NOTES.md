@@ -21,3 +21,7 @@
 - Adaptive voting (2nd vote only in a borderline band) not built.
 - Punjab wheat regression test not written.
 - Duet's fuller app (HTTP server, web UI, guard and abstention wiring in the executor, demo table, run-tiers/eval commands) lives on branch `duet-app`, not merged because it conflicts with the PC's app crate.
+- Guardrails, evidence check, circuit breaker and Gemini router are built and tested in `core`/`llm` but not yet wired into `app/executor.rs`.
+- README mentions `prep` and `eval` subcommands; on main the CLI only has `ask` and `demo` (the others are on `duet-app`).
+- `executor.rs` appends the call log with blocking I/O under a std Mutex inside async code; small, but should move to `spawn_blocking` or a channel.
+- CI's cargo-audit job could not be run locally (cargo-audit not installed here).
