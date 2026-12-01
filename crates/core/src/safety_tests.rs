@@ -174,3 +174,35 @@ fn unsafe_gate_forces_zero_and_nan_is_not_trusted() {
     assert_relative_eq!(final_confidence(None, None, None), 1.0);
     assert_relative_eq!(final_confidence(Some(2.0), None, None), 1.0);
 }
+
+/// Critique item 1: no row written from memory can ever give SAFE, and its
+/// dose never reaches the farmer. Each unverified row is asked about at the
+/// middle of its own (unchecked) label range, the case most likely to pass.
+#[test]
+fn no_unverified_row_in_the_shipped_table_can_pass() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let full = DoseGate::load(
+        &root.join("data/dose_table.csv"),
+        &root.join("data/aliases.csv"),
+    )
+    .unwrap();
+    let gate = verified_only(&full).unwrap();
+    let mut checked = 0;
+    for r in full.rows().iter().filter(|r| !is_verified(r)) {
+        let mid = (r.dose_min + r.dose_max) / 2.0;
+        let unit = if r.dose_unit == "g/ha" { "g" } else { "ml" };
+        let answer = format!(
+            "Spray {} {} at {mid} {unit} per hectare on {}.",
+            r.chemical, r.formulation, r.crop
+        );
+        let out = gate.check(&answer, Some(&r.crop), HELP);
+        assert_ne!(out.verdict, Verdict::Safe, "{answer}");
+        assert!(out.verdict.blocks(), "{answer}: {:?}", out.verdict);
+        assert!(
+            !out.shown_answer.contains(&format!("{mid} {unit}")),
+            "{answer}"
+        );
+        checked += 1;
+    }
+    assert!(checked >= 10, "only {checked} unverified rows tested");
+}
