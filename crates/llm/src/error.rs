@@ -41,6 +41,15 @@ pub enum LlmError {
     /// A setting makes the client unusable, such as a base URL without `http`.
     #[error("Invalid client setting: {0}")]
     InvalidConfig(String),
+    /// The circuit breaker for this model is open: recent calls kept failing,
+    /// so this one was refused without touching the network.
+    #[error("Circuit open for {model}; next trial call in {} ms", .retry_in.as_millis())]
+    CircuitOpen {
+        /// Model whose breaker is open.
+        model: String,
+        /// Time left until the breaker lets one trial call through.
+        retry_in: Duration,
+    },
 }
 
 fn fmt_wait(d: Option<Duration>) -> String {
@@ -57,19 +66,35 @@ impl LlmError {
     /// "flex tier capacity exceeded"), every 5xx, [`LlmError::Timeout`] and
     /// [`LlmError::Transport`]. Not retried: other 4xx (a bad request stays
     /// bad), [`LlmError::Decode`], [`LlmError::RateLimited`] (retries are
-    /// already spent) and [`LlmError::InvalidConfig`].
+    /// already spent), [`LlmError::InvalidConfig`] and
+    /// [`LlmError::CircuitOpen`] (the breaker decides when to try again).
     pub fn is_retryable(&self) -> bool {
         match self {
             Self::Http { status, .. } => matches!(status, 408 | 429 | 498 | 500..=599),
             Self::Timeout | Self::Transport(_) => true,
-            Self::Decode(_) | Self::RateLimited { .. } | Self::InvalidConfig(_) => false,
+            Self::Decode(_)
+            | Self::RateLimited { .. }
+            | Self::InvalidConfig(_)
+            | Self::CircuitOpen { .. } => false,
         }
+    }
+
+    /// True if this failure counts toward opening a circuit breaker.
+    ///
+    /// Every retryable error counts, and so does [`LlmError::RateLimited`]:
+    /// the breaker sits outside the retry layer, so by the time an error
+    /// reaches it a 429 has already been turned into `RateLimited`. Bad
+    /// requests, decode errors, config errors and an open circuit itself do
+    /// not count: the provider answered, or was never called.
+    pub fn trips_breaker(&self) -> bool {
+        self.is_retryable() || matches!(self, Self::RateLimited { .. })
     }
 
     /// How long the server asked us to wait, if it said.
     pub fn retry_after(&self) -> Option<Duration> {
         match self {
             Self::Http { retry_after, .. } | Self::RateLimited { retry_after, .. } => *retry_after,
+            Self::CircuitOpen { retry_in, .. } => Some(*retry_in),
             Self::Timeout | Self::Transport(_) | Self::Decode(_) | Self::InvalidConfig(_) => None,
         }
     }
@@ -79,7 +104,11 @@ impl LlmError {
         match self {
             Self::Http { status, .. } => Some(*status),
             Self::RateLimited { .. } => Some(429),
-            Self::Timeout | Self::Transport(_) | Self::Decode(_) | Self::InvalidConfig(_) => None,
+            Self::Timeout
+            | Self::Transport(_)
+            | Self::Decode(_)
+            | Self::InvalidConfig(_)
+            | Self::CircuitOpen { .. } => None,
         }
     }
 }

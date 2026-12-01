@@ -63,7 +63,7 @@ impl MockClient {
     /// Canned farmer answers that need no key or network.
     ///
     /// - **MCQ prompts** (text has `Options`, or both `A)` and `B)`): answers
-    ///   `Answer: X`. Large models (`120b`, `qwen`) always give the
+    ///   `Answer: X`. Large models (`120b`, `qwen`, `gemini`) always give the
     ///   question's "consensus" letter, a hash of the question. The small
     ///   model (`20b`) gives that letter with probability 0.6 and otherwise a
     ///   hash of model + question + seed, so self-check samples with
@@ -75,7 +75,7 @@ impl MockClient {
     /// - **Anything else**: a short generic agronomy answer.
     ///
     /// Tokens: about 4 tokens per 3 words, `ceil(words × 4 / 3)`.
-    /// Latency: 20b ≈ 300 ms, qwen ≈ 700 ms, 120b ≈ 900 ms, others ≈ 500 ms,
+    /// Latency: 20b ≈ 300 ms, qwen/gemini ≈ 700 ms, 120b ≈ 900 ms, others ≈ 500 ms,
     /// each ±10% from a hash of the question. No real sleep unless
     /// [`MockClient::with_sleep`] is on.
     pub fn farmer_demo() -> Self {
@@ -114,7 +114,7 @@ fn profile(model: &str) -> Profile {
             small: false,
             base_ms: 900.0,
         }
-    } else if m.contains("qwen") {
+    } else if m.contains("qwen") || m.contains("gemini") {
         Profile {
             small: false,
             base_ms: 700.0,

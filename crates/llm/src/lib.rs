@@ -8,14 +8,18 @@
 //! The app builds one client like this:
 //!
 //! ```text
-//! CachedClient<RateLimited<GroqClient>>
+//! CachedClient<CircuitBreaker<RateLimited<ProviderRouter<GroqClient, GeminiClient>>>>
 //! ```
 //!
 //! - [`CachedClient`] sits outside, so a cache hit costs ₹0 and also skips
 //!   the rate-limit wait.
+//! - [`CircuitBreaker`] fails fast (no network) for 30 s once a model has
+//!   failed 5 calls in a row, then lets one trial call through.
 //! - [`RateLimited`] spaces calls to each model and retries 429, 5xx,
 //!   timeouts and dropped connections with exponential backoff.
-//! - [`GroqClient`] makes the one HTTP call and measures its wall-clock time.
+//! - [`ProviderRouter`] sends each model to its provider (`groq` or `gemini`).
+//! - [`GroqClient`] / [`GeminiClient`] make the one HTTP call and measure its
+//!   wall-clock time.
 //! - [`MockClient`] stands in for all of it when there is no key or network.
 //!
 //! # Failure modes this crate handles
@@ -31,27 +35,39 @@
 //! | Missing `usage` block | fail with [`LlmError::Decode`]: counting 0 tokens would under-report cost |
 //! | Paying twice for the same question on a re-run | sha256-keyed disk cache; a re-run costs ₹0 |
 //! | Half-written cache file after a crash | write a temp file, then rename (atomic on one file system); a corrupt file is a miss, not an error |
-//! | API key in logs | key held as `SecretString`, exposed only to set the `Authorization` header |
+//! | Provider down for minutes | per-model circuit breaker: after 5 failed calls in a row, fail fast with [`LlmError::CircuitOpen`] for 30 s, then one trial call |
+//! | API key in logs | key held as `SecretString`, exposed only to set the `Authorization` (Groq) or `x-goog-api-key` (Gemini, marked sensitive) header |
 //!
 //! # Token counts
 //! `tokens_out` is the provider's `completion_tokens`, which for reasoning
 //! models (gpt-oss, qwen3) **includes hidden reasoning tokens**. They are
 //! billed as output, so cost must use this number, not the visible answer.
+//! For Gemini, `tokens_out` is `candidatesTokenCount + thoughtsTokenCount`,
+//! which means the same thing.
 #![warn(missing_docs)]
 
+pub mod breaker;
 pub mod cache;
 pub mod client;
 pub mod error;
+pub mod gemini;
 pub mod groq;
 pub mod limiter;
 pub mod mock;
+pub mod router;
 pub mod types;
 mod util;
 
+pub use crate::breaker::{CircuitBreaker, CircuitState};
 pub use crate::cache::CachedClient;
 pub use crate::client::LlmClient;
 pub use crate::error::LlmError;
+pub use crate::gemini::{GEMINI_BASE_URL, GeminiClient};
 pub use crate::groq::{GROQ_BASE_URL, GroqClient, list_models};
 pub use crate::limiter::RateLimited;
 pub use crate::mock::MockClient;
+pub use crate::router::{Provider, ProviderRouter};
 pub use crate::types::{ChatRequest, ChatResponse, Message};
+/// The key type every client takes, re-exported so callers need no direct
+/// `secrecy` dependency.
+pub use secrecy::SecretString;

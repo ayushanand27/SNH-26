@@ -32,7 +32,7 @@ pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Error bodies are cut to this many bytes so one bad reply can't flood logs.
-const MAX_ERROR_BODY: usize = 2_000;
+pub(crate) const MAX_ERROR_BODY: usize = 2_000;
 
 /// A client for Groq's chat API.
 ///
@@ -210,7 +210,7 @@ fn retry_after_header(headers: &HeaderMap) -> Option<Duration> {
 }
 
 /// The body text of a 2xx reply, or [`LlmError::Http`] for any other status.
-async fn ok_body(resp: reqwest::Response) -> Result<String, LlmError> {
+pub(crate) async fn ok_body(resp: reqwest::Response) -> Result<String, LlmError> {
     let status = resp.status();
     let retry_after = retry_after_header(resp.headers());
     let text = resp.text().await.map_err(map_reqwest)?;
@@ -224,7 +224,7 @@ async fn ok_body(resp: reqwest::Response) -> Result<String, LlmError> {
     })
 }
 
-fn map_reqwest(e: reqwest::Error) -> LlmError {
+pub(crate) fn map_reqwest(e: reqwest::Error) -> LlmError {
     if e.is_timeout() {
         LlmError::Timeout
     } else if e.is_decode() {
@@ -234,12 +234,12 @@ fn map_reqwest(e: reqwest::Error) -> LlmError {
     }
 }
 
-fn decode_err(e: &serde_json::Error, body: &str) -> LlmError {
+pub(crate) fn decode_err(e: &serde_json::Error, body: &str) -> LlmError {
     LlmError::Decode(format!("{e}; body starts: {}", truncate(body, 200)))
 }
 
 /// The first `max` bytes of `s`, cut back to a character boundary.
-fn truncate(s: &str, max: usize) -> &str {
+pub(crate) fn truncate(s: &str, max: usize) -> &str {
     if s.len() <= max {
         return s;
     }

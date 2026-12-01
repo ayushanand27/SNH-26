@@ -60,3 +60,34 @@ fn rate_limited_message_names_model_and_wait() {
     );
     assert_eq!(e.status(), Some(429));
 }
+
+#[test]
+fn circuit_open_is_not_retryable_and_reports_its_wait() {
+    let e = LlmError::CircuitOpen {
+        model: "m".into(),
+        retry_in: Duration::from_millis(1500),
+    };
+    assert!(!e.is_retryable());
+    assert!(!e.trips_breaker());
+    assert_eq!(e.retry_after(), Some(Duration::from_millis(1500)));
+    assert_eq!(e.status(), None);
+    assert_eq!(
+        e.to_string(),
+        "Circuit open for m; next trial call in 1500 ms"
+    );
+}
+
+#[test]
+fn breaker_counts_retryable_errors_and_spent_rate_limits_only() {
+    assert!(http(503).trips_breaker());
+    assert!(LlmError::Timeout.trips_breaker());
+    let rl = LlmError::RateLimited {
+        model: "m".into(),
+        attempts: 4,
+        retry_after: None,
+    };
+    assert!(rl.trips_breaker());
+    assert!(!http(400).trips_breaker());
+    assert!(!LlmError::Decode("x".into()).trips_breaker());
+    assert!(!LlmError::InvalidConfig("x".into()).trips_breaker());
+}
