@@ -12,6 +12,8 @@
 //! - [`dose`]: the pesticide-dose safety gate.
 //! - [`estimator`]: the complexity estimator that picks a route.
 //! - [`plan`]: the model/tool graph (DAG) for each route.
+//! - [`evidence`]: code-only check of how much of an answer the passages back up.
+//! - [`guard`]: input/output guardrails and abstention (all rule-based, no model call).
 //! - [`confidence`]: answer parsing, vote agreement, escalation rule.
 //! - [`eval`]: replay policies over stored outputs; accuracy, cost, CIs, ECE, Pareto.
 #![warn(missing_docs)]
@@ -24,6 +26,8 @@ pub mod data;
 pub mod dose;
 pub mod estimator;
 pub mod eval;
+pub mod evidence;
+pub mod guard;
 pub mod plan;
 
 pub use crate::config::{ConfigError, Keys, Paths, Settings, Tier};
