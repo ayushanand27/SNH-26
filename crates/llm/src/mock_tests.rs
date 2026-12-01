@@ -167,6 +167,7 @@ async fn with_sleep_the_mock_really_waits() {
         tokens_in: 0,
         tokens_out: 0,
         ms: 50.0,
+        tokens_reasoning: None,
         cached: false,
     })
     .with_sleep(true);

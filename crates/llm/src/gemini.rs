@@ -251,6 +251,7 @@ pub(crate) fn parse_response(text: &str, ms: f64) -> Result<ChatResponse, LlmErr
             .candidates_token_count
             .saturating_add(usage.thoughts_token_count),
         ms,
+        tokens_reasoning: Some(usage.thoughts_token_count),
         cached: false,
     })
 }

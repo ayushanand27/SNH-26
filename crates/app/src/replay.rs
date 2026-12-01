@@ -1,0 +1,471 @@
+//! `replay`: record every model call for a frozen split, for scoring later.
+//!
+//! For each question: retrieve passages once, then on those same passages
+//! call T1 once and T3 once (the answer prompt), then the verifier tier once
+//! on T3's answer (the judge prompt). Every call's raw text, billed tokens
+//! (input, output, reasoning as the provider reported them) and latency go
+//! into one JSONL row per question. Nothing is scored here.
+//!
+//! # Safety rails
+//! - The split's SHA-256 must match its `.sha256` file, or the run refuses
+//!   to start; an output file recorded against another hash is refused too.
+//! - Resume: ids already in the output are skipped, so a crash or a spent
+//!   daily cap loses at most the question in flight. A half-written last
+//!   line (a crash mid-write) is dropped and that question is redone.
+//! - Only the tier's own model counts: an answer served by the Ollama
+//!   fallback is a failed call, so the replay never mixes models.
+//! - Rate limits: the client stack already paces requests per minute and
+//!   retries 429s with exponential backoff (honouring `Retry-After`, see
+//!   `kisanroute_llm::limiter`). On top of that, calls to a model are spaced
+//!   so its billed tokens stay under the tier's `tokens_per_min`:
+//!
+//!   ```text
+//!   wait after a call = billed tokens / tokens_per_min × 60 s
+//!   ```
+//!
+//!   Worked example: 1,600 billed tokens at 8,000 TPM → 12 s before that
+//!   model's next call.
+//! - A failed question is not written (a resume retries it). After a failure
+//!   the run waits `backoff × 2^(n − 1)` (n = failures in a row) and stops
+//!   after [`MAX_FAILURES_IN_A_ROW`], which is what a spent daily cap looks like.
+
+use std::collections::{BTreeMap, HashSet};
+use std::fs::OpenOptions;
+use std::io::Write as _;
+use std::path::Path;
+use std::time::Duration;
+
+use anyhow::{Context, bail};
+use kisanroute_core::bm25::{Bm25Index, Hit};
+use kisanroute_core::data::sha256_file;
+use kisanroute_core::plan::{RETRIEVE_K, escalation_ladder, verifier_tier};
+use kisanroute_core::route_split::SplitRow;
+use kisanroute_llm::{ChatRequest, Message};
+use serde::{Deserialize, Serialize};
+use tokio::time::Instant;
+
+use crate::backend::Provider;
+use crate::executor::{
+    ANSWER_MAX_TOKENS, Ctx, JUDGE_MAX_TOKENS, REASONING_EFFORT, answer_messages, judge_messages,
+};
+
+/// Failed questions in a row after which the run stops.
+pub const MAX_FAILURES_IN_A_ROW: u32 = 3;
+
+/// One recorded model call.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReplayCall {
+    /// `answer_t1`, `answer_t3` or `verify`.
+    pub role: String,
+    /// Tier name from `config.toml`, e.g. `T1`.
+    pub tier: String,
+    /// Model id that served the call.
+    pub model: String,
+    /// `groq` or `mock`.
+    pub provider: String,
+    /// Raw reply text, untrimmed.
+    pub text: String,
+    /// Billed input tokens, as the provider reported them.
+    pub tokens_in: u64,
+    /// Billed output tokens (reasoning included), as reported.
+    pub tokens_out: u64,
+    /// Reasoning tokens inside `tokens_out`, if the provider reported them.
+    pub tokens_reasoning: Option<u64>,
+    /// Wall-clock ms of the call (the original call's, for a cache hit).
+    pub ms: f64,
+    /// True if the reply came from the local cache.
+    pub cached: bool,
+}
+
+/// One replayed question.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReplayRow {
+    /// The split row's id.
+    pub id: String,
+    /// SHA-256 of the split file this row was recorded against.
+    pub split_sha256: String,
+    /// Route label from the split.
+    pub route: String,
+    /// `bbk` or `kcc`.
+    pub source: String,
+    /// Ids of the retrieved passages every answer call saw.
+    pub passages: Vec<String>,
+    /// The calls, in order: T1 answer, T3 answer, verify.
+    pub calls: Vec<ReplayCall>,
+}
+
+/// Knobs a test turns off; the CLI uses [`ReplayOptions::live`].
+#[derive(Debug, Clone, Copy)]
+pub struct ReplayOptions {
+    /// Space calls by the tier's tokens-per-minute limit.
+    pub pace_tokens: bool,
+    /// Wait before retrying after a failed question.
+    pub failure_backoff: Duration,
+}
+
+impl ReplayOptions {
+    /// Real pacing and a 15 s failure backoff (15 s, 30 s, then stop).
+    pub fn live() -> Self {
+        Self {
+            pace_tokens: true,
+            failure_backoff: Duration::from_secs(15),
+        }
+    }
+}
+
+/// What a run did.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ReplaySummary {
+    /// Rows in the split.
+    pub total: usize,
+    /// Rows already in the output before this run.
+    pub skipped: usize,
+    /// Rows written by this run.
+    pub written: usize,
+    /// Questions whose calls failed (not written; a resume retries them).
+    pub failed: usize,
+    /// True if the run stopped early after repeated failures.
+    pub stopped_early: bool,
+    /// Billed tokens per model over the whole output file: (in, out, reasoning reported).
+    pub tokens: BTreeMap<String, (u64, u64, u64)>,
+}
+
+/// Wait after a call so a model stays under `tokens_per_min`.
+///
+/// # Examples
+/// ```ignore
+/// assert_eq!(token_wait(1_600, 8_000), Duration::from_secs(12));
+/// ```
+pub fn token_wait(billed: u64, tokens_per_min: u32) -> Duration {
+    if tokens_per_min == 0 {
+        return Duration::ZERO;
+    }
+    // u64 → f64 is exact for any token count a call can bill.
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "token counts are far below 2^53"
+    )]
+    let secs = billed as f64 / f64::from(tokens_per_min) * 60.0;
+    Duration::from_secs_f64(secs)
+}
+
+/// Check `split` against `{split}.sha256` and return the hash.
+///
+/// # Errors
+/// Fails if either file can't be read, the `.sha256` file is malformed, or
+/// the hashes differ.
+pub fn verify_split(split: &Path) -> anyhow::Result<String> {
+    let sha_path = split.with_file_name(format!(
+        "{}.sha256",
+        split
+            .file_name()
+            .and_then(|n| n.to_str())
+            .context("split path has no file name")?
+    ));
+    let expected = std::fs::read_to_string(&sha_path)
+        .with_context(|| format!("reading {} (a frozen split needs one)", sha_path.display()))?;
+    let expected = expected
+        .split_whitespace()
+        .next()
+        .filter(|h| h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit()))
+        .with_context(|| format!("{} does not start with a SHA-256", sha_path.display()))?
+        .to_ascii_lowercase();
+    let actual = sha256_file(split)?;
+    if actual != expected {
+        bail!(
+            "{} has sha256 {actual} but {} says {expected}: the split changed, refusing to replay",
+            split.display(),
+            sha_path.display()
+        );
+    }
+    Ok(actual)
+}
+
+/// Rows already in `out`. A half-written last line is dropped from the file.
+///
+/// # Errors
+/// Fails if the file can't be read or rewritten, a line other than the last
+/// is not a [`ReplayRow`], or a row was recorded against another split hash.
+pub fn load_done(out: &Path, split_sha: &str) -> anyhow::Result<Vec<ReplayRow>> {
+    if !out.exists() {
+        return Ok(Vec::new());
+    }
+    let text =
+        std::fs::read_to_string(out).with_context(|| format!("reading {}", out.display()))?;
+    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    let mut rows = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        match serde_json::from_str::<ReplayRow>(line) {
+            Ok(r) => rows.push(r),
+            Err(e) if i + 1 == lines.len() => {
+                tracing::warn!(error = %e, "dropping a half-written last line; that question is redone");
+                let mut keep = String::new();
+                for l in lines.iter().take(i) {
+                    keep.push_str(l);
+                    keep.push('\n');
+                }
+                std::fs::write(out, keep)
+                    .with_context(|| format!("rewriting {}", out.display()))?;
+            }
+            Err(e) => bail!("{} line {}: {e}", out.display(), i + 1),
+        }
+    }
+    if let Some(r) = rows.iter().find(|r| r.split_sha256 != split_sha) {
+        bail!(
+            "{} row {} was recorded against split sha256 {}, not {split_sha}; use a new --out",
+            out.display(),
+            r.id,
+            r.split_sha256
+        );
+    }
+    Ok(rows)
+}
+
+/// The retrieval index for a replay: the same KCC documents the live app
+/// uses (the first [`CORPUS_DOCS`] clean rows), minus every id in `exclude`.
+///
+/// Leaving out the split's own KCC rows matters: their answers are the gold,
+/// and a retriever that hands the model the gold answer measures nothing.
+///
+/// # Errors
+/// Fails if `kcc_raw.jsonl` is missing or unreadable.
+pub fn corpus_without(raw_dir: &Path, exclude: &HashSet<String>) -> anyhow::Result<Bm25Index> {
+    let path = raw_dir.join("kcc_raw.jsonl");
+    let raw: Vec<serde_json::Value> = kisanroute_core::data::read_jsonl(&path)
+        .with_context(|| format!("reading {} (run scripts/download.py)", path.display()))?;
+    let docs: Vec<kisanroute_core::data::Doc> = kisanroute_core::data::clean_kcc_rows(&raw)
+        .into_iter()
+        .take(CORPUS_DOCS)
+        .filter(|r| !exclude.contains(&r.id))
+        .map(|r| kisanroute_core::data::Doc {
+            text: format!("Q: {} A: {}", r.question, r.answer),
+            id: r.id,
+        })
+        .collect();
+    Ok(Bm25Index::build(&docs))
+}
+
+/// KCC rows the live app indexes (see `load_corpus` in `main.rs`).
+pub const CORPUS_DOCS: usize = 20_000;
+
+/// The question text the models see: MCQs get their options and the answer-line rule.
+fn prompt_question(row: &SplitRow) -> String {
+    if row.options.is_empty() {
+        return row.question.clone();
+    }
+    let mut q = format!("{}\n\nOptions:\n", row.question);
+    for (l, o) in kisanroute_core::data::LETTERS.iter().zip(&row.options) {
+        q.push_str(&format!("{l}) {o}\n"));
+    }
+    q.push_str("\nEnd with one line exactly 'Answer: X' where X is A, B, C or D.");
+    q
+}
+
+/// Spaces calls per model by billed tokens.
+struct Pacer {
+    on: bool,
+    next: BTreeMap<String, Instant>,
+}
+
+impl Pacer {
+    async fn wait(&self, model: &str) {
+        if let Some(t) = self.next.get(model).filter(|_| self.on) {
+            tokio::time::sleep_until(*t).await;
+        }
+    }
+    fn record(&mut self, model: &str, billed: u64, tpm: u32) {
+        let from = Instant::now();
+        self.next
+            .insert(model.to_string(), from + token_wait(billed, tpm));
+    }
+}
+
+/// One call on `tier`, recorded. Only the tier's own model counts.
+async fn record_call(
+    ctx: &Ctx,
+    pacer: &mut Pacer,
+    role: &str,
+    tier: &str,
+    messages: Vec<Message>,
+    max_tokens: u32,
+) -> anyhow::Result<ReplayCall> {
+    let t = ctx
+        .settings
+        .tiers
+        .get(tier)
+        .with_context(|| format!("tier {tier} is not in config.toml"))?;
+    pacer.wait(&t.model).await;
+    let req = ChatRequest::new(t.model.clone(), messages, max_tokens, 0.0)
+        .with_reasoning_effort(REASONING_EFFORT);
+    let served = ctx.backend.chat(&req).await?;
+    let provider = match served.provider {
+        Provider::Groq => "groq",
+        Provider::DeepSeek => "deepseek",
+        Provider::Mock => "mock",
+        Provider::Ollama => bail!(
+            "{tier} was answered by the Ollama fallback ({}), not {}; not recorded",
+            served.model,
+            t.model
+        ),
+    };
+    let r = served.resp;
+    if !r.cached {
+        pacer.record(&t.model, r.tokens_in + r.tokens_out, t.tokens_per_min);
+    }
+    Ok(ReplayCall {
+        role: role.to_string(),
+        tier: tier.to_string(),
+        model: served.model,
+        provider: provider.to_string(),
+        text: r.content,
+        tokens_in: r.tokens_in,
+        tokens_out: r.tokens_out,
+        tokens_reasoning: r.tokens_reasoning,
+        ms: r.ms,
+        cached: r.cached,
+    })
+}
+
+/// The three calls for one question.
+async fn replay_one(
+    ctx: &Ctx,
+    pacer: &mut Pacer,
+    index: Option<&Bm25Index>,
+    row: &SplitRow,
+    split_sha: &str,
+) -> anyhow::Result<ReplayRow> {
+    let ladder = escalation_ladder(&ctx.settings);
+    let (Some(t1), Some(t3)) = (ladder.first().cloned(), ladder.last().cloned()) else {
+        bail!("config.toml has no tiers");
+    };
+    let checker = verifier_tier(&ladder);
+    let question = prompt_question(row);
+    let passages: Vec<Hit> = index
+        .map(|ix| ix.search(&row.question, RETRIEVE_K))
+        .unwrap_or_default();
+    let mut calls = Vec::with_capacity(3);
+    calls.push(
+        record_call(
+            ctx,
+            pacer,
+            "answer_t1",
+            &t1,
+            answer_messages(&question, &passages, None),
+            ANSWER_MAX_TOKENS,
+        )
+        .await?,
+    );
+    let t3_call = record_call(
+        ctx,
+        pacer,
+        "answer_t3",
+        &t3,
+        answer_messages(&question, &passages, None),
+        ANSWER_MAX_TOKENS,
+    )
+    .await?;
+    let t3_text = t3_call.text.trim().to_string();
+    calls.push(t3_call);
+    calls.push(
+        record_call(
+            ctx,
+            pacer,
+            "verify",
+            &checker,
+            judge_messages(&question, &t3_text),
+            JUDGE_MAX_TOKENS,
+        )
+        .await?,
+    );
+    Ok(ReplayRow {
+        id: row.id.clone(),
+        split_sha256: split_sha.to_string(),
+        route: row.route.as_str().to_string(),
+        source: row.source.clone(),
+        passages: passages.into_iter().map(|h| h.doc_id).collect(),
+        calls,
+    })
+}
+
+/// Replay `split` into `out`. See the module docs.
+///
+/// `index` must not contain the split's own KCC rows (their answers are the
+/// gold); the CLI builds it with the split ids left out.
+///
+/// # Errors
+/// Fails if the split's hash check fails, the split or output can't be read,
+/// or the output can't be written. Failed model calls are counted, not errors.
+pub async fn replay(
+    ctx: &Ctx,
+    index: Option<&Bm25Index>,
+    split: &Path,
+    out: &Path,
+    opts: ReplayOptions,
+) -> anyhow::Result<ReplaySummary> {
+    let split_sha = verify_split(split)?;
+    let rows: Vec<SplitRow> = kisanroute_core::data::read_jsonl(split)?;
+    let done_rows = load_done(out, &split_sha)?;
+    let done: HashSet<String> = done_rows.iter().map(|r| r.id.clone()).collect();
+    if let Some(parent) = out.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("creating {}", parent.display()))?;
+    }
+    let mut summary = ReplaySummary {
+        total: rows.len(),
+        skipped: rows.iter().filter(|r| done.contains(&r.id)).count(),
+        ..ReplaySummary::default()
+    };
+    let mut pacer = Pacer {
+        on: opts.pace_tokens,
+        next: BTreeMap::new(),
+    };
+    let mut in_a_row = 0u32;
+    let mut written_rows = done_rows;
+    for row in rows.iter().filter(|r| !done.contains(&r.id)) {
+        match replay_one(ctx, &mut pacer, index, row, &split_sha).await {
+            Ok(rec) => {
+                let line = serde_json::to_string(&rec)?;
+                let mut f = OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(out)
+                    .with_context(|| format!("opening {}", out.display()))?;
+                writeln!(f, "{line}").with_context(|| format!("writing {}", out.display()))?;
+                f.flush()
+                    .with_context(|| format!("writing {}", out.display()))?;
+                summary.written += 1;
+                written_rows.push(rec);
+                in_a_row = 0;
+                eprintln!(
+                    "{}/{} {}",
+                    summary.skipped + summary.written,
+                    summary.total,
+                    row.id
+                );
+            }
+            Err(e) => {
+                summary.failed += 1;
+                in_a_row += 1;
+                tracing::warn!(id = %row.id, error = %e, "question failed; a resume retries it");
+                if in_a_row >= MAX_FAILURES_IN_A_ROW {
+                    summary.stopped_early = true;
+                    break;
+                }
+                tokio::time::sleep(opts.failure_backoff * 2u32.pow(in_a_row - 1)).await;
+            }
+        }
+    }
+    for r in &written_rows {
+        for c in &r.calls {
+            let e = summary.tokens.entry(c.model.clone()).or_default();
+            e.0 += c.tokens_in;
+            e.1 += c.tokens_out;
+            e.2 += c.tokens_reasoning.unwrap_or(0);
+        }
+    }
+    Ok(summary)
+}
+
+#[cfg(test)]
+#[path = "replay_tests.rs"]
+mod tests;

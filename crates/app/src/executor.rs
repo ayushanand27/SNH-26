@@ -260,15 +260,16 @@ impl Ctx {
         budget.admit(worst_inr)?;
         let served = self.backend.chat(&req).await?;
         let r = &served.resp;
-        // Ollama runs locally: ₹0. Groq and the mock are priced at the tier's rates.
+        // Ollama runs locally: ₹0. Groq, DeepSeek and the mock are priced at
+        // the tier's rates.
         let usd = match served.provider {
             Provider::Ollama => 0.0,
-            Provider::Groq | Provider::Mock => {
+            Provider::Groq | Provider::DeepSeek | Provider::Mock => {
                 cost_usd(&self.settings, &model, r.tokens_in, r.tokens_out)?
             }
         };
         if let Some(log) = &self.log
-            && served.provider == Provider::Groq
+            && matches!(served.provider, Provider::Groq | Provider::DeepSeek)
         {
             let rec = CallRecord::new(
                 &self.settings,
@@ -302,7 +303,11 @@ impl Ctx {
     }
 }
 
-fn answer_messages(question: &str, passages: &[Hit], objection: Option<&str>) -> Vec<Message> {
+pub(crate) fn answer_messages(
+    question: &str,
+    passages: &[Hit],
+    objection: Option<&str>,
+) -> Vec<Message> {
     let mut user = String::new();
     if !passages.is_empty() {
         user.push_str("Reference notes (may be incomplete or about other crops):\n");
@@ -323,7 +328,7 @@ fn answer_messages(question: &str, passages: &[Hit], objection: Option<&str>) ->
     vec![Message::system(SYSTEM_ANSWER), Message::user(user)]
 }
 
-fn judge_messages(question: &str, answer: &str) -> Vec<Message> {
+pub(crate) fn judge_messages(question: &str, answer: &str) -> Vec<Message> {
     vec![
         Message::system(SYSTEM_JUDGE),
         Message::user(format!(

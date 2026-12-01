@@ -1,5 +1,5 @@
-//! Where model calls go: Groq first, a local Ollama server if Groq fails,
-//! or the offline mock.
+//! Where model calls go: each tier's cloud provider (Groq or DeepSeek) first,
+//! a local Ollama server if that fails, or the offline mock.
 //!
 //! # Why a fallback
 //! The Groq free tier caps each model at 30 requests/min and 1,000/day. When
@@ -13,7 +13,7 @@
 //! | Mode | First try | On failure |
 //! |---|---|---|
 //! | `--offline` | [`MockClient::farmer_demo`] | never fails |
-//! | default | Groq (cached, circuit breaker, rate-limited) | Ollama, if reachable |
+//! | default | the tier's provider, Groq or DeepSeek (cached, circuit breaker, rate-limited) | Ollama, if reachable |
 //! | `--ollama` | Ollama | error |
 
 use std::collections::HashMap;
@@ -22,8 +22,8 @@ use std::path::Path;
 use anyhow::Context;
 use kisanroute_core::Settings;
 use kisanroute_llm::{
-    CachedClient, ChatRequest, ChatResponse, CircuitBreaker, GroqClient, LlmClient, MockClient,
-    RateLimited,
+    CachedClient, ChatRequest, ChatResponse, CircuitBreaker, DeepSeekClient, GeminiClient,
+    GroqClient, LlmClient, MockClient, ProviderRouter, RateLimited,
 };
 use secrecy::SecretString;
 use serde::Serialize;
@@ -39,6 +39,8 @@ pub const DEFAULT_OLLAMA_MODEL: &str = "gpt-oss:20b";
 pub enum Provider {
     /// Groq cloud API (billed at `config.toml` prices).
     Groq,
+    /// DeepSeek cloud API (billed at `config.toml` prices).
+    DeepSeek,
     /// Local Ollama server (₹0).
     Ollama,
     /// Offline canned answers (₹0 billed, but priced as Groq in the ledger so
@@ -51,6 +53,7 @@ impl Provider {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Groq => "groq",
+            Self::DeepSeek => "deepseek",
             Self::Ollama => "ollama",
             Self::Mock => "mock",
         }
@@ -73,7 +76,7 @@ pub struct Served {
 pub enum Mode {
     /// Canned mock answers, no network.
     Offline,
-    /// Groq, falling back to Ollama.
+    /// Each tier's cloud provider, falling back to Ollama.
     Live,
     /// Ollama only.
     OllamaOnly,
@@ -85,9 +88,14 @@ struct Ollama {
     host: String,
 }
 
+/// The cloud client stack: cache → breaker → limiter → provider router.
+type Cloud = CachedClient<CircuitBreaker<RateLimited<ProviderRouter>>>;
+
 /// The model clients for one run.
 pub struct Backend {
-    groq: Option<CachedClient<CircuitBreaker<RateLimited<GroqClient>>>>,
+    cloud: Option<Cloud>,
+    /// Which cloud provider serves each routed model.
+    providers: HashMap<String, Provider>,
     ollama: Option<Ollama>,
     mock: Option<MockClient>,
 }
@@ -98,7 +106,8 @@ impl Backend {
     #[cfg(test)]
     pub(crate) fn with_mock(mock: MockClient) -> Self {
         Self {
-            groq: None,
+            cloud: None,
+            providers: HashMap::new(),
             ollama: None,
             mock: Some(mock),
         }
@@ -107,13 +116,17 @@ impl Backend {
     /// Build the clients for `mode`.
     ///
     /// `env` reads `OLLAMA_HOST` / `OLLAMA_MODEL` (process environment first,
-    /// then `.env`). The Groq key comes from `settings.keys.groq`. With
+    /// then `.env`). Each tier's `provider` picks its cloud client; the keys
+    /// come from `settings.keys.groq` and `settings.keys.deepseek`. A Groq
+    /// tier with no Groq key is left to Ollama. With
     /// `sleep_mock`, offline calls really wait their mock latency so the demo
     /// shows realistic timings (tests pass `false`).
     ///
     /// # Errors
-    /// Fails if `mode` is [`Mode::Live`] and there is no Groq key and no
-    /// Ollama could be set up, or if an HTTP client cannot be built.
+    /// Fails if an HTTP client cannot be built, or in [`Mode::Live`] if a tier
+    /// names a provider other than `groq` or `deepseek`, or a `deepseek` tier
+    /// has no `DEEPSEEK_API_KEY` (a paid tier silently served by another
+    /// model would make the ledger and the eval wrong).
     pub fn new(
         mode: Mode,
         sleep_mock: bool,
@@ -122,7 +135,8 @@ impl Backend {
     ) -> anyhow::Result<Self> {
         if mode == Mode::Offline {
             return Ok(Self {
-                groq: None,
+                cloud: None,
+                providers: HashMap::new(),
                 ollama: None,
                 mock: Some(MockClient::farmer_demo().with_sleep(sleep_mock)),
             });
@@ -148,34 +162,25 @@ impl Backend {
                 host,
             })
         };
-        let groq = match (mode, settings.keys.groq.clone()) {
-            (Mode::Live, Some(key)) => {
-                let rpm: HashMap<String, u32> = settings
-                    .tiers
-                    .values()
-                    .map(|t| (t.model.clone(), t.requests_per_min))
-                    .collect();
-                let client = GroqClient::new(key).context("building the Groq client")?;
-                // Stack, outside in: cache (reruns are free) → circuit breaker
-                // (after 5 failures in a row a model is skipped for 30 s, so a
-                // dead provider fails fast instead of burning retries: to
-                // Ollama if one is running, else to the KCC message, see
-                // NoProvider) → rate limiter (free-tier RPM) → Groq.
-                Some(CachedClient::new(
-                    CircuitBreaker::new(RateLimited::new(client, rpm)),
-                    settings.paths.cache_dir.clone(),
-                ))
-            }
-            _ => None,
+        let (cloud, providers) = if mode == Mode::Live {
+            build_cloud(settings)?
+        } else {
+            (None, HashMap::new())
         };
-        if mode == Mode::Live && groq.is_none() {
-            tracing::warn!("GROQ_API_KEY not set: every call goes to Ollama");
+        if mode == Mode::Live && cloud.is_none() {
+            tracing::warn!("no cloud provider key set: every call goes to Ollama");
         }
         Ok(Self {
-            groq,
+            cloud,
+            providers,
             ollama,
             mock: None,
         })
+    }
+
+    /// The cloud provider that serves `model`, if one is set up for it.
+    pub fn provider_for(&self, model: &str) -> Option<Provider> {
+        self.providers.get(model).copied()
     }
 
     /// One line describing the providers in use, with no secrets.
@@ -187,15 +192,24 @@ impl Backend {
             .ollama
             .as_ref()
             .map(|o| format!("Ollama {} at {}", o.model, o.host));
-        match (&self.groq, ollama) {
-            (Some(_), Some(o)) => format!("Groq (key loaded, [REDACTED]), fallback {o}"),
-            (Some(_), None) => "Groq (key loaded, [REDACTED])".into(),
+        let mut cloud: Vec<&str> = Vec::new();
+        for (name, p) in [("Groq", Provider::Groq), ("DeepSeek", Provider::DeepSeek)] {
+            if self.providers.values().any(|v| *v == p) {
+                cloud.push(name);
+            }
+        }
+        let cloud =
+            (!cloud.is_empty()).then(|| format!("{} (keys loaded, [REDACTED])", cloud.join(" + ")));
+        match (cloud, ollama) {
+            (Some(c), Some(o)) => format!("{c}, fallback {o}"),
+            (Some(c), None) => c,
             (None, Some(o)) => o,
             (None, None) => "no provider".into(),
         }
     }
 
-    /// Send `req`, trying Groq then Ollama (or the mock when offline).
+    /// Send `req`, trying its tier's cloud provider then Ollama (or the mock
+    /// when offline).
     ///
     /// # Errors
     /// Fails when every configured provider fails; the message names each error.
@@ -209,18 +223,19 @@ impl Backend {
             });
         }
         let mut errors = Vec::new();
-        if let Some(groq) = &self.groq {
-            match groq.chat(req).await {
+        if let (Some(cloud), Some(provider)) = (&self.cloud, self.provider_for(&req.model)) {
+            match cloud.chat(req).await {
                 Ok(resp) => {
                     return Ok(Served {
                         resp,
-                        provider: Provider::Groq,
+                        provider,
                         model: req.model.clone(),
                     });
                 }
                 Err(e) => {
-                    tracing::warn!(model = %req.model, error = %e, "Groq call failed, trying Ollama");
-                    errors.push(format!("groq: {e}"));
+                    let name = provider.as_str();
+                    tracing::warn!(model = %req.model, error = %e, "{name} call failed, trying Ollama");
+                    errors.push(format!("{name}: {e}"));
                 }
             }
         }
@@ -244,7 +259,7 @@ impl Backend {
     }
 }
 
-/// Every provider failed (Groq down or its breaker open, and no Ollama
+/// Every provider failed (the cloud provider down or its breaker open, and no Ollama
 /// running). The executor turns this into the Kisan Call Centre message
 /// rather than an error page.
 ///
@@ -262,6 +277,76 @@ impl std::fmt::Display for NoProvider {
 }
 
 impl std::error::Error for NoProvider {}
+
+/// Build the cloud stack for every tier a key is loaded for.
+///
+/// Stack, outside in: cache (reruns are free) → circuit breaker (after 5
+/// failures in a row a model is skipped for 30 s, so a dead provider fails
+/// fast instead of burning retries: to Ollama if one is running, else to the
+/// KCC message, see [`NoProvider`]) → rate limiter (each tier's RPM; 429s
+/// back off and retry) → provider router (Groq or DeepSeek by tier).
+fn build_cloud(settings: &Settings) -> anyhow::Result<(Option<Cloud>, HashMap<String, Provider>)> {
+    let groq = settings
+        .keys
+        .groq
+        .clone()
+        .map(GroqClient::new)
+        .transpose()
+        .context("building the Groq client")?;
+    // One DeepSeek client serves every deepseek tier, so they must agree on
+    // where it points: DeepSeek's own API, or one gateway's `base_url`.
+    let mut ds_urls: Vec<Option<&str>> = settings
+        .tiers
+        .values()
+        .filter(|t| t.provider.trim() == "deepseek")
+        .map(|t| t.base_url.as_deref())
+        .collect();
+    ds_urls.dedup();
+    if ds_urls.len() > 1 {
+        anyhow::bail!("deepseek tiers set different base_url values: {ds_urls:?}; use one");
+    }
+    let ds_url = ds_urls.first().copied().flatten();
+    let deepseek = settings
+        .keys
+        .deepseek
+        .clone()
+        .map(|key| match ds_url {
+            Some(url) => DeepSeekClient::with_base_url(key, url.to_string()),
+            None => DeepSeekClient::new(key),
+        })
+        .transpose()
+        .context("building the DeepSeek client")?;
+    let mut routes: Vec<(String, String)> = Vec::new();
+    let mut providers = HashMap::new();
+    let mut rpm = HashMap::new();
+    for (name, t) in &settings.tiers {
+        let provider = match t.provider.trim() {
+            "groq" if groq.is_some() => Provider::Groq,
+            // No Groq key: this tier is left to the Ollama fallback.
+            "groq" => continue,
+            "deepseek" if deepseek.is_some() => Provider::DeepSeek,
+            "deepseek" => anyhow::bail!(
+                "tier {name} uses provider deepseek, but DEEPSEEK_API_KEY is not set in .env or the environment"
+            ),
+            other => anyhow::bail!(
+                "tier {name} uses provider {other:?}; the app can call \"groq\" or \"deepseek\""
+            ),
+        };
+        routes.push((t.model.clone(), provider.as_str().to_string()));
+        providers.insert(t.model.clone(), provider);
+        rpm.insert(t.model.clone(), t.requests_per_min);
+    }
+    if routes.is_empty() {
+        return Ok((None, providers));
+    }
+    let router = ProviderRouter::with_clients(routes, groq, None::<GeminiClient>, deepseek)
+        .context("routing tiers to providers")?;
+    let cloud = CachedClient::new(
+        CircuitBreaker::new(RateLimited::new(router, rpm)),
+        settings.paths.cache_dir.clone(),
+    );
+    Ok((Some(cloud), providers))
+}
 
 /// Read a variable from the process environment, else from the `.env` file.
 ///

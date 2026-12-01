@@ -66,6 +66,22 @@ async fn happy_path_parses_content_and_usage() {
     assert_eq!(r.tokens_out, 128);
     assert!(r.ms >= 0.0);
     assert!(!r.cached);
+    // No completion_tokens_details in the body: reasoning is unknown, not 0.
+    assert_eq!(r.tokens_reasoning, None);
+}
+
+#[tokio::test]
+async fn reasoning_tokens_are_read_from_usage_details() {
+    let server = MockServer::start().await;
+    let mut body = ok_body(json!("Answer: B"));
+    body["usage"]["completion_tokens_details"] = json!({"reasoning_tokens": 77});
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .mount(&server)
+        .await;
+    let r = client(&server).chat(&req()).await.unwrap();
+    assert_eq!(r.tokens_out, 128);
+    assert_eq!(r.tokens_reasoning, Some(77));
 }
 
 #[tokio::test]

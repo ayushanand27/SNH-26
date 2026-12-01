@@ -22,6 +22,7 @@ fn counting() -> (MockClient, Arc<AtomicU32>) {
             tokens_in: 5,
             tokens_out: 7,
             ms: 321.0,
+            tokens_reasoning: None,
             cached: false,
         }
     });

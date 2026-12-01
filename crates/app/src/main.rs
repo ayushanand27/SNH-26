@@ -21,6 +21,7 @@ mod demo;
 mod executor;
 mod freeform;
 mod mcq;
+mod replay;
 mod report;
 mod server;
 mod split;
@@ -48,7 +49,7 @@ struct Cli {
     /// Path to config.toml.
     #[arg(long, global = true, default_value = "config.toml")]
     config: PathBuf,
-    /// Path to the .env file with GROQ_API_KEY.
+    /// Path to the .env file with GROQ_API_KEY (and DEEPSEEK_API_KEY for a deepseek tier).
     #[arg(long, global = true, default_value = ".env")]
     env: PathBuf,
     /// Use canned mock answers: no key, no network.
@@ -131,6 +132,15 @@ enum Cmd {
         #[arg(long)]
         force: bool,
     },
+    /// Record T1, T3 and verify calls for every question of a frozen split.
+    Replay {
+        /// Split file; its `.sha256` must sit beside it and match.
+        #[arg(long)]
+        split: PathBuf,
+        /// Output JSONL; existing ids are skipped (resume).
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Ask every tier every question in a split and store the answers.
     RunTiers {
         /// `dev` or `test`.
@@ -203,6 +213,7 @@ async fn main() -> anyhow::Result<()> {
             seed.unwrap_or(ctx.settings.seed),
             force,
         )?,
+        Cmd::Replay { split, out } => run_replay(&ctx, &split, &out).await?,
         Cmd::RunTiers { split, limit } => mcq::run_tiers(&ctx, &split, limit).await?,
     }
     Ok(())
@@ -299,6 +310,42 @@ fn build_ctx(config_path: &Path, env_path: &Path, mode: Mode) -> anyhow::Result<
         run_id,
         log,
     })
+}
+
+/// `replay`: exclude both frozen splits' ids (and this split's) from the
+/// corpus, run, and print the summary.
+async fn run_replay(ctx: &executor::Ctx, split: &Path, out: &Path) -> anyhow::Result<()> {
+    let mut exclude = std::collections::HashSet::new();
+    let dir = &ctx.settings.paths.splits_dir;
+    for p in [
+        split.to_path_buf(),
+        dir.join("test_v1.jsonl"),
+        dir.join("dev_v1.jsonl"),
+    ] {
+        if p.exists() {
+            let rows: Vec<kisanroute_core::route_split::SplitRow> = read_jsonl(&p)?;
+            exclude.extend(rows.into_iter().map(|r| r.id));
+        }
+    }
+    let index = replay::corpus_without(&ctx.settings.paths.raw_dir, &exclude)?;
+    let s = replay::replay(ctx, Some(&index), split, out, replay::ReplayOptions::live()).await?;
+    println!(
+        "{}: {} rows in split, {} already done, {} written now, {} failed{}",
+        out.display(),
+        s.total,
+        s.skipped,
+        s.written,
+        s.failed,
+        if s.stopped_early {
+            " (stopped after repeated failures; rerun to resume)"
+        } else {
+            ""
+        }
+    );
+    for (model, (tin, tout, treason)) in &s.tokens {
+        println!("{model}: {tin} in, {tout} out (of which {treason} reasoning reported)");
+    }
+    Ok(())
 }
 
 /// The KCC corpus if `data/raw/kcc_raw.jsonl` exists, else the label table rows.
