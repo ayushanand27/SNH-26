@@ -27,6 +27,18 @@
 //! is never a second escalation, so the spend is bounded. The dose gate runs after any escalation and cannot be
 //! overridden. `stop_reason` records why the run ended.
 //!
+//! # The per-question budget
+//! Every question has a hard rupee limit, `[budget] max_inr_per_question` in
+//! `config.toml`. Before each model call the executor checks
+//! `billed so far + worst case of the next call ≤ limit` ([`QuestionBudget`]).
+//! "Billed so far" comes from the token counts in each provider response
+//! (prompt, and output with reasoning included); the worst case counts every
+//! prompt byte as a token and the full output cap. If the check fails the call
+//! is not made: the walk stops, the farmer gets the abstain message that points
+//! to the Kisan Call Centre, and the trace records a `BudgetStop` step with the
+//! three numbers. A half-checked answer (say, a T3 answer whose verify did not
+//! fit) is never shown.
+//!
 //! # Guardrails and the final confidence
 //! Before any model call, the input guardrail ([`check_input`]) refuses empty,
 //! too-long, prompt-injection, self-harm and off-topic questions with a fixed
@@ -48,13 +60,15 @@ use std::time::Instant;
 use anyhow::Context;
 use kisanroute_core::Settings;
 use kisanroute_core::bm25::{Bm25Index, Hit};
+use kisanroute_core::budget::{BudgetExceeded, QuestionBudget, worst_case_call_usd};
 use kisanroute_core::confidence::{parse_letter, should_escalate};
 use kisanroute_core::cost::{CallLog, CallMeta, CallRecord, cost_usd};
 use kisanroute_core::dose::{DoseGate, GateOutcome};
 use kisanroute_core::estimator::{Estimate, estimate};
 use kisanroute_core::evidence::support;
 use kisanroute_core::guard::{
-    Abstention, InputVerdict, OutputAction, check_input, check_output, decide_abstain, issue_name,
+    ABSTAIN_MESSAGE, AbstainReason, Abstention, InputVerdict, OutputAction, check_input,
+    check_output, decide_abstain, issue_name,
 };
 use kisanroute_core::plan::{
     ESCALATION_RESERVE_CALLS, NodeKind, Plan, escalation_ladder, plan_for,
@@ -169,6 +183,9 @@ pub struct Trace {
     pub abstention: Option<Abstention>,
     /// Sum of step costs in rupees.
     pub total_inr: f64,
+    /// The hard per-question limit in rupees this run was held to; `None`
+    /// when no model call could have been made (input guard, no provider).
+    pub budget_limit_inr: Option<f64>,
     /// Latency in ms: the sum of step times (cache hits count their original time).
     pub total_ms: f64,
     /// Wall-clock ms of this run (near 0 when every call was a cache hit).
@@ -210,7 +227,10 @@ impl Ctx {
             .with_context(|| format!("tier {tier} is not in config.toml"))
     }
 
-    /// One model call: send, price, log.
+    /// One model call: check the budget, send, price, charge, log.
+    ///
+    /// Fails with [`BudgetExceeded`] (and makes no call) if the call's worst
+    /// case could take `budget` over its limit.
     #[expect(
         clippy::too_many_arguments,
         reason = "each argument is one field of the request or the log line"
@@ -224,6 +244,7 @@ impl Ctx {
         max_tokens: u32,
         temperature: f32,
         seed: Option<u64>,
+        budget: &mut QuestionBudget,
     ) -> anyhow::Result<Call> {
         let model = self.model_for(tier)?;
         let mut req = ChatRequest::new(model.clone(), messages, max_tokens, temperature)
@@ -231,6 +252,12 @@ impl Ctx {
         if let Some(s) = seed {
             req = req.with_seed(s);
         }
+        // Priced at the tier's rates even if Ollama ends up answering (₹0):
+        // the provider is not known before the call, so assume the dearest.
+        let worst_inr =
+            worst_case_call_usd(&self.settings, &model, req.prompt_bytes(), max_tokens)?
+                * self.settings.usd_to_inr;
+        budget.admit(worst_inr)?;
         let served = self.backend.chat(&req).await?;
         let r = &served.resp;
         // Ollama runs locally: ₹0. Groq and the mock are priced at the tier's rates.
@@ -271,6 +298,7 @@ impl Ctx {
             inr: usd * self.settings.usd_to_inr,
             cached: r.cached,
         })
+        .inspect(|c| budget.charge(c.inr))
     }
 }
 
@@ -339,6 +367,16 @@ fn qid_for(question: &str) -> String {
 
 struct Totals {
     events: Vec<TraceEvent>,
+    budget: QuestionBudget,
+}
+
+impl Totals {
+    fn new(settings: &Settings) -> Self {
+        Self {
+            events: Vec::new(),
+            budget: QuestionBudget::new(settings.budget.max_inr_per_question),
+        }
+    }
 }
 
 impl Totals {
@@ -357,6 +395,11 @@ impl Totals {
             cached: c.cached,
             note,
         });
+    }
+
+    /// Record that the next call was not made because of the budget.
+    fn push_budget_stop(&mut self, node_id: usize, why: &BudgetExceeded) {
+        self.push_tool(node_id, "BudgetStop".into(), 0.0, why.to_string());
     }
 
     fn push_tool(&mut self, node_id: usize, step: String, ms: f64, note: String) {
@@ -464,7 +507,7 @@ async fn run_plan(
     let ladder = escalation_ladder(&ctx.settings);
     let order = plan.topo_order()?;
 
-    let mut t = Totals { events: Vec::new() };
+    let mut t = Totals::new(&ctx.settings);
     let mut passages: Vec<Hit> = Vec::new();
     let mut answer = String::new();
     let mut answer_tier = String::new();
@@ -474,218 +517,251 @@ async fn run_plan(
     let mut gate_outcome: Option<GateOutcome> = None;
     let mut stop_reason = String::from("plan_complete");
 
-    for id in order {
-        let Some(node) = plan.nodes.iter().find(|n| n.id == id) else {
-            continue;
-        };
-        match &node.kind {
-            NodeKind::Retrieve { k } => {
-                let s = Instant::now();
-                let note = match &ctx.index {
-                    Some(ix) => {
-                        passages = ix.search(question, *k);
-                        format!("{} passages from {}", passages.len(), ctx.corpus)
-                    }
-                    None => "no corpus loaded; skipped".into(),
-                };
-                t.push_tool(id, node.kind.label(), elapsed_ms(s), note);
-            }
-            NodeKind::Answer { tier } => {
-                let c = ctx
-                    .call(
-                        &qid,
-                        tier,
-                        "answer",
-                        answer_messages(question, &passages, None),
-                        ANSWER_MAX_TOKENS,
-                        0.0,
-                        None,
-                    )
-                    .await?;
-                answer.clone_from(&c.content);
-                answer_tier.clone_from(tier);
-                path.push(tier.clone());
-                let note = format!("{} chars", answer.chars().count());
-                t.push_call(id, node.kind.label(), tier, &c, note);
-            }
-            NodeKind::SelfCheck { tier, samples } => {
-                let mut yes = 0u32;
-                let mut reasons = Vec::new();
-                for i in 0..*samples {
+    // The walk. A budget stop ends it early: no further call is made and the
+    // farmer is sent to KCC (see the module docs).
+    let mut at_node = 0usize;
+    let walked: anyhow::Result<()> = async {
+        for id in order {
+            at_node = id;
+            let Some(node) = plan.nodes.iter().find(|n| n.id == id) else {
+                continue;
+            };
+            match &node.kind {
+                NodeKind::Retrieve { k } => {
+                    let s = Instant::now();
+                    let note = match &ctx.index {
+                        Some(ix) => {
+                            passages = ix.search(question, *k);
+                            format!("{} passages from {}", passages.len(), ctx.corpus)
+                        }
+                        None => "no corpus loaded; skipped".into(),
+                    };
+                    t.push_tool(id, node.kind.label(), elapsed_ms(s), note);
+                }
+                NodeKind::Answer { tier } => {
                     let c = ctx
                         .call(
                             &qid,
                             tier,
-                            "self_check",
+                            "answer",
+                            answer_messages(question, &passages, None),
+                            ANSWER_MAX_TOKENS,
+                            0.0,
+                            None,
+                            &mut t.budget,
+                        )
+                        .await?;
+                    answer.clone_from(&c.content);
+                    answer_tier.clone_from(tier);
+                    path.push(tier.clone());
+                    let note = format!("{} chars", answer.chars().count());
+                    t.push_call(id, node.kind.label(), tier, &c, note);
+                }
+                NodeKind::SelfCheck { tier, samples } => {
+                    let mut yes = 0u32;
+                    let mut reasons = Vec::new();
+                    for i in 0..*samples {
+                        let c = ctx
+                            .call(
+                                &qid,
+                                tier,
+                                "self_check",
+                                judge_messages(question, &answer),
+                                JUDGE_MAX_TOKENS,
+                                0.7,
+                                Some(ctx.settings.seed + u64::from(i)),
+                                &mut t.budget,
+                            )
+                            .await?;
+                        let letter = parse_letter(&c.content);
+                        if letter == Some('A') {
+                            yes += 1;
+                        } else {
+                            reasons.push(judge_reason(&c.content));
+                        }
+                        let note = format!("vote {}", letter.map_or('?', |l| l));
+                        t.push_call(id, format!("SelfCheck {tier} #{}", i + 1), tier, &c, note);
+                    }
+                    let conf = f64::from(yes) / f64::from((*samples).max(1));
+                    confidence = Some(conf);
+                    if should_escalate(conf, CONFIDENCE_THRESHOLD) {
+                        let objection = reasons.first().map(String::as_str);
+                        let (why, new_conf) = escalate(
+                            ctx,
+                            &qid,
+                            question,
+                            &passages,
+                            &ladder,
+                            id,
+                            tier,
+                            conf,
+                            objection,
+                            &mut escalations,
+                            &mut answer,
+                            &mut answer_tier,
+                            &mut path,
+                            &mut t,
+                        )
+                        .await?;
+                        stop_reason = why;
+                        confidence = Some(new_conf);
+                    } else {
+                        stop_reason = format!("confident ({conf:.2} ≥ {CONFIDENCE_THRESHOLD})");
+                    }
+                }
+                NodeKind::Verify { tier } => {
+                    let c = ctx
+                        .call(
+                            &qid,
+                            tier,
+                            "verify",
                             judge_messages(question, &answer),
                             JUDGE_MAX_TOKENS,
-                            0.7,
-                            Some(ctx.settings.seed + u64::from(i)),
+                            0.0,
+                            None,
+                            &mut t.budget,
                         )
                         .await?;
                     let letter = parse_letter(&c.content);
-                    if letter == Some('A') {
-                        yes += 1;
-                    } else {
-                        reasons.push(judge_reason(&c.content));
-                    }
-                    let note = format!("vote {}", letter.map_or('?', |l| l));
-                    t.push_call(id, format!("SelfCheck {tier} #{}", i + 1), tier, &c, note);
-                }
-                let conf = f64::from(yes) / f64::from((*samples).max(1));
-                confidence = Some(conf);
-                if should_escalate(conf, CONFIDENCE_THRESHOLD) {
-                    let objection = reasons.first().map(String::as_str);
-                    let (why, new_conf) = escalate(
-                        ctx,
-                        &qid,
-                        question,
-                        &passages,
-                        &ladder,
-                        id,
-                        tier,
-                        conf,
-                        objection,
-                        &mut escalations,
-                        &mut answer,
-                        &mut answer_tier,
-                        &mut path,
-                        &mut t,
-                    )
-                    .await?;
-                    stop_reason = why;
-                    confidence = Some(new_conf);
-                } else {
-                    stop_reason = format!("confident ({conf:.2} ≥ {CONFIDENCE_THRESHOLD})");
-                }
-            }
-            NodeKind::Verify { tier } => {
-                let c = ctx
-                    .call(
-                        &qid,
-                        tier,
-                        "verify",
-                        judge_messages(question, &answer),
-                        JUDGE_MAX_TOKENS,
-                        0.0,
-                        None,
-                    )
-                    .await?;
-                let letter = parse_letter(&c.content);
-                let conf = if letter == Some('A') { 1.0 } else { 0.0 };
-                confidence = Some(conf);
-                let reason = judge_reason(&c.content);
-                let note = format!("verdict {}", letter.map_or('?', |l| l));
-                t.push_call(id, node.kind.label(), tier, &c, note);
-                if should_escalate(conf, CONFIDENCE_THRESHOLD) {
-                    let (why, new_conf) = escalate(
-                        ctx,
-                        &qid,
-                        question,
-                        &passages,
-                        &ladder,
-                        id,
-                        tier,
-                        conf,
-                        Some(&reason),
-                        &mut escalations,
-                        &mut answer,
-                        &mut answer_tier,
-                        &mut path,
-                        &mut t,
-                    )
-                    .await?;
-                    stop_reason = why;
-                    confidence = Some(new_conf);
-                } else {
-                    stop_reason = "verifier agreed".into();
-                }
-            }
-            NodeKind::EvidenceCheck => {
-                // Fail closed: no passages means no evidence, which is an
-                // evidence failure (escalate, recheck, then KCC), never a skip.
-                let s = Instant::now();
-                let score = if passages.is_empty() {
-                    0.0
-                } else {
-                    support(&answer, &passages).score
-                };
-                let ev_conf = evidence_confidence(Some(score));
-                confidence = Some(ev_conf);
-                let note = if passages.is_empty() {
-                    "no passages; treated as evidence failure".to_string()
-                } else {
-                    format!("support {score:.2}")
-                };
-                t.push_tool(id, node.kind.label(), elapsed_ms(s), note);
-                if should_escalate(ev_conf, CONFIDENCE_THRESHOLD) {
-                    let check_tier = ladder
-                        .first()
-                        .cloned()
-                        .unwrap_or_else(|| answer_tier.clone());
-                    let reason = if passages.is_empty() {
-                        "no passages retrieved, so the answer has no evidence behind it".to_string()
-                    } else {
-                        format!(
-                            "evidence support {score:.2} (confidence {ev_conf:.2} < {CONFIDENCE_THRESHOLD})"
+                    let conf = if letter == Some('A') { 1.0 } else { 0.0 };
+                    confidence = Some(conf);
+                    let reason = judge_reason(&c.content);
+                    let note = format!("verdict {}", letter.map_or('?', |l| l));
+                    t.push_call(id, node.kind.label(), tier, &c, note);
+                    if should_escalate(conf, CONFIDENCE_THRESHOLD) {
+                        let (why, new_conf) = escalate(
+                            ctx,
+                            &qid,
+                            question,
+                            &passages,
+                            &ladder,
+                            id,
+                            tier,
+                            conf,
+                            Some(&reason),
+                            &mut escalations,
+                            &mut answer,
+                            &mut answer_tier,
+                            &mut path,
+                            &mut t,
                         )
+                        .await?;
+                        stop_reason = why;
+                        confidence = Some(new_conf);
+                    } else {
+                        stop_reason = "verifier agreed".into();
+                    }
+                }
+                NodeKind::EvidenceCheck => {
+                    // Fail closed: no passages means no evidence, which is an
+                    // evidence failure (escalate, recheck, then KCC), never a skip.
+                    let s = Instant::now();
+                    let score = if passages.is_empty() {
+                        0.0
+                    } else {
+                        support(&answer, &passages).score
                     };
-                    let (why, new_conf) = escalate(
-                        ctx,
-                        &qid,
-                        question,
-                        &passages,
-                        &ladder,
-                        id,
-                        &check_tier,
-                        ev_conf,
-                        Some(&reason),
-                        &mut escalations,
-                        &mut answer,
-                        &mut answer_tier,
-                        &mut path,
-                        &mut t,
-                    )
-                    .await?;
-                    stop_reason = why;
-                    confidence = Some(new_conf);
-                } else {
-                    stop_reason = format!("evidence supported ({score:.2})");
-                }
-            }
-            NodeKind::DoseGate => {
-                let s = Instant::now();
-                match &ctx.gate {
-                    Some(g) => {
-                        let out = g.check(
-                            &answer,
-                            crop_in(question, g).as_deref(),
-                            &ctx.settings.helpline_text,
-                        );
-                        let note = format!("{}: {}", out.verdict.label(), out.explanation);
-                        if out.verdict.blocks() {
-                            answer.clone_from(&out.shown_answer);
-                            stop_reason = format!("dose gate blocked ({})", out.verdict.label());
-                            // The dose shown was not trusted, so neither is the answer.
-                            confidence = Some(0.0);
-                        }
-                        gate_outcome = Some(out);
-                        t.push_tool(id, node.kind.label(), elapsed_ms(s), note);
-                    }
-                    None => {
-                        // No table means no dose may be shown unchecked.
-                        if kisanroute_core::dose::has_dose(&answer) {
-                            answer = ctx.settings.helpline_text.clone();
-                            stop_reason = "dose gate table missing; dose withheld".into();
-                        }
-                        t.push_tool(id, node.kind.label(), elapsed_ms(s), "no table".into());
+                    let ev_conf = evidence_confidence(Some(score));
+                    confidence = Some(ev_conf);
+                    let note = if passages.is_empty() {
+                        "no passages; treated as evidence failure".to_string()
+                    } else {
+                        format!("support {score:.2}")
+                    };
+                    t.push_tool(id, node.kind.label(), elapsed_ms(s), note);
+                    if should_escalate(ev_conf, CONFIDENCE_THRESHOLD) {
+                        let check_tier = ladder
+                            .first()
+                            .cloned()
+                            .unwrap_or_else(|| answer_tier.clone());
+                        let reason = if passages.is_empty() {
+                            "no passages retrieved, so the answer has no evidence behind it".to_string()
+                        } else {
+                            format!(
+                                "evidence support {score:.2} (confidence {ev_conf:.2} < {CONFIDENCE_THRESHOLD})"
+                            )
+                        };
+                        let (why, new_conf) = escalate(
+                            ctx,
+                            &qid,
+                            question,
+                            &passages,
+                            &ladder,
+                            id,
+                            &check_tier,
+                            ev_conf,
+                            Some(&reason),
+                            &mut escalations,
+                            &mut answer,
+                            &mut answer_tier,
+                            &mut path,
+                            &mut t,
+                        )
+                        .await?;
+                        stop_reason = why;
+                        confidence = Some(new_conf);
+                    } else {
+                        stop_reason = format!("evidence supported ({score:.2})");
                     }
                 }
-            }
-            NodeKind::Stop => {
-                t.push_tool(id, node.kind.label(), 0.0, stop_reason.clone());
+                NodeKind::DoseGate => {
+                    let s = Instant::now();
+                    match &ctx.gate {
+                        Some(g) => {
+                            let out = g.check(
+                                &answer,
+                                crop_in(question, g).as_deref(),
+                                &ctx.settings.helpline_text,
+                            );
+                            let note = format!("{}: {}", out.verdict.label(), out.explanation);
+                            if out.verdict.blocks() {
+                                answer.clone_from(&out.shown_answer);
+                                stop_reason = format!("dose gate blocked ({})", out.verdict.label());
+                                // The dose shown was not trusted, so neither is the answer.
+                                confidence = Some(0.0);
+                            }
+                            gate_outcome = Some(out);
+                            t.push_tool(id, node.kind.label(), elapsed_ms(s), note);
+                        }
+                        None => {
+                            // No table means no dose may be shown unchecked.
+                            if kisanroute_core::dose::has_dose(&answer) {
+                                answer = ctx.settings.helpline_text.clone();
+                                stop_reason = "dose gate table missing; dose withheld".into();
+                            }
+                            t.push_tool(id, node.kind.label(), elapsed_ms(s), "no table".into());
+                        }
+                    }
+                }
+                NodeKind::Stop => {
+                    t.push_tool(id, node.kind.label(), 0.0, stop_reason.clone());
+                }
             }
         }
+        Ok(())
+    }
+    .await;
+    if let Err(e) = walked {
+        let why = e.downcast::<BudgetExceeded>()?;
+        t.push_budget_stop(at_node, &why);
+        let mut trace = finish(
+            question,
+            policy.to_string(),
+            est,
+            plan,
+            t.events,
+            ABSTAIN_MESSAGE.into(),
+            gate_outcome,
+            Some(0.0),
+            escalations > 0,
+            format!("abstained: {why}"),
+            path,
+            started,
+        );
+        trace.model_confidence = confidence;
+        trace.abstention = Some(budget_abstention(&why));
+        trace.budget_limit_inr = Some(t.budget.limit_inr());
+        return Ok(trace);
     }
 
     // Safety net: an Easy or Moderate answer can still volunteer a pesticide
@@ -765,9 +841,19 @@ async fn run_plan(
     );
     trace.model_confidence = model_confidence;
     trace.evidence_support = evidence_support;
+    trace.budget_limit_inr = Some(t.budget.limit_inr());
     trace.output_issues = output_issues;
     trace.abstention = abstention;
     Ok(trace)
+}
+
+/// The abstention shown when the budget stopped a run.
+fn budget_abstention(why: &BudgetExceeded) -> Abstention {
+    Abstention {
+        reason: AbstainReason::Budget,
+        message: ABSTAIN_MESSAGE.into(),
+        detail: why.to_string(),
+    }
 }
 
 /// Re-answer once on the next tier up (or the same tier with the objection
@@ -813,6 +899,7 @@ async fn escalate(
             ANSWER_MAX_TOKENS,
             0.0,
             None,
+            &mut t.budget,
         )
         .await?;
     *escalations += 1;
@@ -843,6 +930,7 @@ async fn escalate(
             JUDGE_MAX_TOKENS,
             0.0,
             None,
+            &mut t.budget,
         )
         .await?;
     let letter = parse_letter(&r.content);
@@ -892,8 +980,9 @@ pub async fn run_fixed(ctx: &Ctx, question: &str, tier: &str) -> anyhow::Result<
         ],
         budget_inr: kisanroute_core::plan::call_estimate_inr(&ctx.settings, tier),
     };
-    let mut t = Totals { events: Vec::new() };
-    let c = ctx
+    let mut t = Totals::new(&ctx.settings);
+    let limit = t.budget.limit_inr();
+    let called = ctx
         .call(
             &qid,
             tier,
@@ -902,8 +991,33 @@ pub async fn run_fixed(ctx: &Ctx, question: &str, tier: &str) -> anyhow::Result<
             ANSWER_MAX_TOKENS,
             0.0,
             None,
+            &mut t.budget,
         )
-        .await?;
+        .await;
+    let c = match called {
+        Ok(c) => c,
+        Err(e) => {
+            let why = e.downcast::<BudgetExceeded>()?;
+            t.push_budget_stop(0, &why);
+            let mut trace = finish(
+                question,
+                format!("fixed:{tier}"),
+                est,
+                plan,
+                t.events,
+                ABSTAIN_MESSAGE.into(),
+                None,
+                Some(0.0),
+                false,
+                format!("abstained: {why}"),
+                Vec::new(),
+                started,
+            );
+            trace.abstention = Some(budget_abstention(&why));
+            trace.budget_limit_inr = Some(limit);
+            return Ok(trace);
+        }
+    };
     let answer = c.content.clone();
     t.push_call(
         0,
@@ -919,7 +1033,7 @@ pub async fn run_fixed(ctx: &Ctx, question: &str, tier: &str) -> anyhow::Result<
             &ctx.settings.helpline_text,
         )
     });
-    Ok(finish(
+    let mut trace = finish(
         question,
         format!("fixed:{tier}"),
         est,
@@ -932,7 +1046,9 @@ pub async fn run_fixed(ctx: &Ctx, question: &str, tier: &str) -> anyhow::Result<
         "fixed pipeline: one call".into(),
         vec![tier.to_string()],
         started,
-    ))
+    );
+    trace.budget_limit_inr = Some(limit);
+    Ok(trace)
 }
 
 #[expect(
@@ -971,6 +1087,7 @@ fn finish(
         output_issues: Vec::new(),
         abstention: None,
         total_inr,
+        budget_limit_inr: None,
         // Steps run one after another, so their sum is the latency. Summing
         // step ms (cache hits keep the original call's ms) means a cached
         // re-run reports what the route really takes, not ~0 ms.

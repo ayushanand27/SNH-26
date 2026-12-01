@@ -656,6 +656,9 @@ results_dir = "results"
 cache_dir = "cache"
 calls_log = "results/calls.jsonl"
 
+[budget]
+max_inr_per_question = 0.30
+
 [tiers.T1]
 provider = "groq"
 model = "m1"
