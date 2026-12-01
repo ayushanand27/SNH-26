@@ -307,7 +307,6 @@ fn dose_zero_ml_never_passes_as_safe() {
 }
 
 #[test]
-#[ignore = "BUG: \"1e9 ml per hectare\" is not read as a dose, so the gate says NoDose and shows the overdose"]
 fn dose_scientific_notation_overdose_is_blocked() {
     let out = gate().check(
         "Spray imidacloprid 17.8% SL at 1e9 ml per hectare.",
@@ -343,7 +342,6 @@ fn dose_unitless_numbers_are_not_doses() {
 }
 
 #[test]
-#[ignore = "BUG: dose with Devanagari digits (५ ml/l) is not read at all, so an overdose gets NoDose and is shown"]
 fn dose_devanagari_digits_are_checked() {
     // 5 ml per litre = 2,500–3,500 ml/ha, 20× the label maximum.
     let out = gate().check(

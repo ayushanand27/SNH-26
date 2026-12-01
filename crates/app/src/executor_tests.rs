@@ -296,3 +296,25 @@ async fn no_reachable_model_gives_the_kcc_message_not_a_canned_answer() {
     assert_eq!(t.calls, 0);
     assert!(t.answer.contains("1800-180-1551"));
 }
+
+#[tokio::test]
+async fn easy_answer_naming_a_chemical_with_an_unreadable_dose_is_gated() {
+    let mut ctx = offline_ctx();
+    // No dose the parser can read ("2 capful per pump"), but a chemical is
+    // named, so the gate still runs on Easy and says UNKNOWN.
+    ctx.backend = Backend::with_mock(kisanroute_llm::MockClient::new(|_| {
+        kisanroute_llm::ChatResponse {
+            content: "Spray imidacloprid, 2 capful per pump.".into(),
+            tokens_in: 10,
+            tokens_out: 8,
+            ms: 1.0,
+            cached: false,
+        }
+    }));
+    let t = run(&ctx, DEMO_QUESTIONS[0]).await.unwrap();
+    assert_eq!(t.estimate.route, Route::Easy);
+    let gate = t.gate.as_ref().expect("gate ran on Easy");
+    assert_eq!(gate.verdict, kisanroute_core::dose::Verdict::Unknown);
+    assert!(!t.answer.contains("capful"), "{}", t.answer);
+    assert!(t.answer.contains("1800-180-1551"), "{}", t.answer);
+}

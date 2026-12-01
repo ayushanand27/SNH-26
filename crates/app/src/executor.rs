@@ -690,10 +690,11 @@ async fn run_plan(
 
     // Safety net: an Easy or Moderate answer can still volunteer a pesticide
     // dose (a leaf-curl answer may suggest a spray). The gate checks every
-    // answer that has a dose, whatever the route.
+    // answer that has a dose or names a chemical, whatever the route, so a
+    // dose the parser cannot read is still UNKNOWN, never shown unchecked.
     if gate_outcome.is_none()
-        && kisanroute_core::dose::has_dose(&answer)
         && let Some(g) = &ctx.gate
+        && (kisanroute_core::dose::has_dose(&answer) || g.names_chemical(&answer))
     {
         let s = Instant::now();
         let out = g.check(

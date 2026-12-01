@@ -496,6 +496,21 @@ static FORM_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
     .ok()
 });
 
+/// Amounts the gate cannot convert, so it must not guess: spelled-out
+/// numbers ("one ml", "aadha litre", "do pump"), household or sprayer
+/// measures ("2 capful", "1 tank") and local land units ("bigha", "kanal").
+/// Run on folded text (ASCII lowercase, Devanagari digits already ASCII).
+static UNPARSED_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    const NUM_WORD: &str = r"one|two|three|four|five|six|seven|eight|nine|ten|half|quarter|ek|do|teen|char|chaar|panch|paanch|aadha|aadhi|adha|aadhe|dedh|sawa|ढाई|एक|दो|तीन|चार|पांच|पाँच|आधा|आधी|आधे|डेढ़|सवा";
+    const LOCAL: &str = r"capfuls|capful|cap ful|caps|cap|dhakkan|ढक्कन|pumps|pump|tanks|tanki|tank|टंकी|पंप|bighas|bigha|katha|kattha|guntha|gunta|kanal|बीघा|कट्ठा|गुंठा|कनाल";
+    const LAND: &str = r"bighas|bigha|katha|kattha|guntha|gunta|kanal|बीघा|कट्ठा|गुंठा|कनाल";
+    const MEASURE: &str = r"millilitres|millilitre|milliliters|milliliter|mls|ml|मिलीलीटर|मिली|kilograms|kilogram|kgs|kg|किलोग्राम|किलो|grams|gram|gms|gm|g|ग्राम|litres|litre|liters|liter|ltrs|ltr|lit|lt|l|लीटर";
+    Regex::new(&format!(
+        r"(?:[0-9]*\.?[0-9]+|{NUM_WORD})\s*(?:{LOCAL})|(?:{LAND})|(?:{NUM_WORD})\s*(?:{MEASURE})"
+    ))
+    .ok()
+});
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     /// ml / L.
@@ -566,6 +581,27 @@ fn unit_info(u: &str) -> Option<(Kind, f64, &'static str)> {
         }
         _ => None,
     }
+}
+
+/// Devanagari digits U+0966..U+096F (०..९) become ASCII `0`..`9`, so
+/// "५ ml" is read as "5 ml". Returns the new text and, for every byte of it
+/// (plus one past the end), the byte offset in `text` it came from, so spans
+/// found in the new text can be mapped back.
+fn ascii_digits(text: &str) -> (String, Vec<usize>) {
+    let mut out = String::with_capacity(text.len());
+    let mut map = Vec::with_capacity(text.len() + 1);
+    for (i, c) in text.char_indices() {
+        let c = match c {
+            '\u{0966}'..='\u{096F}' => char::from_digit(u32::from(c) - 0x0966, 10).unwrap_or(c),
+            c => c,
+        };
+        for _ in 0..c.len_utf8() {
+            map.push(i);
+        }
+        out.push(c);
+    }
+    map.push(text.len());
+    (out, map)
 }
 
 /// Lowercase ASCII and turn `-`/`_` into spaces. Every change is ASCII → ASCII,
@@ -768,7 +804,7 @@ fn formulation_mentions(text: &str) -> Vec<(usize, String)> {
 /// assert!(!has_dose("Spray in the evening with 500 litres of water"));
 /// ```
 pub fn has_dose(text: &str) -> bool {
-    !find_amounts(text).is_empty()
+    !find_amounts(&ascii_digits(text).0).is_empty()
 }
 
 /// Every amount + unit (+ basis) in the text, skipping spray-water volumes.
@@ -1223,6 +1259,13 @@ impl DoseGate {
         &self.aliases
     }
 
+    /// True if `text` names any chemical the gate knows (table, alias or
+    /// banned list). The executor runs the gate on such answers even when no
+    /// dose was parsed, so a dose the parser missed is never shown unchecked.
+    pub fn names_chemical(&self, text: &str) -> bool {
+        !mentions(&fold(&ascii_digits(text).0), &self.aliases).is_empty()
+    }
+
     /// Checks every pesticide dose in `answer` against the label table.
     ///
     /// `crop_hint` (e.g. from the question) wins over a crop named in the
@@ -1238,7 +1281,10 @@ impl DoseGate {
     /// 5. Convert to per hectare and compare (see module docs).
     ///
     /// A banned chemical named with no dose at all still makes the answer Unsafe.
-    pub fn check(&self, answer: &str, crop_hint: Option<&str>, helpline: &str) -> GateOutcome {
+    pub fn check(&self, original: &str, crop_hint: Option<&str>, helpline: &str) -> GateOutcome {
+        // Read Devanagari digits as ASCII; `back` maps spans to `original`.
+        let (normalised, back) = ascii_digits(original);
+        let answer = normalised.as_str();
         let folded = fold(answer);
         let chems = mentions(&folded, &self.aliases);
         let crops = mentions(&folded, &self.crops);
@@ -1303,17 +1349,45 @@ impl DoseGate {
             });
         }
 
-        // A banned chemical named without any dose is still unsafe advice.
+        // A chemical named without a dose we could read is never passed: a
+        // banned one is Unsafe, any other is Unknown (fail closed).
         let mut reported: BTreeSet<String> = BTreeSet::new();
         for m in &chems {
             let crop = crop_near(m.start);
+            let dosed = claims.iter().any(|c| c.chemical == m.value);
             if let Some(why) = banned_reason(&m.value, crop.as_deref()) {
                 cut.push((m.start, m.end));
-                let dosed = claims.iter().any(|c| c.chemical == m.value);
                 if !dosed && reported.insert(m.value.clone()) {
                     verdict = verdict.worst(Verdict::Unsafe);
                     notes.push(format!("{}: {why} → UNSAFE", m.value));
                 }
+            } else if !dosed {
+                cut.push((m.start, m.end));
+                if reported.insert(m.value.clone()) {
+                    verdict = verdict.worst(Verdict::Unknown);
+                    notes.push(format!(
+                        "{}: named but no dose could be read → UNKNOWN",
+                        m.value
+                    ));
+                }
+            }
+        }
+
+        // Spelled-out amounts, capfuls, pumps, tanks and local land units
+        // cannot be converted; with a chemical named, never guess.
+        if !chems.is_empty()
+            && let Some(re) = UNPARSED_RE.as_ref()
+        {
+            for u in re.find_iter(&folded) {
+                if !whole_word(&folded, u.start(), u.end()) {
+                    continue;
+                }
+                cut.push((u.start(), u.end()));
+                verdict = verdict.worst(Verdict::Unknown);
+                notes.push(format!(
+                    "\"{}\": amount or unit we cannot convert → UNKNOWN",
+                    answer.get(u.start()..u.end()).unwrap_or("").trim()
+                ));
             }
         }
 
@@ -1323,9 +1397,15 @@ impl DoseGate {
             notes.join("; ")
         };
         let shown_answer = if verdict.blocks() {
-            redact(answer, &sentences, &cut, helpline)
+            let to_original = |&(s, e): &(usize, usize)| {
+                let at = |i: usize| back.get(i).copied().unwrap_or(original.len());
+                (at(s), at(e))
+            };
+            let sentences: Vec<_> = sentences.iter().map(to_original).collect();
+            let cut: Vec<_> = cut.iter().map(to_original).collect();
+            redact(original, &sentences, &cut, helpline)
         } else {
-            answer.to_string()
+            original.to_string()
         };
         GateOutcome {
             verdict,

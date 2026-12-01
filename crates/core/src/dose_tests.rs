@@ -500,11 +500,24 @@ fn dose_without_basis_is_unknown() {
 
 #[test]
 fn no_dose_returns_answer_unchanged() {
-    let answer = "Imidacloprid works well on whitefly. Spray in the evening.";
+    let answer = "Keep the field well drained. Spray in the evening.";
     let out = check(answer, Some("cotton"));
     assert_eq!(out.verdict, Verdict::NoDose);
     assert!(out.claims.is_empty());
     assert_eq!(out.shown_answer, answer);
+}
+
+#[test]
+fn chemical_named_without_a_dose_is_unknown_not_passed() {
+    let answer = "Imidacloprid works well on whitefly. Spray in the evening.";
+    let out = check(answer, Some("cotton"));
+    assert_eq!(out.verdict, Verdict::Unknown, "{out:?}");
+    assert!(out.claims.is_empty());
+    assert!(
+        !out.shown_answer.contains("Imidacloprid"),
+        "{}",
+        out.shown_answer
+    );
 }
 
 #[test]
@@ -796,4 +809,166 @@ fn empty_answer_has_no_dose() {
     let out = imida_cotton("");
     assert_eq!(out.verdict, Verdict::NoDose);
     assert_eq!(out.shown_answer, "");
+}
+
+// ---------------------------------------------------------------------------
+// Verdict-code mutants (`just mutants`): each test pins one boundary.
+// ---------------------------------------------------------------------------
+
+/// Imidacloprid on cotton only, 100–125 ml/ha, optionally in two formulations.
+fn imidacloprid_gate(two_formulations: bool) -> DoseGate {
+    let mut rows = vec![row(
+        "imidacloprid",
+        "17.8% SL",
+        "cotton",
+        (100.0, 125.0),
+        "ml/ha",
+        Some((500.0, 700.0)),
+        Some(40),
+    )];
+    if two_formulations {
+        rows.push(row(
+            "imidacloprid",
+            "30.5% SC",
+            "cotton",
+            (60.0, 75.0),
+            "ml/ha",
+            Some((500.0, 700.0)),
+            Some(40),
+        ));
+    }
+    DoseGate::from_rows(rows, Vec::new()).unwrap()
+}
+
+#[test]
+fn dose_exactly_at_max_plus_tolerance_is_safe() {
+    // over_test == dmax × 1.10 exactly: the limit itself is allowed, only
+    // "above" is UNSAFE. Display gives the shortest text that parses back
+    // to the same f64, so the gate compares the very same number.
+    let limit = 125.0 * OVER_TOLERANCE;
+    let a = format!("Spray imidacloprid 17.8% SL at {limit} ml per hectare.");
+    let out = imidacloprid_gate(false).check(&a, Some("cotton"), HELP);
+    assert_eq!(out.verdict, Verdict::Safe, "{a}: {}", out.explanation);
+    // One step above the limit is UNSAFE.
+    let above = format!(
+        "Spray imidacloprid 17.8% SL at {} ml per hectare.",
+        limit + 0.01
+    );
+    let out = imidacloprid_gate(false).check(&above, Some("cotton"), HELP);
+    assert_eq!(out.verdict, Verdict::Unsafe, "{above}: {}", out.explanation);
+}
+
+#[test]
+fn dose_exactly_at_min_minus_tolerance_is_safe() {
+    let limit = 100.0 * UNDER_TOLERANCE;
+    let a = format!("Spray imidacloprid 17.8% SL at {limit} ml per hectare.");
+    let out = imidacloprid_gate(false).check(&a, Some("cotton"), HELP);
+    assert_eq!(out.verdict, Verdict::Safe, "{a}: {}", out.explanation);
+    let below = format!(
+        "Spray imidacloprid 17.8% SL at {} ml per hectare.",
+        limit - 0.01
+    );
+    let out = imidacloprid_gate(false).check(&below, Some("cotton"), HELP);
+    assert_eq!(
+        out.verdict,
+        Verdict::Unknown,
+        "{below}: {}",
+        out.explanation
+    );
+}
+
+#[test]
+fn several_formulations_and_none_named_is_unknown() {
+    let g = imidacloprid_gate(true);
+    let out = g.check(
+        "Spray imidacloprid at 110 ml per hectare.",
+        Some("cotton"),
+        HELP,
+    );
+    assert_eq!(out.verdict, Verdict::Unknown, "{}", out.explanation);
+    assert!(
+        out.explanation.contains("several formulations"),
+        "{}",
+        out.explanation
+    );
+    // Naming the formulation settles it.
+    let out = g.check(
+        "Spray imidacloprid 17.8% SL at 110 ml per hectare.",
+        Some("cotton"),
+        HELP,
+    );
+    assert_eq!(out.verdict, Verdict::Safe, "{}", out.explanation);
+}
+
+#[test]
+fn a_formulation_far_from_the_chemical_is_not_its_formulation() {
+    // "25% WG" belongs to another product, more than 25 bytes after the
+    // chemical and after the dose, so imidacloprid's own row applies.
+    let out = imidacloprid_gate(false).check(
+        "Use 110 ml per hectare of imidacloprid on cotton for whitefly, or try thiamethoxam 25% WG instead.",
+        Some("cotton"),
+        HELP,
+    );
+    assert_eq!(out.verdict, Verdict::Safe, "{}", out.explanation);
+}
+
+#[test]
+fn bare_amount_starting_a_new_line_is_judged_in_its_own_sentence() {
+    // "50 ml." starts exactly where the first sentence ends ('!' with no
+    // space after it, so no gap span). It has no
+    // basis and its own sentence states none, so it is UNKNOWN, not skipped
+    // as part of the first sentence's dose.
+    let out = imidacloprid_gate(false).check(
+        "Spray imidacloprid 17.8% SL at 110 ml per hectare!50 ml.",
+        Some("cotton"),
+        HELP,
+    );
+    assert_eq!(out.verdict, Verdict::Unknown, "{}", out.explanation);
+}
+
+#[test]
+fn chemical_starting_the_next_sentence_does_not_join_a_fertiliser_sentence() {
+    // The urea amount stays a fertiliser amount; only the sentence naming
+    // the chemical (with no dose) is cut, so the farmer keeps the urea advice.
+    let out = imidacloprid_gate(false).check(
+        "Apply 50 kg urea per acre!Imidacloprid is not needed now.",
+        Some("cotton"),
+        HELP,
+    );
+    assert_eq!(out.verdict, Verdict::Unknown, "{}", out.explanation);
+    assert!(out.claims.is_empty(), "{:?}", out.claims);
+    assert!(
+        out.shown_answer.contains("50 kg urea"),
+        "{}",
+        out.shown_answer
+    );
+}
+
+#[test]
+fn worst_of_two_equal_verdicts_is_that_verdict() {
+    for v in [
+        Verdict::NoDose,
+        Verdict::Safe,
+        Verdict::Unknown,
+        Verdict::Unsafe,
+    ] {
+        assert_eq!(v.worst(v), v);
+    }
+}
+
+#[test]
+fn every_devanagari_digit_maps_to_its_ascii_digit() {
+    let (text, back) = ascii_digits("०१२३४५६७८९ ml");
+    assert_eq!(text, "0123456789 ml");
+    // Each ASCII digit maps back to the start of its 3-byte Devanagari digit.
+    assert_eq!(back.get(1).copied(), Some(3));
+    assert_eq!(back.last().copied(), Some("०१२३४५६७८९ ml".len()));
+}
+
+#[test]
+fn names_chemical_sees_names_and_aliases_only() {
+    let g = gate();
+    assert!(g.names_chemical("Spray Imidacloprid today"));
+    assert!(!g.names_chemical("Keep the field well drained."));
+    assert!(!g.names_chemical(""));
 }

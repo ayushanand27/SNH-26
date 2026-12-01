@@ -6,3 +6,5 @@ results/calls.jsonl
 __pycache__/
 *.pyc
 .venv/
+mutants.out/
+mutants.out.old/
