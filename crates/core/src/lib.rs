@@ -31,6 +31,7 @@ pub mod eval;
 pub mod evidence;
 pub mod guard;
 pub mod plan;
+pub mod route_split;
 pub mod safety;
 
 pub use crate::config::{ConfigError, Keys, Paths, Settings, Tier};

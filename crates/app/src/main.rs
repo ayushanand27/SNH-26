@@ -23,6 +23,7 @@ mod freeform;
 mod mcq;
 mod report;
 mod server;
+mod split;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -114,6 +115,22 @@ enum Cmd {
         #[arg(long, default_value_t = 20)]
         test: usize,
     },
+    /// Freeze the route-stratified test_v1 (200) and dev_v1 (100) splits
+    /// from the raw BhashaBench-Krishi and KCC downloads.
+    MakeSplit {
+        /// Test questions, shared across easy / moderate / high-risk.
+        #[arg(long, default_value_t = kisanroute_core::route_split::TEST_V1_SIZE)]
+        test: usize,
+        /// Dev questions, disjoint from test.
+        #[arg(long, default_value_t = kisanroute_core::route_split::DEV_V1_SIZE)]
+        dev: usize,
+        /// Seed for the hash order; defaults to `seed` in config.toml.
+        #[arg(long)]
+        seed: Option<u64>,
+        /// Replace an existing split even if its contents would change.
+        #[arg(long)]
+        force: bool,
+    },
     /// Ask every tier every question in a split and store the answers.
     RunTiers {
         /// `dev` or `test`.
@@ -173,6 +190,19 @@ async fn main() -> anyhow::Result<()> {
         Cmd::Smoke => smoke(&ctx).await?,
         Cmd::Serve { port } => server::serve(ctx, port).await?,
         Cmd::Prep { dev, test } => mcq::prep(&ctx, dev, test)?,
+        Cmd::MakeSplit {
+            test,
+            dev,
+            seed,
+            force,
+        } => split::make_split(
+            &ctx.settings.paths.raw_dir,
+            &ctx.settings.paths.splits_dir,
+            test,
+            dev,
+            seed.unwrap_or(ctx.settings.seed),
+            force,
+        )?,
         Cmd::RunTiers { split, limit } => mcq::run_tiers(&ctx, &split, limit).await?,
     }
     Ok(())

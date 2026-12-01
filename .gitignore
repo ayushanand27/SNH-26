@@ -8,3 +8,4 @@ __pycache__/
 .venv/
 mutants.out/
 mutants.out.old/
+docs/notes/*.pdf
