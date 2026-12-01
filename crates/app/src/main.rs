@@ -6,6 +6,12 @@
 //! - `demo [--offline | --ollama] [--baseline T3]`: three questions (easy,
 //!   moderate, high-risk) through the router and through a fixed one-model
 //!   pipeline, then a comparison table.
+//! - `eval [--mcq --split test]`: the free-form case set (default) or the
+//!   BhashaBench-Krishi replay, routed against fixed pipelines.
+//! - `smoke`: one live call per tier to check the key and model ids.
+//! - `serve [--port 8080]`: the demo web page and `POST /ask`.
+//! - `prep`, `run-tiers --split dev|test`: build the MCQ split and store
+//!   every tier's answers for `eval --mcq`.
 //!
 //! Logs go to stderr (`RUST_LOG=kisanroute=debug`); stdout holds the report.
 //! Keys are read from the environment or `.env` and are never printed.
@@ -13,7 +19,10 @@
 mod backend;
 mod demo;
 mod executor;
+mod freeform;
+mod mcq;
 mod report;
+mod server;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -69,6 +78,50 @@ enum Cmd {
         #[arg(long)]
         out: Option<PathBuf>,
     },
+    /// Compare routed with fixed pipelines (free-form cases, or `--mcq`).
+    Eval {
+        /// Replay stored MCQ outputs instead of running the free-form cases.
+        #[arg(long)]
+        mcq: bool,
+        /// MCQ split to replay.
+        #[arg(long, default_value = "test")]
+        split: String,
+        /// Free-form case file.
+        #[arg(long, default_value = "data/eval/freeform_cases.jsonl")]
+        cases: PathBuf,
+        /// Tier of the one-call fixed baseline.
+        #[arg(long, default_value = "T3")]
+        baseline: String,
+        /// Where to write the results JSON.
+        #[arg(long, default_value = "results/freeform_eval.json")]
+        out: PathBuf,
+    },
+    /// One short live call per tier, to check the key and the model ids.
+    Smoke,
+    /// Serve the demo page and `POST /ask`.
+    Serve {
+        /// Port on 127.0.0.1.
+        #[arg(long, default_value_t = 8080)]
+        port: u16,
+    },
+    /// Build the frozen MCQ dev/test split from `data/raw/bbk_raw.jsonl`.
+    Prep {
+        /// Dev questions per difficulty level.
+        #[arg(long, default_value_t = 10)]
+        dev: usize,
+        /// Test questions per difficulty level.
+        #[arg(long, default_value_t = 20)]
+        test: usize,
+    },
+    /// Ask every tier every question in a split and store the answers.
+    RunTiers {
+        /// `dev` or `test`.
+        #[arg(long, default_value = "dev")]
+        split: String,
+        /// Only the first N questions (to stay inside the free tier).
+        #[arg(long)]
+        limit: Option<usize>,
+    },
 }
 
 #[tokio::main]
@@ -103,6 +156,58 @@ async fn main() -> anyhow::Result<()> {
         Cmd::Demo { baseline, out } => {
             demo::run_demo(&ctx, &baseline, out.as_deref()).await?;
         }
+        Cmd::Eval {
+            mcq,
+            split,
+            cases,
+            baseline,
+            out,
+        } => {
+            if mcq {
+                mcq::eval(&ctx, &split)?;
+            } else {
+                freeform::run_eval(&ctx, &cases, &baseline, Some(&out)).await?;
+            }
+        }
+        Cmd::Smoke => smoke(&ctx).await?,
+        Cmd::Serve { port } => server::serve(ctx, port).await?,
+        Cmd::Prep { dev, test } => mcq::prep(&ctx, dev, test)?,
+        Cmd::RunTiers { split, limit } => mcq::run_tiers(&ctx, &split, limit).await?,
+    }
+    Ok(())
+}
+
+/// One tiny call per tier; prints model, provider, tokens and ms.
+async fn smoke(ctx: &Ctx) -> anyhow::Result<()> {
+    let mut failed = 0;
+    for (name, tier) in &ctx.settings.tiers {
+        let req = kisanroute_llm::ChatRequest::new(
+            tier.model.clone(),
+            vec![kisanroute_llm::Message::user(
+                "Reply with the single word OK.",
+            )],
+            200,
+            0.0,
+        )
+        .with_reasoning_effort(executor::REASONING_EFFORT);
+        match ctx.backend.chat(&req).await {
+            Ok(s) => println!(
+                "{name} {:<24} via {:<6} {:>4} in {:>4} out {:>6.0} ms  {:?}",
+                s.model,
+                s.provider.as_str(),
+                s.resp.tokens_in,
+                s.resp.tokens_out,
+                s.resp.ms,
+                report::truncate(&s.resp.content, 40)
+            ),
+            Err(e) => {
+                failed += 1;
+                println!("{name} {} FAILED: {e}", tier.model);
+            }
+        }
+    }
+    if failed > 0 {
+        anyhow::bail!("{failed} tier(s) failed");
     }
     Ok(())
 }

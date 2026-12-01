@@ -258,10 +258,13 @@ async fn rate_limited_paces_many_concurrent_tasks() {
         elapsed >= gap * 11 - Duration::from_millis(5),
         "{elapsed:?}"
     );
-    // No two calls closer than the gap (a few ms of timer slack allowed).
+    // No two calls closer than the gap. The limiter hands out slots exactly
+    // `gap` apart; these stamps are taken when each task next runs, so a task
+    // woken late after its slot makes the following gap look short. Windows
+    // timers wake up to ~15 ms late, hence 15 ms of slack.
     for w in t.windows(2) {
         let d = w[1] - w[0];
-        assert!(d + Duration::from_millis(5) >= gap, "calls {d:?} apart");
+        assert!(d + Duration::from_millis(15) >= gap, "calls {d:?} apart");
     }
 }
 
