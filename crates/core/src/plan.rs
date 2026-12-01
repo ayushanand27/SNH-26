@@ -14,8 +14,8 @@
 //!
 //! | Route | Graph |
 //! |---|---|
-//! | Easy | Answer(cheapest) → SelfCheck(cheapest, 1 vote) → Stop |
-//! | Moderate | Retrieve → Answer(cheapest) → SelfCheck(cheapest, 1 vote) → Stop |
+//! | Easy | Answer(cheapest) → Stop |
+//! | Moderate | Retrieve → Answer(cheapest) → EvidenceCheck → Stop |
 //! | HighRisk | Retrieve → Answer(2nd cheapest) → Verify(3rd cheapest, else the cheapest: see [`verifier_tier`]) → DoseGate → Stop |
 //!
 //! # The budget calculation
@@ -46,8 +46,8 @@
 //! the Kisan Call Centre instead of showing an unchecked answer.
 //!
 //! ```text
-//! Easy     = Answer T1 + 1 SelfCheck T1 = 0.030476 + reserve T3 0.030476 + recheck T1 0.015238 = ₹0.076189
-//! Moderate = Answer T1 + 1 SelfCheck T1 = 0.030476 + reserve T3 0.030476 + recheck T1 0.015238 = ₹0.076189
+//! Easy     = Answer T1 = ₹0.015238 (no check, no escalation reserve)
+//! Moderate = Answer T1 (0.015238) + EvidenceCheck (0) + reserve T3 (0.030476) + recheck T1 (0.015238) = ₹0.060951
 //! HighRisk = Answer T3 (0.030476) + Verify T1 (0.015238) = 0.045714 + retry T3 0.030476 + recheck T1 0.015238 = ₹0.091427
 //! ```
 //!
@@ -130,6 +130,8 @@ pub enum NodeKind {
         /// Tier name, ideally another model family than the answering tier.
         tier: String,
     },
+    /// Check how well retrieved passages support the answer. No model call.
+    EvidenceCheck,
     /// Check any pesticide dose in the answer against the label table. No model call.
     DoseGate,
     /// End of the graph: return the answer.
@@ -144,6 +146,7 @@ impl NodeKind {
             Self::Answer { tier } => format!("Answer {tier}"),
             Self::SelfCheck { tier, samples } => format!("SelfCheck {tier} ×{samples}"),
             Self::Verify { tier } => format!("Verify {tier}"),
+            Self::EvidenceCheck => "EvidenceCheck".to_string(),
             Self::DoseGate => "DoseGate".to_string(),
             Self::Stop => "Stop".to_string(),
         }
@@ -154,7 +157,7 @@ impl NodeKind {
         match self {
             Self::Answer { tier } | Self::Verify { tier } => Some((tier.as_str(), 1)),
             Self::SelfCheck { tier, samples } => Some((tier.as_str(), *samples)),
-            Self::Retrieve { .. } | Self::DoseGate | Self::Stop => None,
+            Self::Retrieve { .. } | Self::EvidenceCheck | Self::DoseGate | Self::Stop => None,
         }
     }
 }
@@ -230,7 +233,7 @@ pub fn call_estimate_inr(settings: &Settings, tier: &str) -> f64 {
 /// # use kisanroute_core::{estimator::estimate, plan::plan_for, Settings};
 /// # fn demo(settings: &Settings) {
 /// let plan = plan_for(&estimate("What is the sowing time for wheat in Punjab?"), settings);
-/// assert_eq!(plan.nodes.len(), 3); // Answer → SelfCheck → Stop
+/// assert_eq!(plan.nodes.len(), 2); // Answer → Stop
 /// # }
 /// ```
 pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
@@ -245,24 +248,14 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
 
     let (kinds, answer_rung): (Vec<NodeKind>, usize) = match est.route {
         Route::Easy => (
-            vec![
-                NodeKind::Answer { tier: tier_at(0) },
-                NodeKind::SelfCheck {
-                    tier: tier_at(0),
-                    samples: EASY_CHECK_SAMPLES,
-                },
-                NodeKind::Stop,
-            ],
+            vec![NodeKind::Answer { tier: tier_at(0) }, NodeKind::Stop],
             0,
         ),
         Route::Moderate => (
             vec![
                 NodeKind::Retrieve { k: RETRIEVE_K },
                 NodeKind::Answer { tier: tier_at(0) },
-                NodeKind::SelfCheck {
-                    tier: tier_at(0),
-                    samples: SELF_CHECK_SAMPLES,
-                },
+                NodeKind::EvidenceCheck,
                 NodeKind::Stop,
             ],
             0,
@@ -297,25 +290,29 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
         .filter_map(|n| n.kind.model_calls())
         .map(|(tier, calls)| f64::from(calls) * call_estimate_inr(settings, tier))
         .sum();
-    // Reserve: one call on the rung above the answering tier; at the top of
-    // the ladder, one retry on the answering tier itself.
-    let reserve_tier = ladder
-        .get(answer_rung + 1)
-        .or_else(|| ladder.get(answer_rung))
-        .or_else(|| ladder.last());
-    let reserve = reserve_tier.map_or(0.0, |t| {
-        f64::from(ESCALATION_RESERVE_CALLS) * call_estimate_inr(settings, t)
+    // Reserve and re-check only apply to routes that have a check node.
+    let check_tier = nodes.iter().find_map(|n| match &n.kind {
+        NodeKind::SelfCheck { tier, .. } | NodeKind::Verify { tier } => Some(tier.as_str()),
+        NodeKind::EvidenceCheck => ladder.first().map(String::as_str),
+        NodeKind::Retrieve { .. }
+        | NodeKind::Answer { .. }
+        | NodeKind::DoseGate
+        | NodeKind::Stop => None,
     });
-    // Re-check: one more judge call on the tier of the plan's check node.
-    let recheck = nodes
-        .iter()
-        .find_map(|n| match &n.kind {
-            NodeKind::SelfCheck { tier, .. } | NodeKind::Verify { tier } => Some(tier.as_str()),
-            _ => None,
-        })
-        .map_or(0.0, |t| {
-            f64::from(RECHECK_CALLS) * call_estimate_inr(settings, t)
-        });
+    let (reserve, recheck) = match check_tier {
+        Some(ct) => {
+            let reserve_tier = ladder
+                .get(answer_rung + 1)
+                .or_else(|| ladder.get(answer_rung))
+                .or_else(|| ladder.last());
+            let res = reserve_tier.map_or(0.0, |t| {
+                f64::from(ESCALATION_RESERVE_CALLS) * call_estimate_inr(settings, t)
+            });
+            let rec = f64::from(RECHECK_CALLS) * call_estimate_inr(settings, ct);
+            (res, rec)
+        }
+        None => (0.0, 0.0),
+    };
 
     Plan {
         route: est.route,

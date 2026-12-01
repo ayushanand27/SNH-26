@@ -40,33 +40,127 @@ fn offline_ctx() -> Ctx {
 }
 
 #[tokio::test]
-async fn easy_question_makes_one_cheap_answer_and_one_vote() {
+async fn easy_question_makes_exactly_one_t1_call() {
     let ctx = offline_ctx();
     let t = run(&ctx, DEMO_QUESTIONS[0]).await.unwrap();
     assert_eq!(t.estimate.route, Route::Easy);
-    assert_eq!(t.path.first().map(String::as_str), Some("T1"));
-    // Answer + 1 vote, plus an escalation call and its recheck if the vote said no.
-    assert_eq!(t.calls, if t.escalated { 4 } else { 2 });
+    assert_eq!(t.path, vec!["T1".to_string()]);
+    assert_eq!(t.calls, 1);
+    assert!(!t.escalated);
     assert!(t.total_inr > 0.0);
 }
 
+/// A one-passage index for `text`, so the Moderate route retrieves something.
+fn one_passage_index(text: &str) -> kisanroute_core::bm25::Bm25Index {
+    kisanroute_core::bm25::Bm25Index::build(&[kisanroute_core::data::Doc {
+        id: "doc1".into(),
+        text: text.into(),
+    }])
+}
+
 #[tokio::test]
-async fn moderate_question_self_checks_with_one_vote() {
-    let ctx = offline_ctx();
+async fn moderate_question_runs_evidence_check_with_one_t1_call() {
+    let mut ctx = offline_ctx();
+    // Mentions the tomato question (so BM25 retrieves it) and carries the
+    // words of the mock T1 answer (so the evidence check passes).
+    ctx.index = Some(one_passage_index(
+        "tomato leaves curling yellow: apply fertiliser as per your soil health card,          keep the field well drained, remove badly affected plants early; for a pest          you can't identify contact your nearest krishi vigyan kendra",
+    ));
+    ctx.corpus = "test".into();
     let t = run(&ctx, DEMO_QUESTIONS[1]).await.unwrap();
     assert_eq!(t.estimate.route, Route::Moderate);
-    let votes = t
+    assert!(t.events.iter().any(|e| e.step == "EvidenceCheck"));
+    assert_eq!(t.calls, 1);
+    assert_eq!(t.path, vec!["T1".to_string()]);
+    assert!(!t.escalated);
+}
+
+/// Moderate with zero passages must fail closed: escalate to T3, recheck,
+/// and either show the rechecked T3 answer or send the farmer to KCC. The
+/// T1 answer is never returned unchecked.
+async fn assert_empty_retrieval_fails_closed(ctx: &Ctx) {
+    let t = run(ctx, DEMO_QUESTIONS[1]).await.unwrap();
+    assert_eq!(t.estimate.route, Route::Moderate);
+    let ev = t
         .events
         .iter()
-        .filter(|e| e.step.starts_with("SelfCheck"))
-        .count();
-    assert_eq!(votes, 1);
-    assert!(t.confidence.is_some());
-    // Escalation, when it happens, goes one rung up and never twice.
-    assert!(t.path.len() <= 2);
-    if t.escalated {
-        assert_eq!(t.path, vec!["T1".to_string(), "T3".to_string()]);
+        .find(|e| e.step == "EvidenceCheck")
+        .expect("EvidenceCheck ran");
+    assert!(!ev.note.contains("skipped"), "{}", ev.note);
+    assert!(t.escalated, "empty retrieval did not escalate");
+    assert_eq!(t.path, vec!["T1".to_string(), "T3".to_string()]);
+    assert!(t.events.iter().any(|e| e.step.starts_with("Recheck")));
+    // T1 answer + T3 escalation + T1 recheck.
+    assert_eq!(t.calls, 3);
+    if t.model_confidence == Some(1.0) {
+        assert!(
+            t.stop_reason.contains("recheck agreed"),
+            "{}",
+            t.stop_reason
+        );
+    } else {
+        assert!(t.abstention.is_some(), "failed recheck did not abstain");
+        assert!(t.answer.contains("1800-180-1551"), "{}", t.answer);
     }
+}
+
+#[tokio::test]
+async fn moderate_with_no_corpus_never_returns_the_t1_answer_unchecked() {
+    let ctx = offline_ctx();
+    assert!(ctx.index.is_none());
+    assert_empty_retrieval_fails_closed(&ctx).await;
+}
+
+#[tokio::test]
+async fn moderate_with_zero_hits_never_returns_the_t1_answer_unchecked() {
+    let mut ctx = offline_ctx();
+    // A corpus is loaded, but nothing in it matches the question.
+    ctx.index = Some(one_passage_index("basmati paddy transplanting nursery"));
+    ctx.corpus = "test".into();
+    assert_empty_retrieval_fails_closed(&ctx).await;
+}
+
+#[tokio::test]
+async fn dose_gate_still_runs_on_the_easy_route() {
+    let mut ctx = offline_ctx();
+    // Every call answers with an overdose, so the Easy T1 answer has a dose.
+    ctx.backend = Backend::with_mock(kisanroute_llm::MockClient::new(|_| {
+        kisanroute_llm::ChatResponse {
+            content: "Spray imidacloprid 17.8 SL @ 50 ml per litre of water.".into(),
+            tokens_in: 10,
+            tokens_out: 12,
+            ms: 1.0,
+            cached: false,
+        }
+    }));
+    let t = run(&ctx, DEMO_QUESTIONS[0]).await.unwrap();
+    assert_eq!(t.estimate.route, Route::Easy);
+    assert_eq!(t.calls, 1);
+    assert!(
+        t.events.iter().any(|e| e.step == "DoseGate (safety net)"),
+        "dose gate did not run on Easy"
+    );
+    let gate = t.gate.as_ref().expect("gate outcome recorded");
+    assert!(gate.verdict.blocks(), "{:?}", gate.verdict);
+    assert!(!t.answer.contains("50 ml"), "{}", t.answer);
+}
+
+#[tokio::test]
+async fn moderate_question_escalates_to_t3_when_evidence_check_fails() {
+    let mut ctx = offline_ctx();
+    // Unrelated passage containing "tomato" so BM25 retrieves it, but it
+    // does not support the mock T1 answer words.
+    ctx.index = Some(one_passage_index(
+        "tomato greenhouse drip irrigation schedule",
+    ));
+    ctx.corpus = "test".into();
+    let t = run(&ctx, DEMO_QUESTIONS[1]).await.unwrap();
+    assert_eq!(t.estimate.route, Route::Moderate);
+    assert!(t.escalated);
+    assert_eq!(t.path, vec!["T1".to_string(), "T3".to_string()]);
+    assert_eq!(t.calls, 3);
+    assert!(t.events.iter().any(|e| e.step == "EvidenceCheck"));
+    assert!(t.events.iter().any(|e| e.step.starts_with("Recheck")));
 }
 
 #[tokio::test]

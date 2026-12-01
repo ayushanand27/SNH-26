@@ -59,7 +59,7 @@ use kisanroute_core::guard::{
 use kisanroute_core::plan::{
     ESCALATION_RESERVE_CALLS, NodeKind, Plan, escalation_ladder, plan_for,
 };
-use kisanroute_core::safety::final_confidence;
+use kisanroute_core::safety::{evidence_confidence, final_confidence};
 use kisanroute_llm::{ChatRequest, Message};
 use serde::Serialize;
 
@@ -599,6 +599,58 @@ async fn run_plan(
                     confidence = Some(new_conf);
                 } else {
                     stop_reason = "verifier agreed".into();
+                }
+            }
+            NodeKind::EvidenceCheck => {
+                // Fail closed: no passages means no evidence, which is an
+                // evidence failure (escalate, recheck, then KCC), never a skip.
+                let s = Instant::now();
+                let score = if passages.is_empty() {
+                    0.0
+                } else {
+                    support(&answer, &passages).score
+                };
+                let ev_conf = evidence_confidence(Some(score));
+                confidence = Some(ev_conf);
+                let note = if passages.is_empty() {
+                    "no passages; treated as evidence failure".to_string()
+                } else {
+                    format!("support {score:.2}")
+                };
+                t.push_tool(id, node.kind.label(), elapsed_ms(s), note);
+                if should_escalate(ev_conf, CONFIDENCE_THRESHOLD) {
+                    let check_tier = ladder
+                        .first()
+                        .cloned()
+                        .unwrap_or_else(|| answer_tier.clone());
+                    let reason = if passages.is_empty() {
+                        "no passages retrieved, so the answer has no evidence behind it".to_string()
+                    } else {
+                        format!(
+                            "evidence support {score:.2} (confidence {ev_conf:.2} < {CONFIDENCE_THRESHOLD})"
+                        )
+                    };
+                    let (why, new_conf) = escalate(
+                        ctx,
+                        &qid,
+                        question,
+                        &passages,
+                        &ladder,
+                        id,
+                        &check_tier,
+                        ev_conf,
+                        Some(&reason),
+                        &mut escalations,
+                        &mut answer,
+                        &mut answer_tier,
+                        &mut path,
+                        &mut t,
+                    )
+                    .await?;
+                    stop_reason = why;
+                    confidence = Some(new_conf);
+                } else {
+                    stop_reason = format!("evidence supported ({score:.2})");
                 }
             }
             NodeKind::DoseGate => {

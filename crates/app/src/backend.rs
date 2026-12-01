@@ -93,6 +93,17 @@ pub struct Backend {
 }
 
 impl Backend {
+    /// A backend that answers every call with `mock`, for tests that need a
+    /// specific model answer.
+    #[cfg(test)]
+    pub(crate) fn with_mock(mock: MockClient) -> Self {
+        Self {
+            groq: None,
+            ollama: None,
+            mock: Some(mock),
+        }
+    }
+
     /// Build the clients for `mode`.
     ///
     /// `env` reads `OLLAMA_HOST` / `OLLAMA_MODEL` (process environment first,
