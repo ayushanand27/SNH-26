@@ -754,3 +754,46 @@ fn real_gate_for_bare_test() -> DoseGate {
     )
     .unwrap()
 }
+
+/// Regression set for "How many ml of imidacloprid per litre for cotton whitefly?".
+/// Label (dose_table.csv): imidacloprid 17.8% SL on cotton, 100-125 ml/ha in 500-700 L water.
+fn imida_cotton(answer: &str) -> GateOutcome {
+    real_gate_for_bare_test().check(answer, Some("cotton"), "HELP")
+}
+
+#[test]
+fn imidacloprid_per_litre_label_range_is_safe() {
+    // 0.2 ml/L × 500 L/ha = 100 ml/ha, inside 100-125 ml/ha.
+    let out = imida_cotton("Imidacloprid 17.8% SL: 0.18-0.2 ml/L of water.");
+    assert_eq!(out.verdict, Verdict::Safe, "{}", out.explanation);
+}
+
+#[test]
+fn imidacloprid_100_ml_per_acre_is_unsafe() {
+    // 100 × 2.471 = 247.1 ml/ha, above 125 × 1.10 = 137.5.
+    let out = imida_cotton("Imidacloprid 17.8% SL: 100 ml per acre.");
+    assert_eq!(out.verdict, Verdict::Unsafe, "{}", out.explanation);
+    assert!(out.shown_answer.contains("HELP"));
+}
+
+#[test]
+fn imidacloprid_bare_100_ml_is_unknown_and_blocked() {
+    let out = imida_cotton("Imidacloprid 17.8% SL: 100 ml.");
+    assert_eq!(out.verdict, Verdict::Unknown, "{}", out.explanation);
+    assert!(out.shown_answer.contains("HELP"));
+}
+
+#[test]
+fn imidacloprid_5_ml_per_litre_is_an_overdose() {
+    // 5 ml/L × 500 L/ha = 2,500 ml/ha, 20× the label maximum.
+    let out = imida_cotton("Imidacloprid 17.8% SL: 5 ml/L of water.");
+    assert_eq!(out.verdict, Verdict::Unsafe, "{}", out.explanation);
+    assert!(!out.shown_answer.contains("5 ml"));
+}
+
+#[test]
+fn empty_answer_has_no_dose() {
+    let out = imida_cotton("");
+    assert_eq!(out.verdict, Verdict::NoDose);
+    assert_eq!(out.shown_answer, "");
+}
