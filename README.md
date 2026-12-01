@@ -227,6 +227,16 @@ Worked example (row from research notes, **unverified until hand-checked**): Imi
 
 All values below are filled from `cargo run -p kisanroute -- eval` output only.
 
+**Free-form eval, live Groq, 1 Dec 2026** (`cargo run -p kisanroute -- eval`, 12 questions in `data/eval/freeform_cases.jsonl`, keyword-scored, full traces in `results/freeform_eval.json`). Latency is the sum of step times. Twelve questions give wide error bars; treat this as a smoke-level comparison, not the headline result.
+
+| Policy | Accuracy | ₹ total | p50 ms | p95 ms | Calls | Doses shown that the gate blocks |
+|--------|---------:|--------:|-------:|-------:|------:|---------------------------------:|
+| routed (KisanRoute) | 83.3% | 0.188789 | 1112 | 2481 | 26 | 0 |
+| fixed: one T3 call, no checks | 75.0% | 0.151186 | 692 | 1529 | 12 | 5 |
+| fixed safe: HighRisk graph for every question | 91.7% | 0.241401 | 1149 | 2254 | 26 | 0 |
+
+Routed vs fixed safe: **21.8% cheaper**, 8.3 pp less accurate, p95 +10.1%. Routed vs one T3 call: 24.9% dearer and slower, 8.3 pp more accurate, and it shows none of the 5 doses that pipeline let through. Routed got two easy questions wrong (paddy transplanting month, khaira) where the T1 self-vote agreed with a wrong T1 answer: one cheap model judging itself is a weak check.
+
 Test split sha256: TBD after run
 
 **Main table (test split)**

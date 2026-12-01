@@ -71,7 +71,7 @@ pub fn trace_text(t: &Trace, settings: &Settings) -> String {
     let _ = writeln!(s, "Stop       : {}", t.stop_reason);
     let _ = writeln!(
         s,
-        "Totals     : {} model calls, {:.0} ms wall clock, ₹{:.6} (at ₹{} per $, {})",
+        "Totals     : {} model calls, {:.0} ms, ₹{:.6} (at ₹{} per $, {})",
         t.calls, t.total_ms, t.total_inr, settings.usd_to_inr, settings.usd_to_inr_date
     );
     let _ = writeln!(s);

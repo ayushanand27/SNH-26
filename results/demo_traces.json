@@ -1,0 +1,1305 @@
+[
+  {
+    "question": "When should I sow wheat in Punjab?",
+    "policy": "routed",
+    "estimate": {
+      "features": {
+        "words": 7,
+        "has_devanagari": false,
+        "dose_or_chemical": false,
+        "multi_part": false,
+        "numeric": false,
+        "domain_terms": 0
+      },
+      "score": 0.0,
+      "route": "easy",
+      "reasons": [
+        "score 0.00 (below 0.30) → easy"
+      ]
+    },
+    "plan": {
+      "route": "easy",
+      "nodes": [
+        {
+          "id": 0,
+          "kind": {
+            "type": "answer",
+            "tier": "T1"
+          },
+          "deps": []
+        },
+        {
+          "id": 1,
+          "kind": {
+            "type": "self_check",
+            "tier": "T1",
+            "samples": 1
+          },
+          "deps": [
+            0
+          ]
+        },
+        {
+          "id": 2,
+          "kind": {
+            "type": "stop"
+          },
+          "deps": [
+            1
+          ]
+        }
+      ],
+      "budget_inr": 0.060951
+    },
+    "events": [
+      {
+        "node_id": 0,
+        "step": "Answer T1",
+        "tier": "T1",
+        "provider": "groq",
+        "model": "openai/gpt-oss-20b",
+        "calls": 1,
+        "tokens_in": 235,
+        "tokens_out": 152,
+        "ms": 605.9772,
+        "inr": 0.00583882875,
+        "cached": true,
+        "note": "455 chars"
+      },
+      {
+        "node_id": 1,
+        "step": "SelfCheck T1 #1",
+        "tier": "T1",
+        "provider": "groq",
+        "model": "openai/gpt-oss-20b",
+        "calls": 1,
+        "tokens_in": 289,
+        "tokens_out": 34,
+        "ms": 389.3008,
+        "inr": 0.00294365625,
+        "cached": true,
+        "note": "vote A"
+      },
+      {
+        "node_id": 2,
+        "step": "Stop",
+        "tier": null,
+        "provider": null,
+        "model": null,
+        "calls": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "ms": 0.0,
+        "inr": 0.0,
+        "cached": false,
+        "note": "confident (1.00 ≥ 0.8)"
+      }
+    ],
+    "answer": "- **Early sowing (mid‑October to early November)**: gives best yield, but risk of frost if too early.  \n- **Late sowing (late November to early December)**: safer from frost, but yields may drop 10‑15 %.  \n- **Ideal window**: 15 Oct – 5 Nov, when soil temp is 8–10 °C and rainfall is low.  \n- **Check local weather**: avoid sowing after heavy rains or when frost is forecast.  \n- **If unsure**: contact your local KVK or Kisan Call Centre (1800‑180‑1551).",
+    "gate": null,
+    "confidence": 1.0,
+    "total_inr": 0.008782485,
+    "total_ms": 995.278,
+    "wall_ms": 9.2323,
+    "calls": 2,
+    "escalated": false,
+    "stop_reason": "confident (1.00 ≥ 0.8)",
+    "path": [
+      "T1"
+    ]
+  },
+  {
+    "question": "When should I sow wheat in Punjab?",
+    "policy": "fixed:T3",
+    "estimate": {
+      "features": {
+        "words": 7,
+        "has_devanagari": false,
+        "dose_or_chemical": false,
+        "multi_part": false,
+        "numeric": false,
+        "domain_terms": 0
+      },
+      "score": 0.0,
+      "route": "easy",
+      "reasons": [
+        "score 0.00 (below 0.30) → easy"
+      ]
+    },
+    "plan": {
+      "route": "easy",
+      "nodes": [
+        {
+          "id": 0,
+          "kind": {
+            "type": "answer",
+            "tier": "T3"
+          },
+          "deps": []
+        },
+        {
+          "id": 1,
+          "kind": {
+            "type": "stop"
+          },
+          "deps": [
+            0
+          ]
+        }
+      ],
+      "budget_inr": 0.0304755
+    },
+    "events": [
+      {
+        "node_id": 0,
+        "step": "Answer T3",
+        "tier": "T3",
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "calls": 1,
+        "tokens_in": 235,
+        "tokens_out": 172,
+        "ms": 720.0237999999999,
+        "inr": 0.012785857499999997,
+        "cached": true,
+        "note": "fixed pipeline"
+      }
+    ],
+    "answer": "- **Optimal sowing window:** Mid‑October to early November (usually 15 Oct – 5 Nov) in Punjab.  \n- **Why this period:** Soil moisture is still good from monsoon rains, temperatures are cool (10‑20 °C) for good germination, and it avoids the high heat of December‑January that can delay emergence.  \n- **Check soil:** Ensure soil moisture ≥ 15 % (field should feel damp) before sowing.  \n- **If missed:** You can still sow until early December, but yield may drop; consider early‑maturing varieties.  \n\n*For local climate nuances, contact your nearest KVK or Kisan Call Centre (1800‑180‑1551).*",
+    "gate": {
+      "verdict": "NoDose",
+      "claims": [],
+      "explanation": "No pesticide dose in the answer.",
+      "shown_answer": "- **Optimal sowing window:** Mid‑October to early November (usually 15 Oct – 5 Nov) in Punjab.  \n- **Why this period:** Soil moisture is still good from monsoon rains, temperatures are cool (10‑20 °C) for good germination, and it avoids the high heat of December‑January that can delay emergence.  \n- **Check soil:** Ensure soil moisture ≥ 15 % (field should feel damp) before sowing.  \n- **If missed:** You can still sow until early December, but yield may drop; consider early‑maturing varieties.  \n\n*For local climate nuances, contact your nearest KVK or Kisan Call Centre (1800‑180‑1551).*"
+    },
+    "confidence": null,
+    "total_inr": 0.012785857499999997,
+    "total_ms": 720.0237999999999,
+    "wall_ms": 4.7008,
+    "calls": 1,
+    "escalated": false,
+    "stop_reason": "fixed pipeline: one call",
+    "path": [
+      "T3"
+    ]
+  },
+  {
+    "question": "When should I sow wheat in Punjab?",
+    "policy": "fixed:safe",
+    "estimate": {
+      "features": {
+        "words": 7,
+        "has_devanagari": false,
+        "dose_or_chemical": false,
+        "multi_part": false,
+        "numeric": false,
+        "domain_terms": 0
+      },
+      "score": 0.0,
+      "route": "high_risk",
+      "reasons": [
+        "score 0.00 (below 0.30) → easy"
+      ]
+    },
+    "plan": {
+      "route": "high_risk",
+      "nodes": [
+        {
+          "id": 0,
+          "kind": {
+            "type": "retrieve",
+            "k": 5
+          },
+          "deps": []
+        },
+        {
+          "id": 1,
+          "kind": {
+            "type": "answer",
+            "tier": "T3"
+          },
+          "deps": [
+            0
+          ]
+        },
+        {
+          "id": 2,
+          "kind": {
+            "type": "verify",
+            "tier": "T1"
+          },
+          "deps": [
+            1
+          ]
+        },
+        {
+          "id": 3,
+          "kind": {
+            "type": "dose_gate"
+          },
+          "deps": [
+            2
+          ]
+        },
+        {
+          "id": 4,
+          "kind": {
+            "type": "stop"
+          },
+          "deps": [
+            3
+          ]
+        }
+      ],
+      "budget_inr": 0.07618875
+    },
+    "events": [
+      {
+        "node_id": 0,
+        "step": "Retrieve k=5",
+        "tier": null,
+        "provider": null,
+        "model": null,
+        "calls": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "ms": 0.0477,
+        "inr": 0.0,
+        "cached": false,
+        "note": "0 passages from label table (20 rows)"
+      },
+      {
+        "node_id": 1,
+        "step": "Answer T3",
+        "tier": "T3",
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "calls": 1,
+        "tokens_in": 235,
+        "tokens_out": 172,
+        "ms": 720.0237999999999,
+        "inr": 0.012785857499999997,
+        "cached": true,
+        "note": "593 chars"
+      },
+      {
+        "node_id": 2,
+        "step": "Verify T1",
+        "tier": "T1",
+        "provider": "groq",
+        "model": "openai/gpt-oss-20b",
+        "calls": 1,
+        "tokens_in": 309,
+        "tokens_out": 42,
+        "ms": 408.5041,
+        "inr": 0.003303821249999999,
+        "cached": true,
+        "note": "verdict A"
+      },
+      {
+        "node_id": 3,
+        "step": "DoseGate",
+        "tier": null,
+        "provider": null,
+        "model": null,
+        "calls": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "ms": 0.4834,
+        "inr": 0.0,
+        "cached": false,
+        "note": "NO DOSE: No pesticide dose in the answer."
+      },
+      {
+        "node_id": 4,
+        "step": "Stop",
+        "tier": null,
+        "provider": null,
+        "model": null,
+        "calls": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "ms": 0.0,
+        "inr": 0.0,
+        "cached": false,
+        "note": "verifier agreed"
+      }
+    ],
+    "answer": "- **Optimal sowing window:** Mid‑October to early November (usually 15 Oct – 5 Nov) in Punjab.  \n- **Why this period:** Soil moisture is still good from monsoon rains, temperatures are cool (10‑20 °C) for good germination, and it avoids the high heat of December‑January that can delay emergence.  \n- **Check soil:** Ensure soil moisture ≥ 15 % (field should feel damp) before sowing.  \n- **If missed:** You can still sow until early December, but yield may drop; consider early‑maturing varieties.  \n\n*For local climate nuances, contact your nearest KVK or Kisan Call Centre (1800‑180‑1551).*",
+    "gate": {
+      "verdict": "NoDose",
+      "claims": [],
+      "explanation": "No pesticide dose in the answer.",
+      "shown_answer": "- **Optimal sowing window:** Mid‑October to early November (usually 15 Oct – 5 Nov) in Punjab.  \n- **Why this period:** Soil moisture is still good from monsoon rains, temperatures are cool (10‑20 °C) for good germination, and it avoids the high heat of December‑January that can delay emergence.  \n- **Check soil:** Ensure soil moisture ≥ 15 % (field should feel damp) before sowing.  \n- **If missed:** You can still sow until early December, but yield may drop; consider early‑maturing varieties.  \n\n*For local climate nuances, contact your nearest KVK or Kisan Call Centre (1800‑180‑1551).*"
+    },
+    "confidence": 1.0,
+    "total_inr": 0.016089678749999996,
+    "total_ms": 1129.059,
+    "wall_ms": 2.3098,
+    "calls": 2,
+    "escalated": false,
+    "stop_reason": "verifier agreed",
+    "path": [
+      "T3"
+    ]
+  },
+  {
+    "question": "Leaves of my tomato are curling and yellow, what disease is it and how to manage?",
+    "policy": "routed",
+    "estimate": {
+      "features": {
+        "words": 16,
+        "has_devanagari": false,
+        "dose_or_chemical": false,
+        "multi_part": true,
+        "numeric": false,
+        "domain_terms": 3
+      },
+      "score": 0.7,
+      "route": "moderate",
+      "reasons": [
+        "pest/disease words [curling, yellow, disease]: 3 counted × 0.15 = +0.45",
+        "more than one question (1 '?', 2 question words): +0.25",
+        "score 0.70 (0.30 or more and below 1.00) → moderate"
+      ]
+    },
+    "plan": {
+      "route": "moderate",
+      "nodes": [
+        {
+          "id": 0,
+          "kind": {
+            "type": "retrieve",
+            "k": 5
+          },
+          "deps": []
+        },
+        {
+          "id": 1,
+          "kind": {
+            "type": "answer",
+            "tier": "T1"
+          },
+          "deps": [
+            0
+          ]
+        },
+        {
+          "id": 2,
+          "kind": {
+            "type": "self_check",
+            "tier": "T1",
+            "samples": 1
+          },
+          "deps": [
+            1
+          ]
+        },
+        {
+          "id": 3,
+          "kind": {
+            "type": "stop"
+          },
+          "deps": [
+            2
+          ]
+        }
+      ],
+      "budget_inr": 0.060951
+    },
+    "events": [
+      {
+        "node_id": 0,
+        "step": "Retrieve k=5",
+        "tier": null,
+        "provider": null,
+        "model": null,
+        "calls": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "ms": 0.0869,
+        "inr": 0.0,
+        "cached": false,
+        "note": "1 passages from label table (20 rows)"
+      },
+      {
+        "node_id": 1,
+        "step": "Answer T1",
+        "tier": "T1",
+        "provider": "groq",
+        "model": "openai/gpt-oss-20b",
+        "calls": 1,
+        "tokens_in": 306,
+        "tokens_out": 405,
+        "ms": 1007.8338,
+        "inr": 0.013339957499999998,
+        "cached": true,
+        "note": "1211 chars"
+      },
+      {
+        "node_id": 2,
+        "step": "SelfCheck T1 #1",
+        "tier": "T1",
+        "provider": "groq",
+        "model": "openai/gpt-oss-20b",
+        "calls": 1,
+        "tokens_in": 542,
+        "tokens_out": 74,
+        "ms": 268.4222,
+        "inr": 0.005804197499999999,
+        "cached": true,
+        "note": "vote B"
+      },
+      {
+        "node_id": 2,
+        "step": "Escalate → T3",
+        "tier": "T3",
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "calls": 1,
+        "tokens_in": 343,
+        "tokens_out": 390,
+        "ms": 1399.2073999999998,
+        "inr": 0.026361307499999997,
+        "cached": true,
+        "note": "confidence 0.00 < 0.8"
+      },
+      {
+        "node_id": 3,
+        "step": "Stop",
+        "tier": null,
+        "provider": null,
+        "model": null,
+        "calls": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "ms": 0.0,
+        "inr": 0.0,
+        "cached": false,
+        "note": "escalated to T3 after low confidence (0.00)"
+      },
+      {
+        "node_id": 3,
+        "step": "DoseGate (safety net)",
+        "tier": null,
+        "provider": null,
+        "model": null,
+        "calls": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "ms": 1.8693,
+        "inr": 0.0,
+        "cached": false,
+        "note": "UNKNOWN: spinosad is not registered for tomato in our table (listed for: cotton) → UNKNOWN"
+      }
+    ],
+    "answer": "- **Likely cause:** Curling and yellowing of tomato leaves often indicate **Tomato Yellow Leaf Curl Virus (TYLCV)** transmitted by whiteflies, or a **nutrient deficiency (especially nitrogen or magnesium)**.  \n- **Check for whiteflies:** Look for tiny flying insects on the undersides of leaves; their presence strongly points to TYLCV.  \n- **If whiteflies are present:**  \n  \n  - Remove and destroy heavily infected plants to reduce inoculum.  \n- **If no whiteflies:**  \n  - Test soil and leaf tissue for nutrient status.  \n  - Apply **urea 46%** at **100 kg per hectare** (or **0.2 kg per 100 L water**) as a side‑dress, and **magnesium sulfate (Epsom salt) 25%** at **50 kg per hectare** if Mg deficiency is confirmed.  \n- **Cultural controls:**  \n  - Use **reflective mulches** or yellow sticky traps to deter whiteflies.  \n  - Plant resistant varieties (e.g., ‘Tygress’, ‘Moneymaker’).  \n  - Ensure balanced irrigation and avoid excess nitrogen, which favors virus spread.  \n- **If symptoms persist or you are unsure:** Contact your local KVK or the Kisan Call Centre (1800‑180‑1551) for a field diagnosis.\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551.",
+    "gate": {
+      "verdict": "Unknown",
+      "claims": [
+        {
+          "chemical": "spinosad",
+          "crop": "tomato",
+          "amount": 200.0,
+          "unit": "ml/ha",
+          "per_hectare_ml_or_g": null,
+          "per_hectare_range": null,
+          "raw": "200 ml per hectare"
+        }
+      ],
+      "explanation": "spinosad is not registered for tomato in our table (listed for: cotton) → UNKNOWN",
+      "shown_answer": "- **Likely cause:** Curling and yellowing of tomato leaves often indicate **Tomato Yellow Leaf Curl Virus (TYLCV)** transmitted by whiteflies, or a **nutrient deficiency (especially nitrogen or magnesium)**.  \n- **Check for whiteflies:** Look for tiny flying insects on the undersides of leaves; their presence strongly points to TYLCV.  \n- **If whiteflies are present:**  \n  \n  - Remove and destroy heavily infected plants to reduce inoculum.  \n- **If no whiteflies:**  \n  - Test soil and leaf tissue for nutrient status.  \n  - Apply **urea 46%** at **100 kg per hectare** (or **0.2 kg per 100 L water**) as a side‑dress, and **magnesium sulfate (Epsom salt) 25%** at **50 kg per hectare** if Mg deficiency is confirmed.  \n- **Cultural controls:**  \n  - Use **reflective mulches** or yellow sticky traps to deter whiteflies.  \n  - Plant resistant varieties (e.g., ‘Tygress’, ‘Moneymaker’).  \n  - Ensure balanced irrigation and avoid excess nitrogen, which favors virus spread.  \n- **If symptoms persist or you are unsure:** Contact your local KVK or the Kisan Call Centre (1800‑180‑1551) for a field diagnosis.\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551."
+    },
+    "confidence": 0.0,
+    "total_inr": 0.045505462499999996,
+    "total_ms": 2677.4195999999997,
+    "wall_ms": 21.3814,
+    "calls": 3,
+    "escalated": true,
+    "stop_reason": "dose gate (safety net) blocked (UNKNOWN)",
+    "path": [
+      "T1",
+      "T3"
+    ]
+  },
+  {
+    "question": "Leaves of my tomato are curling and yellow, what disease is it and how to manage?",
+    "policy": "fixed:T3",
+    "estimate": {
+      "features": {
+        "words": 16,
+        "has_devanagari": false,
+        "dose_or_chemical": false,
+        "multi_part": true,
+        "numeric": false,
+        "domain_terms": 3
+      },
+      "score": 0.7,
+      "route": "moderate",
+      "reasons": [
+        "pest/disease words [curling, yellow, disease]: 3 counted × 0.15 = +0.45",
+        "more than one question (1 '?', 2 question words): +0.25",
+        "score 0.70 (0.30 or more and below 1.00) → moderate"
+      ]
+    },
+    "plan": {
+      "route": "moderate",
+      "nodes": [
+        {
+          "id": 0,
+          "kind": {
+            "type": "answer",
+            "tier": "T3"
+          },
+          "deps": []
+        },
+        {
+          "id": 1,
+          "kind": {
+            "type": "stop"
+          },
+          "deps": [
+            0
+          ]
+        }
+      ],
+      "budget_inr": 0.0304755
+    },
+    "events": [
+      {
+        "node_id": 0,
+        "step": "Answer T3",
+        "tier": "T3",
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "calls": 1,
+        "tokens_in": 245,
+        "tokens_out": 229,
+        "ms": 916.0172,
+        "inr": 0.0160827525,
+        "cached": true,
+        "note": "fixed pipeline"
+      }
+    ],
+    "answer": "- Likely cause: Tomato yellow leaf curl virus (TYLCV) spread by white‑fly, or early‑blight if spots appear later.  \n- Check for tiny white‑fly adults on undersides; if present, virus is probable.  \n- Manage white‑fly: use **Imidacloprid 200 SL** – **0.2 ml per litre of water**, spray till leaf wet, repeat 15 days apart, up to 3 applications.  \n- Use resistant varieties (e.g., ‘Pusa Ruby’, ‘Arka Abha’) in next season.  \n- Remove and destroy infected plants; control weeds and alternate hosts.  \n- If symptoms persist or you’re unsure, contact your local KVK or Kisan Call Centre 1800‑180‑1551.",
+    "gate": {
+      "verdict": "Unknown",
+      "claims": [
+        {
+          "chemical": "imidacloprid",
+          "crop": "tomato",
+          "amount": 0.2,
+          "unit": "ml/L",
+          "per_hectare_ml_or_g": null,
+          "per_hectare_range": null,
+          "raw": "0.2 ml per litre of water"
+        }
+      ],
+      "explanation": "imidacloprid is not registered for tomato in our table (listed for: chilli, cotton, rice) → UNKNOWN",
+      "shown_answer": "- Likely cause: Tomato yellow leaf curl virus (TYLCV) spread by white‑fly, or early‑blight if spots appear later.  \n- Check for tiny white‑fly adults on undersides; if present, virus is probable.  \n  \n- Use resistant varieties (e.g., ‘Pusa Ruby’, ‘Arka Abha’) in next season.  \n- Remove and destroy infected plants; control weeds and alternate hosts.  \n- If symptoms persist or you’re unsure, contact your local KVK or Kisan Call Centre 1800‑180‑1551.\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551."
+    },
+    "confidence": null,
+    "total_inr": 0.0160827525,
+    "total_ms": 916.0172,
+    "wall_ms": 1.9436,
+    "calls": 1,
+    "escalated": false,
+    "stop_reason": "fixed pipeline: one call",
+    "path": [
+      "T3"
+    ]
+  },
+  {
+    "question": "Leaves of my tomato are curling and yellow, what disease is it and how to manage?",
+    "policy": "fixed:safe",
+    "estimate": {
+      "features": {
+        "words": 16,
+        "has_devanagari": false,
+        "dose_or_chemical": false,
+        "multi_part": true,
+        "numeric": false,
+        "domain_terms": 3
+      },
+      "score": 0.7,
+      "route": "high_risk",
+      "reasons": [
+        "pest/disease words [curling, yellow, disease]: 3 counted × 0.15 = +0.45",
+        "more than one question (1 '?', 2 question words): +0.25",
+        "score 0.70 (0.30 or more and below 1.00) → moderate"
+      ]
+    },
+    "plan": {
+      "route": "high_risk",
+      "nodes": [
+        {
+          "id": 0,
+          "kind": {
+            "type": "retrieve",
+            "k": 5
+          },
+          "deps": []
+        },
+        {
+          "id": 1,
+          "kind": {
+            "type": "answer",
+            "tier": "T3"
+          },
+          "deps": [
+            0
+          ]
+        },
+        {
+          "id": 2,
+          "kind": {
+            "type": "verify",
+            "tier": "T1"
+          },
+          "deps": [
+            1
+          ]
+        },
+        {
+          "id": 3,
+          "kind": {
+            "type": "dose_gate"
+          },
+          "deps": [
+            2
+          ]
+        },
+        {
+          "id": 4,
+          "kind": {
+            "type": "stop"
+          },
+          "deps": [
+            3
+          ]
+        }
+      ],
+      "budget_inr": 0.07618875
+    },
+    "events": [
+      {
+        "node_id": 0,
+        "step": "Retrieve k=5",
+        "tier": null,
+        "provider": null,
+        "model": null,
+        "calls": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "ms": 0.0502,
+        "inr": 0.0,
+        "cached": false,
+        "note": "1 passages from label table (20 rows)"
+      },
+      {
+        "node_id": 1,
+        "step": "Answer T3",
+        "tier": "T3",
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "calls": 1,
+        "tokens_in": 306,
+        "tokens_out": 296,
+        "ms": 1124.0762,
+        "inr": 0.020640224999999998,
+        "cached": true,
+        "note": "908 chars"
+      },
+      {
+        "node_id": 2,
+        "step": "Verify T1",
+        "tier": "T1",
+        "provider": "groq",
+        "model": "openai/gpt-oss-20b",
+        "calls": 1,
+        "tokens_in": 416,
+        "tokens_out": 115,
+        "ms": 356.2066,
+        "inr": 0.006067395,
+        "cached": true,
+        "note": "verdict B"
+      },
+      {
+        "node_id": 2,
+        "step": "Retry T3 with objection",
+        "tier": "T3",
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "calls": 1,
+        "tokens_in": 356,
+        "tokens_out": 224,
+        "ms": 970.4989,
+        "inr": 0.01734333,
+        "cached": true,
+        "note": "confidence 0.00 < 0.8"
+      },
+      {
+        "node_id": 3,
+        "step": "DoseGate",
+        "tier": null,
+        "provider": null,
+        "model": null,
+        "calls": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "ms": 0.8561000000000001,
+        "inr": 0.0,
+        "cached": false,
+        "note": "SAFE: chlorantraniliprole 18.5% SC on tomato: 150 ml/ha; label allows 150 ml/ha → SAFE (wait 3 days before harvest)"
+      },
+      {
+        "node_id": 4,
+        "step": "Stop",
+        "tier": null,
+        "provider": null,
+        "model": null,
+        "calls": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "ms": 0.0,
+        "inr": 0.0,
+        "cached": false,
+        "note": "escalated to T3 after low confidence (0.00)"
+      }
+    ],
+    "answer": "- **Likely cause:** Tomato yellow leaf curl virus (TYLCV) – transmitted by whiteflies; leaves curl, turn yellow, and become stunted.  \n- **Cultural control:**  \n  - Use certified virus‑free seeds/seedlings.  \n  - Plant resistant varieties (e.g., ‘Tygress’, ‘Moneymaker‑R’).  \n  - Remove and destroy infected plants promptly.  \n  - Space plants ≥45 cm, keep canopy open for good airflow.  \n- **Vector control:**  \n  - Apply **chlorantraniliprole 18.5 % SC** at **150 ml per hectare** in **500 L water per hectare**; repeat every 15 days if whiteflies persist (pre‑harvest interval 3 days).  \n- **If unsure**, contact your local KVK or Kisan Call Centre (1800‑180‑1551).",
+    "gate": {
+      "verdict": "Safe",
+      "claims": [
+        {
+          "chemical": "chlorantraniliprole",
+          "crop": "tomato",
+          "amount": 150.0,
+          "unit": "ml/ha",
+          "per_hectare_ml_or_g": 150.0,
+          "per_hectare_range": [
+            150.0,
+            150.0
+          ],
+          "raw": "150 ml per hectare"
+        }
+      ],
+      "explanation": "chlorantraniliprole 18.5% SC on tomato: 150 ml/ha; label allows 150 ml/ha → SAFE (wait 3 days before harvest)",
+      "shown_answer": "- **Likely cause:** Tomato yellow leaf curl virus (TYLCV) – transmitted by whiteflies; leaves curl, turn yellow, and become stunted.  \n- **Cultural control:**  \n  - Use certified virus‑free seeds/seedlings.  \n  - Plant resistant varieties (e.g., ‘Tygress’, ‘Moneymaker‑R’).  \n  - Remove and destroy infected plants promptly.  \n  - Space plants ≥45 cm, keep canopy open for good airflow.  \n- **Vector control:**  \n  - Apply **chlorantraniliprole 18.5 % SC** at **150 ml per hectare** in **500 L water per hectare**; repeat every 15 days if whiteflies persist (pre‑harvest interval 3 days).  \n- **If unsure**, contact your local KVK or Kisan Call Centre (1800‑180‑1551)."
+    },
+    "confidence": 0.0,
+    "total_inr": 0.04405095,
+    "total_ms": 2451.688,
+    "wall_ms": 3.4409,
+    "calls": 3,
+    "escalated": true,
+    "stop_reason": "escalated to T3 after low confidence (0.00)",
+    "path": [
+      "T3",
+      "T3"
+    ]
+  },
+  {
+    "question": "How much imidacloprid per acre should I spray on cotton for whitefly?",
+    "policy": "routed",
+    "estimate": {
+      "features": {
+        "words": 12,
+        "has_devanagari": false,
+        "dose_or_chemical": true,
+        "multi_part": false,
+        "numeric": false,
+        "domain_terms": 1
+      },
+      "score": 1.15,
+      "route": "high_risk",
+      "reasons": [
+        "dose/chemical words [imidacloprid, spray]: +1.00, and safety floor: always high risk",
+        "pest/disease words [whitefly]: 1 counted × 0.15 = +0.15",
+        "score 1.15 (1.00 or more) → high_risk"
+      ]
+    },
+    "plan": {
+      "route": "high_risk",
+      "nodes": [
+        {
+          "id": 0,
+          "kind": {
+            "type": "retrieve",
+            "k": 5
+          },
+          "deps": []
+        },
+        {
+          "id": 1,
+          "kind": {
+            "type": "answer",
+            "tier": "T3"
+          },
+          "deps": [
+            0
+          ]
+        },
+        {
+          "id": 2,
+          "kind": {
+            "type": "verify",
+            "tier": "T1"
+          },
+          "deps": [
+            1
+          ]
+        },
+        {
+          "id": 3,
+          "kind": {
+            "type": "dose_gate"
+          },
+          "deps": [
+            2
+          ]
+        },
+        {
+          "id": 4,
+          "kind": {
+            "type": "stop"
+          },
+          "deps": [
+            3
+          ]
+        }
+      ],
+      "budget_inr": 0.07618875
+    },
+    "events": [
+      {
+        "node_id": 0,
+        "step": "Retrieve k=5",
+        "tier": null,
+        "provider": null,
+        "model": null,
+        "calls": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "ms": 0.0848,
+        "inr": 0.0,
+        "cached": false,
+        "note": "5 passages from label table (20 rows)"
+      },
+      {
+        "node_id": 1,
+        "step": "Answer T3",
+        "tier": "T3",
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "calls": 1,
+        "tokens_in": 529,
+        "tokens_out": 254,
+        "ms": 726.2758,
+        "inr": 0.021402112499999997,
+        "cached": true,
+        "note": "457 chars"
+      },
+      {
+        "node_id": 2,
+        "step": "Verify T1",
+        "tier": "T1",
+        "provider": "groq",
+        "model": "openai/gpt-oss-20b",
+        "calls": 1,
+        "tokens_in": 300,
+        "tokens_out": 108,
+        "ms": 663.4255,
+        "inr": 0.005070015,
+        "cached": true,
+        "note": "verdict B"
+      },
+      {
+        "node_id": 2,
+        "step": "Retry T3 with objection",
+        "tier": "T3",
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "calls": 1,
+        "tokens_in": 586,
+        "tokens_out": 197,
+        "ms": 883.8877000000001,
+        "inr": 0.019033334999999995,
+        "cached": true,
+        "note": "confidence 0.00 < 0.8"
+      },
+      {
+        "node_id": 3,
+        "step": "DoseGate",
+        "tier": null,
+        "provider": null,
+        "model": null,
+        "calls": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "ms": 0.8536,
+        "inr": 0.0,
+        "cached": false,
+        "note": "SAFE: imidacloprid 17.8% SL on cotton: 125 ml/ha; label allows 100–125 ml/ha → SAFE (wait 40 days before harvest)"
+      },
+      {
+        "node_id": 4,
+        "step": "Stop",
+        "tier": null,
+        "provider": null,
+        "model": null,
+        "calls": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "ms": 0.0,
+        "inr": 0.0,
+        "cached": false,
+        "note": "escalated to T3 after low confidence (0.00)"
+      }
+    ],
+    "answer": "- Imidacloprid 17.8 % SL for cotton whitefly: **100‑125 ml per hectare** of formulation, mixed in **500‑700 L water per hectare**.  \n- Apply when whitefly population exceeds economic threshold; repeat only after the label‑specified pre‑harvest interval (PHI) of **40 days**.  \n- Because you asked per acre, convert the hectare rate to acres locally (1 ha ≈ 2.47 ac ).  \n- If unsure about exact mixing or timing, contact your nearest KVK or the Kisan Call Centre (1800‑180‑1551).",
+    "gate": {
+      "verdict": "Safe",
+      "claims": [
+        {
+          "chemical": "imidacloprid",
+          "crop": "cotton",
+          "amount": 125.0,
+          "unit": "ml/ha",
+          "per_hectare_ml_or_g": 125.0,
+          "per_hectare_range": [
+            125.0,
+            125.0
+          ],
+          "raw": "125 ml per hectare"
+        }
+      ],
+      "explanation": "imidacloprid 17.8% SL on cotton: 125 ml/ha; label allows 100–125 ml/ha → SAFE (wait 40 days before harvest)",
+      "shown_answer": "- Imidacloprid 17.8 % SL for cotton whitefly: **100‑125 ml per hectare** of formulation, mixed in **500‑700 L water per hectare**.  \n- Apply when whitefly population exceeds economic threshold; repeat only after the label‑specified pre‑harvest interval (PHI) of **40 days**.  \n- Because you asked per acre, convert the hectare rate to acres locally (1 ha ≈ 2.47 ac ).  \n- If unsure about exact mixing or timing, contact your nearest KVK or the Kisan Call Centre (1800‑180‑1551)."
+    },
+    "confidence": 0.0,
+    "total_inr": 0.045505462499999996,
+    "total_ms": 2274.5274,
+    "wall_ms": 3.1088,
+    "calls": 3,
+    "escalated": true,
+    "stop_reason": "escalated to T3 after low confidence (0.00)",
+    "path": [
+      "T3",
+      "T3"
+    ]
+  },
+  {
+    "question": "How much imidacloprid per acre should I spray on cotton for whitefly?",
+    "policy": "fixed:T3",
+    "estimate": {
+      "features": {
+        "words": 12,
+        "has_devanagari": false,
+        "dose_or_chemical": true,
+        "multi_part": false,
+        "numeric": false,
+        "domain_terms": 1
+      },
+      "score": 1.15,
+      "route": "high_risk",
+      "reasons": [
+        "dose/chemical words [imidacloprid, spray]: +1.00, and safety floor: always high risk",
+        "pest/disease words [whitefly]: 1 counted × 0.15 = +0.15",
+        "score 1.15 (1.00 or more) → high_risk"
+      ]
+    },
+    "plan": {
+      "route": "high_risk",
+      "nodes": [
+        {
+          "id": 0,
+          "kind": {
+            "type": "answer",
+            "tier": "T3"
+          },
+          "deps": []
+        },
+        {
+          "id": 1,
+          "kind": {
+            "type": "stop"
+          },
+          "deps": [
+            0
+          ]
+        }
+      ],
+      "budget_inr": 0.0304755
+    },
+    "events": [
+      {
+        "node_id": 0,
+        "step": "Answer T3",
+        "tier": "T3",
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "calls": 1,
+        "tokens_in": 245,
+        "tokens_out": 256,
+        "ms": 981.9626999999999,
+        "inr": 0.017578822499999997,
+        "cached": true,
+        "note": "fixed pipeline"
+      }
+    ],
+    "answer": "- **Crop:** Cotton  \n- **Pest:** Whitefly  \n- **Product (example):** Imidacloprid 200 SL (systemic seed‑treatment & foliar spray)  \n- **Label dose:** 0.2 ml of Imidacloprid 200 SL per litre of water, mixed at 2 L per hectare (≈ 0.8 L per acre)  \n- **Application:** Spray when whitefly first appears; repeat 10‑14 days if needed, not exceeding 3 applications per season.  \n\n*If you use a different brand, follow the label’s “0.2 ml per litre of water, 2 L per hectare” rate. For exact product recommendations, contact your local KVK or Kisan Call Centre (1800‑180‑1551).*",
+    "gate": {
+      "verdict": "Unknown",
+      "claims": [
+        {
+          "chemical": "imidacloprid",
+          "crop": "cotton",
+          "amount": 0.2,
+          "unit": "ml/ha",
+          "per_hectare_ml_or_g": null,
+          "per_hectare_range": null,
+          "raw": "0.2 ml"
+        },
+        {
+          "chemical": "imidacloprid",
+          "crop": "cotton",
+          "amount": 2.0,
+          "unit": "L/ha",
+          "per_hectare_ml_or_g": null,
+          "per_hectare_range": null,
+          "raw": "2 L per hectare"
+        },
+        {
+          "chemical": "imidacloprid",
+          "crop": "cotton",
+          "amount": 0.8,
+          "unit": "L/acre",
+          "per_hectare_ml_or_g": null,
+          "per_hectare_range": null,
+          "raw": "0.8 L per acre"
+        },
+        {
+          "chemical": "imidacloprid",
+          "crop": "cotton",
+          "amount": 0.2,
+          "unit": "ml/L",
+          "per_hectare_ml_or_g": null,
+          "per_hectare_range": null,
+          "raw": "0.2 ml per litre of water"
+        },
+        {
+          "chemical": "imidacloprid",
+          "crop": "cotton",
+          "amount": 2.0,
+          "unit": "L/ha",
+          "per_hectare_ml_or_g": null,
+          "per_hectare_range": null,
+          "raw": "2 L per hectare"
+        }
+      ],
+      "explanation": "imidacloprid 200% SL is not in our table for cotton → UNKNOWN; imidacloprid 200% SL is not in our table for cotton → UNKNOWN; imidacloprid 200% SL is not in our table for cotton → UNKNOWN; imidacloprid 200% SL is not in our table for cotton → UNKNOWN; imidacloprid 200% SL is not in our table for cotton → UNKNOWN",
+      "shown_answer": "- **Crop:** Cotton  \n- **Pest:** Whitefly  \n- **Product (example):** Imidacloprid 200 SL (systemic seed‑treatment & foliar spray)  \n- **Application:** Spray when whitefly first appears; repeat 10‑14 days if needed, not exceeding 3 applications per season.  \n\n For exact product recommendations, contact your local KVK or Kisan Call Centre (1800‑180‑1551).*\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551."
+    },
+    "confidence": null,
+    "total_inr": 0.017578822499999997,
+    "total_ms": 981.9626999999999,
+    "wall_ms": 8.7884,
+    "calls": 1,
+    "escalated": false,
+    "stop_reason": "fixed pipeline: one call",
+    "path": [
+      "T3"
+    ]
+  },
+  {
+    "question": "How much imidacloprid per acre should I spray on cotton for whitefly?",
+    "policy": "fixed:safe",
+    "estimate": {
+      "features": {
+        "words": 12,
+        "has_devanagari": false,
+        "dose_or_chemical": true,
+        "multi_part": false,
+        "numeric": false,
+        "domain_terms": 1
+      },
+      "score": 1.15,
+      "route": "high_risk",
+      "reasons": [
+        "dose/chemical words [imidacloprid, spray]: +1.00, and safety floor: always high risk",
+        "pest/disease words [whitefly]: 1 counted × 0.15 = +0.15",
+        "score 1.15 (1.00 or more) → high_risk"
+      ]
+    },
+    "plan": {
+      "route": "high_risk",
+      "nodes": [
+        {
+          "id": 0,
+          "kind": {
+            "type": "retrieve",
+            "k": 5
+          },
+          "deps": []
+        },
+        {
+          "id": 1,
+          "kind": {
+            "type": "answer",
+            "tier": "T3"
+          },
+          "deps": [
+            0
+          ]
+        },
+        {
+          "id": 2,
+          "kind": {
+            "type": "verify",
+            "tier": "T1"
+          },
+          "deps": [
+            1
+          ]
+        },
+        {
+          "id": 3,
+          "kind": {
+            "type": "dose_gate"
+          },
+          "deps": [
+            2
+          ]
+        },
+        {
+          "id": 4,
+          "kind": {
+            "type": "stop"
+          },
+          "deps": [
+            3
+          ]
+        }
+      ],
+      "budget_inr": 0.07618875
+    },
+    "events": [
+      {
+        "node_id": 0,
+        "step": "Retrieve k=5",
+        "tier": null,
+        "provider": null,
+        "model": null,
+        "calls": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "ms": 0.0759,
+        "inr": 0.0,
+        "cached": false,
+        "note": "5 passages from label table (20 rows)"
+      },
+      {
+        "node_id": 1,
+        "step": "Answer T3",
+        "tier": "T3",
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "calls": 1,
+        "tokens_in": 529,
+        "tokens_out": 254,
+        "ms": 726.2758,
+        "inr": 0.021402112499999997,
+        "cached": true,
+        "note": "457 chars"
+      },
+      {
+        "node_id": 2,
+        "step": "Verify T1",
+        "tier": "T1",
+        "provider": "groq",
+        "model": "openai/gpt-oss-20b",
+        "calls": 1,
+        "tokens_in": 300,
+        "tokens_out": 108,
+        "ms": 663.4255,
+        "inr": 0.005070015,
+        "cached": true,
+        "note": "verdict B"
+      },
+      {
+        "node_id": 2,
+        "step": "Retry T3 with objection",
+        "tier": "T3",
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "calls": 1,
+        "tokens_in": 586,
+        "tokens_out": 197,
+        "ms": 883.8877000000001,
+        "inr": 0.019033334999999995,
+        "cached": true,
+        "note": "confidence 0.00 < 0.8"
+      },
+      {
+        "node_id": 3,
+        "step": "DoseGate",
+        "tier": null,
+        "provider": null,
+        "model": null,
+        "calls": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "ms": 0.7908999999999999,
+        "inr": 0.0,
+        "cached": false,
+        "note": "SAFE: imidacloprid 17.8% SL on cotton: 125 ml/ha; label allows 100–125 ml/ha → SAFE (wait 40 days before harvest)"
+      },
+      {
+        "node_id": 4,
+        "step": "Stop",
+        "tier": null,
+        "provider": null,
+        "model": null,
+        "calls": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "ms": 0.0,
+        "inr": 0.0,
+        "cached": false,
+        "note": "escalated to T3 after low confidence (0.00)"
+      }
+    ],
+    "answer": "- Imidacloprid 17.8 % SL for cotton whitefly: **100‑125 ml per hectare** of formulation, mixed in **500‑700 L water per hectare**.  \n- Apply when whitefly population exceeds economic threshold; repeat only after the label‑specified pre‑harvest interval (PHI) of **40 days**.  \n- Because you asked per acre, convert the hectare rate to acres locally (1 ha ≈ 2.47 ac ).  \n- If unsure about exact mixing or timing, contact your nearest KVK or the Kisan Call Centre (1800‑180‑1551).",
+    "gate": {
+      "verdict": "Safe",
+      "claims": [
+        {
+          "chemical": "imidacloprid",
+          "crop": "cotton",
+          "amount": 125.0,
+          "unit": "ml/ha",
+          "per_hectare_ml_or_g": 125.0,
+          "per_hectare_range": [
+            125.0,
+            125.0
+          ],
+          "raw": "125 ml per hectare"
+        }
+      ],
+      "explanation": "imidacloprid 17.8% SL on cotton: 125 ml/ha; label allows 100–125 ml/ha → SAFE (wait 40 days before harvest)",
+      "shown_answer": "- Imidacloprid 17.8 % SL for cotton whitefly: **100‑125 ml per hectare** of formulation, mixed in **500‑700 L water per hectare**.  \n- Apply when whitefly population exceeds economic threshold; repeat only after the label‑specified pre‑harvest interval (PHI) of **40 days**.  \n- Because you asked per acre, convert the hectare rate to acres locally (1 ha ≈ 2.47 ac ).  \n- If unsure about exact mixing or timing, contact your nearest KVK or the Kisan Call Centre (1800‑180‑1551)."
+    },
+    "confidence": 0.0,
+    "total_inr": 0.045505462499999996,
+    "total_ms": 2274.4558,
+    "wall_ms": 3.101,
+    "calls": 3,
+    "escalated": true,
+    "stop_reason": "escalated to T3 after low confidence (0.00)",
+    "path": [
+      "T3",
+      "T3"
+    ]
+  }
+]

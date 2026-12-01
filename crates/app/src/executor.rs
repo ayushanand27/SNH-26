@@ -130,8 +130,10 @@ pub struct Trace {
     pub confidence: Option<f64>,
     /// Sum of step costs in rupees.
     pub total_inr: f64,
-    /// Wall-clock ms for the whole question.
+    /// Latency in ms: the sum of step times (cache hits count their original time).
     pub total_ms: f64,
+    /// Wall-clock ms of this run (near 0 when every call was a cache hit).
+    pub wall_ms: f64,
     /// Model calls made.
     pub calls: u32,
     /// True if the run escalated.
@@ -740,6 +742,7 @@ fn finish(
 ) -> Trace {
     let total_inr = events.iter().map(|e| e.inr).sum();
     let calls = events.iter().map(|e| e.calls).sum();
+    let total_ms = events.iter().map(|e| e.ms).sum();
     Trace {
         question: question.to_string(),
         policy,
@@ -750,7 +753,11 @@ fn finish(
         gate,
         confidence,
         total_inr,
-        total_ms: elapsed_ms(started),
+        // Steps run one after another, so their sum is the latency. Summing
+        // step ms (cache hits keep the original call's ms) means a cached
+        // re-run reports what the route really takes, not ~0 ms.
+        total_ms,
+        wall_ms: elapsed_ms(started),
         calls,
         escalated,
         stop_reason,
