@@ -34,6 +34,7 @@ use kisanroute_core::config::{self, process_env};
 use kisanroute_core::cost::CallLog;
 use kisanroute_core::data::{Doc, KccRow, clean_kcc_rows, read_jsonl};
 use kisanroute_core::dose::DoseGate;
+use kisanroute_core::safety::{verified_count, verified_only};
 use tracing_subscriber::EnvFilter;
 
 use crate::backend::{Backend, Mode, env_or_dotenv};
@@ -221,7 +222,18 @@ fn build_ctx(config_path: &Path, env_path: &Path, mode: Mode) -> anyhow::Result<
     let backend = Backend::new(mode, true, &settings, &env_or_dotenv(env_path))?;
 
     let data = &settings.paths.data_dir;
-    let gate = match DoseGate::load(&data.join("dose_table.csv"), &data.join("aliases.csv")) {
+    // Default-deny: the gate (and the corpus built from it) only knows rows
+    // that cite the label page they were read from. See core::safety.
+    let gate = match DoseGate::load(&data.join("dose_table.csv"), &data.join("aliases.csv"))
+        .and_then(|g| {
+            let (ok, all) = verified_count(&g);
+            tracing::info!(
+                verified = ok,
+                rows = all,
+                "dose table: only verified rows are used"
+            );
+            verified_only(&g)
+        }) {
         Ok(g) => Some(g),
         Err(e) => {
             tracing::warn!(error = %e, "dose gate table not loaded; doses will be withheld");

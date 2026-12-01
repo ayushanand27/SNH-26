@@ -23,6 +23,21 @@
 //! judge's objection in the prompt. There is never a second escalation, so the
 //! spend is bounded. The dose gate runs after any escalation and cannot be
 //! overridden. `stop_reason` records why the run ended.
+//!
+//! # Guardrails and the final confidence
+//! Before any model call, the input guardrail ([`check_input`]) refuses empty,
+//! too-long, prompt-injection, self-harm and off-topic questions with a fixed
+//! message (no model call, ₹0). After the walk:
+//!
+//! 1. Evidence support is scored against the retrieved passages ([`support`]).
+//! 2. The final confidence is the weakest signal,
+//!    `min(model, evidence, gate)` ([`final_confidence`]), so a dose the gate
+//!    could not check (UNKNOWN, capped at 0.40) can never read as confident.
+//! 3. If the gate did not already replace the dose with the helpline, the
+//!    output guardrail ([`check_output`]) and [`decide_abstain`] run: an
+//!    answer with an absurd number, a banned chemical, a leaked prompt or a
+//!    final confidence under 0.50 is replaced by the abstain message, which
+//!    sends the farmer to the Kisan Call Centre.
 
 use std::sync::Mutex;
 use std::time::Instant;
@@ -34,9 +49,14 @@ use kisanroute_core::confidence::{parse_letter, should_escalate};
 use kisanroute_core::cost::{CallLog, CallMeta, CallRecord, cost_usd};
 use kisanroute_core::dose::{DoseGate, GateOutcome};
 use kisanroute_core::estimator::{Estimate, estimate};
+use kisanroute_core::evidence::support;
+use kisanroute_core::guard::{
+    Abstention, InputVerdict, OutputAction, check_input, check_output, decide_abstain, issue_name,
+};
 use kisanroute_core::plan::{
     ESCALATION_RESERVE_CALLS, NodeKind, Plan, escalation_ladder, plan_for,
 };
+use kisanroute_core::safety::final_confidence;
 use kisanroute_llm::{ChatRequest, Message};
 use serde::Serialize;
 
@@ -126,8 +146,19 @@ pub struct Trace {
     pub answer: String,
     /// Dose gate result, when it ran (for fixed pipelines: audit only, not applied).
     pub gate: Option<GateOutcome>,
-    /// Confidence from the last check, if one ran.
+    /// Final confidence, `min(model, evidence, gate)`; `None` if the input
+    /// guard refused or no check ran (fixed pipeline).
     pub confidence: Option<f64>,
+    /// Judge agreement alone, before evidence and gate are taken into account.
+    pub model_confidence: Option<f64>,
+    /// Share of the answer's content words found in the retrieved passages.
+    pub evidence_support: Option<f64>,
+    /// Which input rule refused the question (`self_harm`, `off_topic`, ...).
+    pub input_refused: Option<String>,
+    /// Problems the output guardrail found, e.g. `absurd_dose (150 l per acre)`.
+    pub output_issues: Vec<String>,
+    /// Set when the system showed the abstain message instead of the answer.
+    pub abstention: Option<Abstention>,
     /// Sum of step costs in rupees.
     pub total_inr: f64,
     /// Latency in ms: the sum of step times (cache hits count their original time).
@@ -376,6 +407,27 @@ async fn run_plan(
     policy: &str,
 ) -> anyhow::Result<Trace> {
     let started = Instant::now();
+    // Input guardrail first: a refused question costs no model call.
+    let checked = check_input(question);
+    if let InputVerdict::Refuse { reason, message } = checked.verdict {
+        let mut t = finish(
+            &checked.normalised,
+            policy.to_string(),
+            est,
+            plan,
+            Vec::new(),
+            message,
+            None,
+            None,
+            false,
+            format!("input guard refused ({})", reason.as_str()),
+            Vec::new(),
+            started,
+        );
+        t.input_refused = Some(reason.as_str().to_string());
+        return Ok(t);
+    }
+    let question = checked.normalised.as_str();
     let qid = qid_for(question);
     let ladder = escalation_ladder(&ctx.settings);
     let order = plan.topo_order()?;
@@ -570,7 +622,43 @@ async fn run_plan(
         t.push_tool(last, "DoseGate (safety net)".into(), elapsed_ms(s), note);
     }
 
-    Ok(finish(
+    // Final confidence: the weakest of judge, evidence and gate.
+    let model_confidence = confidence;
+    let evidence_support = (!passages.is_empty()).then(|| support(&answer, &passages).score);
+    let verdict = gate_outcome.as_ref().map(|g| g.verdict);
+    let final_conf = final_confidence(model_confidence, evidence_support, verdict);
+
+    // Output guardrail and abstention, unless the gate already replaced the
+    // dose with the helpline (the gate has the last word on doses).
+    let mut output_issues = Vec::new();
+    let mut abstention = None;
+    if !verdict.is_some_and(|v| v.blocks()) {
+        let s = Instant::now();
+        let out = check_output(&answer);
+        output_issues = out.issues.iter().map(issue_name).collect();
+        abstention = decide_abstain(final_conf, evidence_support, verdict, &out, true);
+        let note = match &abstention {
+            Some(a) => {
+                answer.clone_from(&a.message);
+                stop_reason = format!("abstained: {}", a.detail);
+                format!("abstain ({})", a.detail)
+            }
+            None => {
+                if out.action == OutputAction::Pass {
+                    answer = out.cleaned;
+                }
+                if output_issues.is_empty() {
+                    format!("pass (final confidence {final_conf:.2})")
+                } else {
+                    format!("pass, cleaned: {}", output_issues.join(", "))
+                }
+            }
+        };
+        let last = plan.nodes.len().saturating_sub(1);
+        t.push_tool(last, "OutputGuard".into(), elapsed_ms(s), note);
+    }
+
+    let mut trace = finish(
         question,
         policy.to_string(),
         est,
@@ -578,12 +666,17 @@ async fn run_plan(
         t.events,
         answer,
         gate_outcome,
-        confidence,
+        Some(final_conf),
         escalations > 0,
         stop_reason,
         path,
         started,
-    ))
+    );
+    trace.model_confidence = model_confidence;
+    trace.evidence_support = evidence_support;
+    trace.output_issues = output_issues;
+    trace.abstention = abstention;
+    Ok(trace)
 }
 
 /// Re-answer once on the next tier up (or the same tier with the objection
@@ -752,6 +845,11 @@ fn finish(
         answer,
         gate,
         confidence,
+        model_confidence: None,
+        evidence_support: None,
+        input_refused: None,
+        output_issues: Vec::new(),
+        abstention: None,
         total_inr,
         // Steps run one after another, so their sum is the latency. Summing
         // step ms (cache hits keep the original call's ms) means a cached
