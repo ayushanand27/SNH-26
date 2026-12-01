@@ -4,14 +4,14 @@
 # Only the imidacloprid/cotton row was read from the PDF (by the research step, see docs/notes/research.md).
 # Every row with source_page "unread" is from memory of the label and MUST be checked by hand against the PDF
 # before any real use. checked=no on every row until a person ticks it.
-# TODO (2026-12-01): check the imidacloprid rows against the official CIB&RC list, now
-# "MUP (insecticide) as on 30.09.2026": https://ppqs.gov.in/sites/default/files/MUP%20%28insecticide%29%20%2030.09.2026.pdf
-# (linked from https://ppqs.gov.in/divisions/cib-rc/major-uses-of-pesticides). The PDF opened in the browser
-# on 2026-12-01 but its text could not be read there, so no value was changed.
+# VERIFIED 2026-12-01 (by Claude, not yet by a person, so checked=no): the three imidacloprid 17.8% SL rows were
+# compared with the official CIB&RC "MUP (insecticide) as on 30.09.2026", page 36:
+# https://ppqs.gov.in/sites/default/files/MUP%20%28insecticide%29%20%2030.09.2026.pdf
+# Cotton matched. Fixed: rice water 500-1000 -> 500-700 L/ha; chilli 250 ml/ha in 500 L -> 125-250 ml/ha in 500-700 L.
 chemical,formulation,crop,pest,dose_min,dose_max,dose_unit,water_l_min,water_l_max,waiting_days,source_page,checked
-imidacloprid,17.8% SL,cotton,"aphids, jassids, thrips, whitefly",100,125,ml/ha,500,700,40,research-note (PDF read 1 Dec 2026),no
-imidacloprid,17.8% SL,rice,"brown plant hopper, green leaf hopper",100,125,ml/ha,500,1000,40,unread,no
-imidacloprid,17.8% SL,chilli,"aphids, jassids, thrips",250,250,ml/ha,500,500,40,unread,no
+imidacloprid,17.8% SL,cotton,"aphids, jassids, thrips, whitefly",100,125,ml/ha,500,700,40,MUP 30.09.2026 p36,no
+imidacloprid,17.8% SL,rice,"brown plant hopper, white backed plant hopper, green leaf hopper",100,125,ml/ha,500,700,40,MUP 30.09.2026 p36,no
+imidacloprid,17.8% SL,chilli,"aphids, jassids, thrips",125,250,ml/ha,500,700,40,MUP 30.09.2026 p36,no
 thiamethoxam,25% WG,rice,brown plant hopper,100,100,g/ha,500,500,14,unread,no
 thiamethoxam,25% WG,cotton,"aphids, jassids, whitefly",100,200,g/ha,500,500,30,unread,no
 lambda-cyhalothrin,5% EC,cotton,bollworms,500,500,ml/ha,400,600,15,unread,no
