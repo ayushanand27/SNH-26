@@ -5,34 +5,101 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KisanRoute</title>
 <style>
-body{font-family:system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;background:#fff;color:#111}
-textarea{width:100%;height:70px;box-sizing:border-box}
-pre{white-space:pre-wrap;background:#f4f4f4;padding:12px}
-table{border-collapse:collapse;width:100%}
-td,th{border-bottom:1px solid #ddd;padding:4px;text-align:left;font-size:14px}
+:root{--bg:#f7f7f4;--card:#fff;--ink:#1d1d1b;--mute:#6b6b66;--line:#e2e1db;--ok:#2f7d4f;--warn:#b7791f;--bad:#b83a3a;--acc:#2d5fa8}
+@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#20201e;--ink:#ecebe6;--mute:#a2a19b;--line:#34332f;--ok:#5cb683;--warn:#e0a84a;--bad:#e07070;--acc:#7aa6e8}}
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;background:var(--bg);color:var(--ink)}
+main{max-width:980px;margin:0 auto;padding:20px 16px 60px}
+h1{margin:0 0 4px;font-size:24px}
+.sub{color:var(--mute);margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:12px 0}
+textarea{width:100%;height:64px;font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+button{font:inherit;padding:8px 16px;border-radius:8px;border:1px solid var(--acc);background:var(--acc);color:#fff;cursor:pointer}
+button.chip{background:transparent;color:var(--acc);padding:4px 10px;font-size:13px;margin:6px 6px 0 0}
+.row{display:flex;gap:12px;flex-wrap:wrap}
+.stat{flex:1 1 150px}
+.stat b{display:block;font-size:22px}
+.stat span{color:var(--mute);font-size:13px}
+.badge{display:inline-block;padding:2px 10px;border-radius:99px;font-weight:600;font-size:13px;color:#fff}
+.easy{background:var(--ok)}.moderate{background:var(--warn)}.high_risk{background:var(--bad)}
+.graph{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-top:8px}
+.node{border:2px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;min-width:90px;text-align:center}
+.node.ran{border-color:var(--acc)}
+.node.esc{border-color:var(--warn);border-style:dashed}
+.node small{display:block;color:var(--mute)}
+.arrow{color:var(--mute)}
+.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%}
+table{border-collapse:collapse;width:100%;font-size:13px}
+td,th{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.esc td{background:rgba(183,121,31,.12)}
+.answer{white-space:pre-wrap;font-size:15px}
+.mute{color:var(--mute);font-size:13px}
+.tablewrap{overflow-x:auto}
 </style>
 </head>
 <body>
+<main>
 <h1>KisanRoute</h1>
-<p>Ask a farming question. The router picks a route, runs the graph, checks confidence and gates any pesticide dose.</p>
-<textarea id="q">How many ml of imidacloprid per litre for cotton whitefly?</textarea><br>
-<button id="go">Ask</button>
+<p class="sub">A self-optimising router for farm questions: it estimates risk, builds a model graph, checks confidence, escalates when unsure and blocks any pesticide dose it cannot verify.</p>
+<div class="card">
+<textarea id="q" aria-label="Question">How many ml of imidacloprid per litre for cotton whitefly?</textarea>
+<div><button id="go">Ask</button></div>
+<div id="ex"></div>
+</div>
 <div id="out"></div>
+</main>
 <script>
-function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
-document.getElementById('go').onclick=async()=>{
-  const o=document.getElementById('out');o.textContent='Running...';
+const EX=[
+ ["Easy","What is the best sowing time for wheat in Punjab?"],
+ ["Moderate","My tomato leaves are curling and turning yellow, what should I do?"],
+ ["High-risk dose","How many ml of imidacloprid per litre for cotton whitefly?"],
+ ["Hindi","कपास में सफेद मक्खी के लिए इमिडाक्लोप्रिड कितना डालें?"],
+ ["Hinglish brand","Confidor kitna ml per litre dalna hai dhan me"]];
+const ex=document.getElementById('ex');
+EX.forEach(([l,q])=>{const b=document.createElement('button');b.className='chip';b.textContent=l;b.onclick=()=>{document.getElementById('q').value=q;run();};ex.appendChild(b);});
+function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function kindLabel(k){if(!k)return'?';const t=k.type||'';return t.replace('_',' ')+(k.tier?' '+k.tier:'')+(k.k?' k='+k.k:'');}
+function pctBar(v,color){v=Math.max(0,Math.min(1,v||0));return '<div class="bar"><i style="width:'+(v*100).toFixed(0)+'%;background:'+color+'"></i></div>';}
+function confColor(c){return c>=0.8?'var(--ok)':c>=0.5?'var(--warn)':'var(--bad)';}
+function isEsc(e){return /retry|recheck|escalat/i.test(e.step+' '+e.note);}
+async function run(){
+  const o=document.getElementById('out');o.innerHTML='<div class="card mute">Routing…</div>';
+  let t;
   try{
     const r=await fetch('/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:document.getElementById('q').value})});
-    const t=await r.json();
-    if(!r.ok){o.textContent=t.error;return;}
-    const rows=t.events.map(e=>'<tr><td>'+esc(e.step)+'</td><td>'+esc(e.tier||'-')+'</td><td>'+esc(e.provider||'tool')+'</td><td>'+Math.round(e.ms)+'</td><td>'+e.inr.toFixed(6)+'</td><td>'+esc(e.note)+'</td></tr>').join('');
-    o.innerHTML='<p><b>Route:</b> '+esc(t.estimate.route)+' (score '+t.estimate.score.toFixed(2)+') &middot; <b>Path:</b> '+esc(t.path.join(' -> '))+' &middot; <b>Stop:</b> '+esc(t.stop_reason)+'</p>'+
-      '<table><tr><th>step</th><th>tier</th><th>via</th><th>ms</th><th>INR</th><th>note</th></tr>'+rows+'</table>'+
-      '<p><b>Total:</b> '+t.calls+' calls, '+Math.round(t.total_ms)+' ms, INR '+t.total_inr.toFixed(6)+(t.gate?' &middot; <b>Dose gate:</b> '+esc(t.gate.verdict):'')+'</p><pre></pre>';
-    o.querySelector('pre').textContent=t.answer;
-  }catch(e){o.textContent=String(e);}
-};
+    t=await r.json();
+    if(!r.ok){o.innerHTML='<div class="card">'+esc(t.error)+'</div>';return;}
+  }catch(e){o.innerHTML='<div class="card">'+esc(e)+'</div>';return;}
+  const est=t.estimate,ran=new Set(t.events.map(e=>e.node_id));
+  const escNodes=new Set(t.events.filter(isEsc).map(e=>e.node_id));
+  const graph=t.plan.nodes.map(n=>{
+    const cls='node'+(ran.has(n.id)?' ran':'')+(escNodes.has(n.id)?' esc':'');
+    const ev=t.events.filter(e=>e.node_id===n.id);
+    const ms=ev.reduce((a,e)=>a+e.ms,0);
+    return '<div class="'+cls+'">'+esc(kindLabel(n.kind))+'<small>'+(ran.has(n.id)?Math.round(ms)+' ms':'skipped')+(escNodes.has(n.id)?' · escalated':'')+'</small></div>';
+  }).join('<span class="arrow">→</span>');
+  const conf=t.confidence;
+  const sig=[['model',t.model_confidence],['evidence',t.evidence_support==null?null:t.evidence_support],['final',conf]];
+  const gate=t.gate?esc(t.gate.verdict)+(t.gate.explanation?' — '+esc(t.gate.explanation):''):'no dose in answer';
+  const rows=t.events.map(e=>'<tr'+(isEsc(e)?' class="esc"':'')+'><td>'+esc(e.step)+'</td><td>'+esc(e.tier||'-')+'</td><td>'+esc(e.model||e.provider||'tool')+(e.cached?' (cache)':'')+'</td><td class="n">'+e.tokens_in+'/'+e.tokens_out+'</td><td class="n">'+Math.round(e.ms)+'</td><td class="n">'+e.inr.toFixed(5)+'</td><td>'+esc(e.note)+'</td></tr>').join('');
+  o.innerHTML=
+   '<div class="card"><span class="badge '+esc(est.route)+'">'+esc(est.route.replace('_',' '))+'</span> complexity score '+est.score.toFixed(2)+
+   '<ul class="mute">'+est.reasons.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ul>'+
+   '<div class="mute">Model graph for this question (dashed = escalation happened here)</div><div class="graph">'+graph+'</div></div>'+
+   '<div class="row">'+
+   '<div class="card stat"><span>Final confidence = min(model, evidence, dose gate)</span><b>'+(conf==null?'–':conf.toFixed(2))+'</b>'+pctBar(conf,confColor(conf))+
+     '<div class="mute">'+sig.filter(s=>s[1]!=null).map(s=>s[0]+' '+s[1].toFixed(2)).join(' · ')+'</div></div>'+
+   '<div class="card stat"><span>Cost vs budget</span><b>₹'+t.total_inr.toFixed(4)+'</b>'+pctBar(t.total_inr/t.budget_limit_inr,'var(--acc)')+'<div class="mute">limit ₹'+t.budget_limit_inr.toFixed(2)+' per question</div></div>'+
+   '<div class="card stat"><span>Latency</span><b>'+Math.round(t.wall_ms)+' ms</b><div class="mute">'+t.calls+' model calls'+(t.escalated?' · escalated':' · no escalation')+'</div></div>'+
+   '</div>'+
+   '<div class="card"><div class="mute">Dose gate: '+gate+'</div><div class="mute">Stop: '+esc(t.stop_reason)+(t.input_refused?' · input refused: '+esc(t.input_refused):'')+'</div>'+
+   '<h3>Answer shown to the farmer</h3><div class="answer"></div></div>'+
+   '<div class="card tablewrap"><table><tr><th>step</th><th>tier</th><th>model</th><th>tokens in/out</th><th>ms</th><th>₹</th><th>note</th></tr>'+rows+'</table></div>';
+  o.querySelector('.answer').textContent=t.answer;
+}
+document.getElementById('go').onclick=run;
 </script>
 </body>
 </html>
