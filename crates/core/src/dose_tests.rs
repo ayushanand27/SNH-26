@@ -1152,7 +1152,7 @@ fn banned_csv_loads_with_two_entries_and_blocks() {
         &data("banned.csv"),
     )
     .unwrap();
-    assert_eq!(banned_entries().len(), 2);
+    assert_eq!(banned_entries().unwrap().len(), 2);
     assert_eq!(
         g.check("Endosulfan is cheap.", None, HELP).verdict,
         Verdict::Unsafe
@@ -1214,4 +1214,71 @@ fn harvest_days_are_read_from_the_question() {
     assert_eq!(harvest_days_in("I want to harvest today"), Some(0));
     assert_eq!(harvest_days_in("harvest in ५ days"), Some(5));
     assert_eq!(harvest_days_in("How much to spray?"), None);
+}
+
+#[test]
+fn shipped_banned_csv_parses_with_zero_dropped_rows() {
+    let text = std::fs::read_to_string(data("banned.csv")).unwrap();
+    // Every non-comment, non-blank line after the header is one entry.
+    let data_lines = text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .count()
+        - 1;
+    assert_eq!(banned_entries().unwrap().len(), data_lines);
+    assert_eq!(read_banned(&data("banned.csv")).unwrap().len(), data_lines);
+}
+
+#[test]
+fn unreadable_banned_row_fails_loudly() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, body) in [
+        // No chemical name.
+        ("empty_chem.csv", "chemical,crops,why\n,,\"some ban\"\n"),
+        // No reason for the ban.
+        ("empty_why.csv", "chemical,crops,why\nendosulfan,,\n"),
+        // Wrong number of fields.
+        ("short.csv", "chemical,crops,why\nendosulfan\n"),
+    ] {
+        let p = dir.path().join(name);
+        std::fs::write(&p, body).unwrap();
+        assert!(read_banned(&p).is_err(), "{name} should be rejected");
+        assert!(
+            DoseGate::load_with_banned(&data("dose_table.csv"), &data("aliases.csv"), &p).is_err(),
+            "{name} should stop the gate loading"
+        );
+    }
+}
+
+#[test]
+fn harvest_asked_but_label_has_no_waiting_days_is_unknown() {
+    let g = DoseGate::from_rows(
+        vec![row(
+            "imidacloprid",
+            "17.8% SL",
+            "cotton",
+            (100.0, 125.0),
+            "ml/ha",
+            Some((500.0, 700.0)),
+            None,
+        )],
+        vec![],
+    )
+    .unwrap();
+    let answer = "Spray imidacloprid 17.8% SL at 110 ml per hectare for aphids on cotton.";
+    // With no harvest day in the question the checked row still passes.
+    assert_eq!(g.check(answer, Some("cotton"), HELP).verdict, Verdict::Safe);
+    let out = g.check_with_question(
+        answer,
+        Some("Can I harvest cotton after 60 days?"),
+        Some("cotton"),
+        HELP,
+    );
+    assert_eq!(out.verdict, Verdict::Unknown, "{}", out.explanation);
+    assert!(
+        out.explanation.contains("no waiting period"),
+        "{}",
+        out.explanation
+    );
 }

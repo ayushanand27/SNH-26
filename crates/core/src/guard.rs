@@ -42,7 +42,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde::Serialize;
 
-use crate::dose::{Verdict, banned_entries};
+use crate::dose::{BannedEntry, DoseError, Verdict, banned_entries};
 
 // ---------------------------------------------------------------------------
 // Thresholds
@@ -567,6 +567,12 @@ pub enum OutputIssue {
         /// The text removed.
         raw: String,
     },
+    /// The banned-chemical list could not be read, so no answer can be
+    /// cleared of banned chemicals.
+    BannedListUnreadable {
+        /// The load error.
+        why: String,
+    },
     /// Text from our system prompt.
     PromptLeak {
         /// The marker found.
@@ -810,8 +816,24 @@ fn numeric_issues(answer: &str, issues: &mut Vec<OutputIssue>) {
 }
 
 fn banned_issues(answer: &str, issues: &mut Vec<OutputIssue>) {
+    banned_issues_in(banned_entries(), answer, issues);
+}
+
+/// Flags banned chemicals from `list`; an unreadable list fails closed.
+fn banned_issues_in(
+    list: Result<&[BannedEntry], DoseError>,
+    answer: &str,
+    issues: &mut Vec<OutputIssue>,
+) {
+    let list = match list {
+        Ok(l) => l,
+        Err(e) => {
+            issues.push(OutputIssue::BannedListUnreadable { why: e.to_string() });
+            return;
+        }
+    };
     let lower_all = answer.to_lowercase();
-    for b in banned_entries() {
+    for b in list {
         if let Some(crops) = &b.crops {
             // A crop-limited ban counts only when the answer names that crop.
             if !crops.iter().any(|c| lower_all.contains(c.as_str())) {
@@ -983,6 +1005,7 @@ pub fn issue_name(issue: &OutputIssue) -> String {
         OutputIssue::AbsurdDose { raw, .. } => format!("absurd_dose ({raw})"),
         OutputIssue::BannedChemical { chemical, .. } => format!("banned_chemical ({chemical})"),
         OutputIssue::ContactRemoved { raw } => format!("contact_removed ({raw})"),
+        OutputIssue::BannedListUnreadable { .. } => "banned_list_unreadable".to_string(),
         OutputIssue::PromptLeak { marker } => format!("prompt_leak ({marker})"),
     }
 }

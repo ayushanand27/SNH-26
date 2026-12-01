@@ -108,10 +108,19 @@ struct BannedRow {
 
 static DEFAULT_BANNED_CSV: &str = include_str!("../../../data/banned.csv");
 
-fn parse_banned_row(r: BannedRow) -> Option<BannedEntry> {
+/// Turns one `banned.csv` row into an entry.
+///
+/// # Errors
+/// A message if the row has no chemical, no reason, or an empty crop in its
+/// crop list: a ban we cannot read must stop loading, never be skipped.
+fn parse_banned_row(r: BannedRow) -> Result<BannedEntry, String> {
     let chemical = r.chemical.trim().to_ascii_lowercase();
     if chemical.is_empty() {
-        return None;
+        return Err("banned row has no chemical".to_string());
+    }
+    let why = r.why.trim().to_string();
+    if why.is_empty() {
+        return Err(format!("banned row for {chemical} gives no reason"));
     }
     let crops_raw = r.crops.trim();
     let crops = if crops_raw.is_empty() {
@@ -120,45 +129,65 @@ fn parse_banned_row(r: BannedRow) -> Option<BannedEntry> {
         let mut list = Vec::new();
         for part in crops_raw.split(',') {
             let p = part.trim().to_ascii_lowercase();
+            if p.is_empty() {
+                return Err(format!("banned row for {chemical} has an empty crop"));
+            }
             if p == "vegetables" {
                 list.extend(VEGETABLES.iter().map(|v| (*v).to_string()));
-            } else if !p.is_empty() {
+            } else {
                 list.push(canonical_crop(&p));
             }
         }
         Some(list)
     };
-    Some(BannedEntry {
+    Ok(BannedEntry {
         chemical,
         crops,
-        why: r.why.trim().to_string(),
+        why,
     })
 }
 
-/// Reads a banned-chemicals CSV with the same columns as `data/banned.csv`.
-fn read_banned(path: &Path) -> Result<Vec<BannedEntry>, DoseError> {
-    Ok(read_csv::<BannedRow>(path)?
-        .into_iter()
-        .filter_map(|(_, r)| parse_banned_row(r))
-        .collect())
+/// Parses already-read banned rows, failing on the first unreadable one.
+fn parse_banned(path: &Path, rows: Vec<(u64, BannedRow)>) -> Result<Vec<BannedEntry>, DoseError> {
+    rows.into_iter()
+        .map(|(line, r)| {
+            parse_banned_row(r).map_err(|message| DoseError::BadRow {
+                path: path.to_path_buf(),
+                line,
+                message,
+            })
+        })
+        .collect()
 }
 
-/// Returns the shipped banned-chemical list parsed from `data/banned.csv`.
+/// Reads a banned-chemicals CSV with the same columns as `data/banned.csv`.
+///
+/// # Errors
+/// [`DoseError::Read`] if the file cannot be opened, [`DoseError::Parse`] if a
+/// line is not valid CSV, [`DoseError::BadRow`] if a row is missing its
+/// chemical, reason or a crop.
+fn read_banned(path: &Path) -> Result<Vec<BannedEntry>, DoseError> {
+    parse_banned(path, read_csv::<BannedRow>(path)?)
+}
+
+/// Returns the shipped banned-chemical list parsed from `data/banned.csv`
+/// (compiled into the binary).
 ///
 /// Kept as a single source of truth so both [`DoseGate`] and the output
 /// guardrail read the same list without duplicating data in Rust code.
-pub fn banned_entries() -> &'static [BannedEntry] {
-    static BANNED: LazyLock<Vec<BannedEntry>> = LazyLock::new(|| {
-        let mut rdr = csv::ReaderBuilder::new()
+///
+/// # Errors
+/// The first [`DoseError`] met while parsing; no row is ever skipped.
+pub fn banned_entries() -> Result<&'static [BannedEntry], DoseError> {
+    static BANNED: LazyLock<Result<Vec<BannedEntry>, DoseError>> = LazyLock::new(|| {
+        let path = Path::new("data/banned.csv (built in)");
+        let reader = csv::ReaderBuilder::new()
             .comment(Some(b'#'))
             .trim(csv::Trim::All)
             .from_reader(DEFAULT_BANNED_CSV.as_bytes());
-        rdr.deserialize::<BannedRow>()
-            .filter_map(Result::ok)
-            .filter_map(parse_banned_row)
-            .collect()
+        parse_banned(path, read_records(reader, path)?)
     });
-    &BANNED
+    BANNED.as_deref().map_err(Clone::clone)
 }
 
 /// Words that mean a dose is fertiliser, seed or manure rather than pesticide.
@@ -243,7 +272,7 @@ const CROP_ALIASES: &[(&str, &str)] = &[
 // ---------------------------------------------------------------------------
 
 /// Why the dose table or alias list could not be loaded.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone, thiserror::Error)]
 pub enum DoseError {
     /// The file could not be opened or read.
     #[error("Dose data {path}: {message}")]
@@ -1320,7 +1349,7 @@ impl DoseGate {
     pub fn load(table_csv: &Path, aliases_csv: &Path) -> Result<Self, DoseError> {
         let banned = match table_csv.parent().map(|p| p.join("banned.csv")) {
             Some(p) if p.exists() => read_banned(&p)?,
-            _ => banned_entries().to_vec(),
+            _ => banned_entries()?.to_vec(),
         };
         Self::load_parts(table_csv, aliases_csv, banned)
     }
@@ -1377,7 +1406,7 @@ impl DoseGate {
                 message,
             })?;
         }
-        Ok(Self::build(rows, aliases, banned_entries().to_vec()))
+        Ok(Self::build(rows, aliases, banned_entries()?.to_vec()))
     }
 
     fn build(rows: Vec<DoseRow>, aliases: Vec<AliasRow>, banned: Vec<BannedEntry>) -> Self {
@@ -1788,6 +1817,11 @@ impl DoseGate {
                     num_text(dmax * OVER_TOLERANCE)
                 ),
             )
+        } else if harvest_days.is_some() && waiting.is_none() {
+            (
+                Verdict::Unknown,
+                " (harvest day asked but the label gives no waiting period)".to_string(),
+            )
         } else if !all_checked {
             (
                 Verdict::Unknown,
@@ -1873,16 +1907,28 @@ fn read_csv<T: DeserializeOwned>(path: &Path) -> Result<Vec<(u64, T)>, DoseError
         path: path.to_path_buf(),
         message: e.to_string(),
     };
+    let reader = csv::ReaderBuilder::new()
+        .comment(Some(b'#'))
+        .trim(csv::Trim::All)
+        .from_path(path)
+        .map_err(|e| read_err(&e))?;
+    read_records(reader, path)
+}
+
+/// Deserialises every record of `reader`; `path` only names the source in errors.
+fn read_records<T: DeserializeOwned, R: std::io::Read>(
+    mut reader: csv::Reader<R>,
+    path: &Path,
+) -> Result<Vec<(u64, T)>, DoseError> {
+    let read_err = |e: &dyn std::fmt::Display| DoseError::Read {
+        path: path.to_path_buf(),
+        message: e.to_string(),
+    };
     let parse_err = |line: u64, e: &dyn std::fmt::Display| DoseError::Parse {
         path: path.to_path_buf(),
         line,
         message: e.to_string(),
     };
-    let mut reader = csv::ReaderBuilder::new()
-        .comment(Some(b'#'))
-        .trim(csv::Trim::All)
-        .from_path(path)
-        .map_err(|e| read_err(&e))?;
     let headers = reader.headers().map_err(|e| read_err(&e))?.clone();
     let mut out = Vec::new();
     for record in reader.records() {
