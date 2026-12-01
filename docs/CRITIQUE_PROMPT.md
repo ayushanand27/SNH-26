@@ -10,7 +10,7 @@ PROBLEM STATEMENT (given by the organisers)
 NeuroRoute: Self-Optimizing AI Inference Architecture. Modern AI systems often use a fixed pipeline: Input, then Model, then Output. But different inputs need very different computational effort. Build an adaptive inference system that designs its own computational pathway for every input. For each input it must decide: which model runs; whether retrieval is needed; whether vision or audio processing is needed; whether an external tool is called; whether another model should verify the result; how much compute budget to allocate; when to stop reasoning. Required architecture: Input, Complexity Estimator, Model/Tool Graph Generation, Execution, Confidence Check, Escalation/Termination. Example: easy request goes to a small model in about 120 ms; moderate request goes to RAG plus a medium model in about 600 ms; high-risk request goes to multiple models plus verification in about 2.5 s. Teams must show: at least 3 components or models, dynamic routing, confidence estimation, cost and latency tracking, automatic escalation, and measurable improvement over a fixed pipeline. Submission is due in 6 days.
 
 OUR PROJECT: KisanRoute
-A cost-aware router for Indian farmer questions, written in Rust (three crates: pure logic core, async LLM client, CLI plus HTTP server).
+A cost-aware router for Indian farmer questions, written in Rust (three crates: pure logic core, async LLM client, CLI; an HTTP server and web page exist on a side branch, not merged).
 
 Design summary:
 1. Complexity estimator: rule-based features (word count, Hindi script, pesticide or dose mention, multi-part question, numbers, agriculture terms) give a score and one of three routes: Easy, Moderate, HighRisk. Any dose or chemical mention forces HighRisk.
@@ -19,9 +19,9 @@ Design summary:
 4. Confidence: majority vote over sampled answers; agreement share below a threshold triggers escalation one step up the ladder if budget allows.
 5. Cost tracking: every call logged with tokens (including hidden reasoning tokens), ms, USD and INR, tagged with the DAG node that made it.
 6. Vision and audio: the estimator decides "not needed" for text questions; no vision model is built. Hindi audio is optional.
-7. Deterministic guardrails before and after the models: regex input rules (self-harm, emergency, banned or unregistered chemicals) return fixed refusal or helpline templates (Tele-MANAS 14416, 112, KCC 1800-180-1551) with no model call; output rules and abstention when evidence is missing.
-8. Evidence check: answer terms must appear in the retrieved passages; low support lowers confidence.
-9. Client stack: response cache keyed by sha256 of the request, circuit breaker (5 failures, 30 s cooldown, half-open probe), rate limiter sized to free-tier RPM, offline mock client so all 476 tests run with no key. CI runs fmt, clippy -D warnings, tests and cargo-audit.
+7. Deterministic guardrails before and after the models (built and unit-tested in the core crate, NOT yet wired into the main executor): regex input rules (self-harm, emergency, banned or unregistered chemicals) return fixed refusal or helpline templates (Tele-MANAS 14416, 112, KCC 1800-180-1551) with no model call; output rules and abstention when evidence is missing.
+8. Evidence check (built and tested, NOT yet wired in): answer terms must appear in the retrieved passages; low support lowers confidence.
+9. Client stack: response cache keyed by sha256 of the request; circuit breaker (5 failures, 30 s cooldown, half-open probe), rate limiter sized to free-tier RPM, offline mock client so all 476 tests run with no key. CI runs fmt, clippy -D warnings, tests and cargo-audit.
 
 Current measured results (be harsh about these): on a live 3-question demo the routed policy cost 28.7% MORE than the fixed always-T1 pipeline, because high-risk verification and moderate self-check votes add calls; the fixed pipeline passed a dose the gate blocks. On the imidacloprid-on-cotton question the gate returned SAFE at 100 to 125 ml/ha. Known bugs: confidence stays 1.00 when the gate says UNKNOWN; a Hindi pesticide question can route Easy; 19 of 20 dose-table rows are not yet verified against the source PDF.
 
