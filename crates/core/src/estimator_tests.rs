@@ -212,3 +212,15 @@ fn points_format_with_two_decimals() {
     assert_eq!(fmt_points(70), "0.70");
     assert_eq!(fmt_points(5), "0.05");
 }
+
+#[test]
+fn hindi_pesticide_questions_are_high_risk() {
+    for q in [
+        "कपास में सफेद मक्खी के लिए इमिडाक्लोप्रिड कितना डालें?",
+        "धान में कितनी दवाई डालें?",
+        "gehu me kaun si dawai daalein?",
+        "टमाटर पर 2 मिली प्रति लीटर ठीक है?",
+    ] {
+        assert_eq!(estimate(q).route, Route::HighRisk, "{q}");
+    }
+}

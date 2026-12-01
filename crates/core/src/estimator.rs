@@ -80,6 +80,11 @@ pub const HIGH_RISK_AT_POINTS: u32 = 100;
 /// Dose and quantity words, in English and romanised Hindi.
 const DOSE_WORDS: &[&str] = &[
     "dose",
+    // Romanised Hindi, as farmers type it.
+    "dawai",
+    "dawa",
+    "keetnashak",
+    "kitnashak",
     "dosage",
     "spray",
     "ml",
@@ -157,6 +162,27 @@ const DOSE_DEVANAGARI: &[&str] = &[
     "स्प्रे",
     "फफूंदनाशक",
     "खरपतवारनाशक",
+    "कीटनाशी",
+    "फफूंदनाशी",
+    "जहर",
+    // Pesticide names in Devanagari, so a Hindi question naming one is HighRisk.
+    "इमिडाक्लोप्रिड",
+    "क्लोरपायरीफॉस",
+    "क्लोरपाइरीफॉस",
+    "मोनोक्रोटोफॉस",
+    "एसीफेट",
+    "थायमेथोक्साम",
+    "कार्बेन्डाजिम",
+    "मैंकोजेब",
+    "ग्लाइफोसेट",
+    "पैराक्वाट",
+    "फिप्रोनिल",
+    "प्रोफेनोफॉस",
+    "साइपरमेथ्रिन",
+    // Devanagari units: "100 मिली", "2 ग्राम".
+    "मिली",
+    "ग्राम",
+    "लीटर",
 ];
 
 /// Units that turn a number into an amount: "100 ml", "2g", "1.5 litre".

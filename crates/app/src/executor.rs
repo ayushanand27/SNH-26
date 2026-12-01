@@ -522,6 +522,8 @@ async fn run_plan(
                         if out.verdict.blocks() {
                             answer.clone_from(&out.shown_answer);
                             stop_reason = format!("dose gate blocked ({})", out.verdict.label());
+                            // The dose shown was not trusted, so neither is the answer.
+                            confidence = Some(0.0);
                         }
                         gate_outcome = Some(out);
                         t.push_tool(id, node.kind.label(), elapsed_ms(s), note);
@@ -559,6 +561,7 @@ async fn run_plan(
         if out.verdict.blocks() {
             answer.clone_from(&out.shown_answer);
             stop_reason = format!("dose gate (safety net) blocked ({})", out.verdict.label());
+            confidence = Some(0.0);
         }
         gate_outcome = Some(out);
         let last = plan.nodes.len().saturating_sub(1);
