@@ -15,7 +15,7 @@
 //! | Route | Graph |
 //! |---|---|
 //! | Easy | Answer(cheapest) → SelfCheck(cheapest, 1 vote) → Stop |
-//! | Moderate | Retrieve → Answer(cheapest) → SelfCheck(cheapest, 3 samples) → Stop |
+//! | Moderate | Retrieve → Answer(cheapest) → SelfCheck(cheapest, 1 vote) → Stop |
 //! | HighRisk | Retrieve → Answer(2nd cheapest) → Verify(3rd cheapest, else the cheapest: see [`verifier_tier`]) → DoseGate → Stop |
 //!
 //! # The budget calculation
@@ -44,7 +44,7 @@
 //!
 //! ```text
 //! Easy     = Answer T1 + 1 SelfCheck T1 = 2 × 0.015238 = 0.030476 + reserve T3   = ₹0.060951
-//! Moderate = Answer T1 + 3 SelfCheck T1 = 4 × 0.015238 = 0.060951 + reserve T3   = ₹0.091427
+//! Moderate = Answer T1 + 1 SelfCheck T1 = 2 × 0.015238 = 0.030476 + reserve T3   = ₹0.060951
 //! HighRisk = Answer T3 (0.030476) + Verify T1 (0.015238) = 0.045714 + retry T3   = ₹0.076189
 //! ```
 //!
@@ -64,8 +64,12 @@ use crate::estimator::{Estimate, Route};
 
 /// Passages fetched by the Retrieve node.
 pub const RETRIEVE_K: usize = 5;
-/// Extra answers drawn by the SelfCheck node for the agreement vote.
-pub const SELF_CHECK_SAMPLES: u32 = 3;
+/// Judge votes drawn by the Moderate SelfCheck node.
+///
+/// Was 3 until 1 Dec 2026. In the live demo three T1 votes plus the answer
+/// cost more than one T3 call, so routing lost to a fixed T3 pipeline on
+/// cost. One vote keeps a check while costing about one extra T1 call.
+pub const SELF_CHECK_SAMPLES: u32 = 1;
 /// Judge votes on the Easy route: one cheap check, so a confident-sounding
 /// wrong fact (e.g. "Punjab wheat is a kharif crop") can still escalate.
 pub const EASY_CHECK_SAMPLES: u32 = 1;

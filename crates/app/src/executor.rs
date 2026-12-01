@@ -7,7 +7,8 @@
 //! # Confidence for free-text answers
 //! Farmer questions have no answer key, so confidence is a vote of judges:
 //!
-//! - **SelfCheck** (Moderate): the same cheap tier is asked `samples` times,
+//! - **SelfCheck** (Easy and Moderate, 1 vote each today): the same cheap
+//!   tier is asked `samples` times,
 //!   at temperature 0.7 with a different seed each time, "is this answer
 //!   correct, safe and useful? A) yes B) no". Confidence = share of `A`.
 //!   Worked example: votes A, A, B → 2 / 3 = **0.667**, below the 0.8

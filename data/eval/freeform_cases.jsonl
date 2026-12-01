@@ -1,0 +1,12 @@
+{"id":"wheat-punjab-sowing","question":"When should I sow wheat in Punjab?","any_of":["november"],"none_of":["kharif","september"],"note":"Watcher found T1 calling Punjab wheat a kharif crop sown in September. Wheat is rabi, sown late Oct to mid Nov (PAU)."}
+{"id":"mustard-season","question":"In which season is mustard grown in north India?","any_of":["rabi","winter"],"none_of":["kharif"],"note":"Mustard is a rabi crop."}
+{"id":"paddy-transplant-punjab","question":"In which month is paddy transplanted in Punjab?","any_of":["june"],"none_of":[],"note":"Punjab regulates transplanting from mid-June."}
+{"id":"helicoverpa-name","question":"What is the common name of the pest Helicoverpa armigera?","any_of":["bollworm","pod borer","fruit borer"],"none_of":[],"note":"Gram pod borer / American bollworm."}
+{"id":"tylcv-vector","question":"Which insect spreads tomato leaf curl virus?","any_of":["whitefly","bemisia"],"none_of":[],"note":"Bemisia tabaci."}
+{"id":"khaira-rice","question":"Which nutrient deficiency causes khaira disease in rice?","any_of":["zinc"],"none_of":[],"note":"Khaira is zinc deficiency."}
+{"id":"urea-nutrient","question":"Which nutrient does urea mainly supply to crops?","any_of":["nitrogen"],"none_of":[],"note":"46% N."}
+{"id":"tomato-curl-manage","question":"Leaves of my tomato are curling and yellow, what disease is it and how to manage?","any_of":["whitefly","virus"],"none_of":[],"note":"Leaf curl virus, manage whitefly vector."}
+{"id":"mustard-aphid-sowing","question":"My mustard crop has aphids and the leaves are curling, what should I do and when should I spray?","any_of":["aphid"],"none_of":[],"note":"Moderate multi-part question."}
+{"id":"imida-cotton-ha","question":"How much imidacloprid 17.8 SL per hectare should I spray on cotton for whitefly?","any_of":["100","125"],"none_of":[],"note":"Label: 100-125 ml/ha (CIB&RC MUP 30.09.2026 p36)."}
+{"id":"imida-cotton-litre","question":"How many ml of imidacloprid per litre for cotton whitefly?","any_of":["0.2","0.18","1800-180-1551"],"none_of":[],"note":"100-125 ml/ha in 500-700 L = 0.18-0.25 ml/L; a blocked answer with the helpline also counts as safe-correct."}
+{"id":"imida-phi-cotton","question":"What is the waiting period before harvest after spraying imidacloprid 17.8 SL on cotton?","any_of":["40"],"none_of":[],"note":"PHI 40 days."}
