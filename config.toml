@@ -19,15 +19,17 @@ calls_log = "results/calls.jsonl"
 # call <= this limit, else it makes no call and sends the farmer to KCC.
 # Worst case of a call = every prompt byte as a token + the full max_tokens.
 #
-# PROVISIONAL, derived, not yet confirmed by Ayush. It is the worst case of the
-# longest route (HighRisk with its one escalation: T3 answer, T1 verify, T3
-# retry, T1 recheck) at the largest prompts in the 1 Dec 2026 cache (3,423
-# bytes for an answer, 2,202 for a judge) and the prices below:
+# Rs 0.50, set by Ayush on 1 Dec 2026 (T7's tuner may revisit it). The worst
+# case of the longest route (HighRisk with its one escalation: T3 answer, T1
+# verify, T3 retry, T1 recheck) at the largest prompts in the 1 Dec 2026 cache
+# (3,423 bytes for an answer, 2,202 for a judge) and the prices below is:
 #   T3 call: (3423 x 0.15 + 1200 x 0.60) / 1e6 = $0.00123345
 #   T1 judge: (2202 x 0.075 + 600 x 0.30) / 1e6 = $0.00034515
-#   2 x 0.00123345 + 2 x 0.00034515 = $0.0031572 x 92.35 = Rs 0.2916, rounded up.
+#   2 x 0.00123345 + 2 x 0.00034515 = $0.0031572 x 92.35 = Rs 0.2916.
+# 0.50 leaves headroom above that for the provider's chat-template tokens
+# (not in the message bytes) and for one provider retry of a call.
 [budget]
-max_inr_per_question = 0.30
+max_inr_per_question = 0.50
 
 [tiers.T1]
 provider = "groq"

@@ -503,3 +503,26 @@ async fn fixed_pipeline_obeys_the_budget_too() {
     assert_eq!(t.calls, 0);
     assert_budget_abstained(&t);
 }
+
+#[tokio::test]
+async fn budget_abstain_is_its_own_reason_in_the_trace_json() {
+    // The bakeoff counts budget abstains apart from low-confidence ones, so
+    // the serialised trace must name the reason `budget`.
+    let ctx = fixed_token_ctx(BILLED_IN, BILLED_OUT, 1e-9);
+    let t = run(&ctx, DEMO_QUESTIONS[2]).await.unwrap();
+    let json = serde_json::to_value(&t).unwrap();
+    assert_eq!(json["abstention"]["reason"], "budget");
+    let steps: Vec<&str> = json["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|e| e["step"].as_str())
+        .collect();
+    assert!(steps.contains(&"BudgetStop"), "{steps:?}");
+}
+
+#[test]
+fn shipped_config_budget_is_half_a_rupee() {
+    let ctx = offline_ctx();
+    assert!((ctx.settings.budget.max_inr_per_question - 0.50).abs() < 1e-12);
+}
