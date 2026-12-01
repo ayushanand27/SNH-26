@@ -380,3 +380,17 @@ fn verdicts_serialise_with_snake_case_tags() {
     assert_eq!(o["action"], "abstain");
     assert_eq!(o["issues"][0]["kind"], "absurd_dose");
 }
+
+#[test]
+fn unreadable_banned_list_fails_closed() {
+    let err = DoseError::BadRow {
+        path: "banned.csv".into(),
+        line: 3,
+        message: "banned row has no chemical".into(),
+    };
+    let mut issues = Vec::new();
+    banned_issues_in(Err(err), "Spray neem oil 5 ml per litre.", &mut issues);
+    assert_eq!(issues.len(), 1);
+    assert!(issues[0].abstains());
+    assert_eq!(issue_name(&issues[0]), "banned_list_unreadable");
+}

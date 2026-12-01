@@ -134,3 +134,121 @@ fn zero_price_is_rejected() {
     let err = load(&path, &dir.path().join("none.env"), &empty_env, false).unwrap_err();
     assert!(matches!(err, ConfigError::Invalid(_)), "{err}");
 }
+
+#[test]
+fn real_config_has_a_positive_question_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = load(
+        &real_config(),
+        &dir.path().join("none.env"),
+        &empty_env,
+        false,
+    )
+    .unwrap();
+    assert!(s.budget.max_inr_per_question > 0.0);
+}
+
+/// The real config with the budget line replaced by `line`.
+fn load_with_budget_line(line: &str) -> Result<Settings, ConfigError> {
+    let dir = tempfile::tempdir().unwrap();
+    let text = std::fs::read_to_string(real_config()).unwrap();
+    let start = text.find("max_inr_per_question").unwrap();
+    let end = start + text[start..].find('\n').unwrap();
+    let bad = format!("{}{line}{}", &text[..start], &text[end..]);
+    let path = dir.path().join("bad.toml");
+    std::fs::write(&path, bad).unwrap();
+    load(&path, &dir.path().join("none.env"), &empty_env, false)
+}
+
+#[test]
+fn zero_negative_nan_or_infinite_budget_is_rejected() {
+    for line in [
+        "max_inr_per_question = 0.0",
+        "max_inr_per_question = -0.5",
+        "max_inr_per_question = nan",
+        "max_inr_per_question = inf",
+    ] {
+        let err = load_with_budget_line(line).unwrap_err();
+        assert!(matches!(err, ConfigError::Invalid(_)), "{line}: {err}");
+    }
+}
+
+#[test]
+fn missing_budget_fails_to_load() {
+    // Fail closed: no budget means no run, never an unlimited one.
+    let dir = tempfile::tempdir().unwrap();
+    let text = std::fs::read_to_string(real_config()).unwrap();
+    let start = text.find("[budget]").unwrap();
+    let end = start + text[start..].find("\n\n").unwrap_or(text.len() - start);
+    let bad = format!("{}{}", &text[..start], &text[end..]);
+    let path = dir.path().join("bad.toml");
+    std::fs::write(&path, bad).unwrap();
+    let err = load(&path, &dir.path().join("none.env"), &empty_env, false).unwrap_err();
+    assert!(matches!(err, ConfigError::Parse(_)), "{err}");
+}
+
+#[test]
+fn deepseek_key_is_read_and_never_printed() {
+    let dir = tempfile::tempdir().unwrap();
+    let env_path = dir.path().join(".env");
+    std::fs::write(
+        &env_path,
+        "GROQ_API_KEY=g\nGEMINI_API_KEY=m\nDEEPSEEK_API_KEY=sk-dsecret\n",
+    )
+    .unwrap();
+    let s = load(&real_config(), &env_path, &empty_env, true).unwrap();
+    assert_eq!(
+        s.keys.deepseek.as_ref().unwrap().expose_secret(),
+        "sk-dsecret"
+    );
+    assert!(!format!("{s:?}").contains("sk-dsecret"));
+    assert!(ALL_KEYS.contains(&"DEEPSEEK_API_KEY"));
+    // Optional: the program runs on Groq alone.
+    assert!(!REQUIRED_KEYS.contains(&"DEEPSEEK_API_KEY"));
+}
+
+fn tier_toml(extra: &str) -> String {
+    format!(
+        "provider = \"deepseek\"\nmodel = \"deepseek/deepseek-v4-pro\"\n\
+         price_in_per_1m_usd = 1.0\nprice_out_per_1m_usd = 2.0\n\
+         requests_per_min = 30\ntokens_per_min = 8000\nrequests_per_day = 1000\n{extra}"
+    )
+}
+
+#[test]
+fn tier_base_url_is_optional() {
+    let t: Tier = toml::from_str(&tier_toml("")).unwrap();
+    assert_eq!(t.base_url, None);
+    let t: Tier = toml::from_str(&tier_toml("base_url = \"https://velona.in/v1\"\n")).unwrap();
+    assert_eq!(t.base_url.as_deref(), Some("https://velona.in/v1"));
+}
+
+#[test]
+fn real_config_tiers_use_the_providers_own_url() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = load(
+        &real_config(),
+        &dir.path().join("none.env"),
+        &empty_env,
+        false,
+    )
+    .unwrap();
+    assert!(s.tiers.values().all(|t| t.base_url.is_none()));
+}
+
+#[test]
+fn tier_base_url_must_be_http() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = load(
+        &real_config(),
+        &dir.path().join("none.env"),
+        &empty_env,
+        false,
+    )
+    .unwrap();
+    s.tiers.get_mut("T3").unwrap().base_url = Some("velona.in/v1".into());
+    let err = s.validate().unwrap_err().to_string();
+    assert!(err.contains("T3") && err.contains("base_url"), "{err}");
+    s.tiers.get_mut("T3").unwrap().base_url = Some("https://velona.in/v1".into());
+    assert!(s.validate().is_ok());
+}

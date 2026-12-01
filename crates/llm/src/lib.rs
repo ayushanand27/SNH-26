@@ -1,4 +1,4 @@
-//! Async model clients for KisanRoute: Groq chat, a disk cache, per-model
+//! Async model clients for KisanRoute: Groq and DeepSeek chat, a disk cache, per-model
 //! rate limits with retries, and a mock for offline runs.
 //!
 //! Every client implements one trait, [`LlmClient`], so the router never
@@ -8,7 +8,7 @@
 //! The app builds one client like this:
 //!
 //! ```text
-//! CachedClient<CircuitBreaker<RateLimited<ProviderRouter<GroqClient, GeminiClient>>>>
+//! CachedClient<CircuitBreaker<RateLimited<ProviderRouter<GroqClient, GeminiClient, DeepSeekClient>>>>
 //! ```
 //!
 //! - [`CachedClient`] sits outside, so a cache hit costs ₹0 and also skips
@@ -17,8 +17,9 @@
 //!   failed 5 calls in a row, then lets one trial call through.
 //! - [`RateLimited`] spaces calls to each model and retries 429, 5xx,
 //!   timeouts and dropped connections with exponential backoff.
-//! - [`ProviderRouter`] sends each model to its provider (`groq` or `gemini`).
-//! - [`GroqClient`] / [`GeminiClient`] make the one HTTP call and measure its
+//! - [`ProviderRouter`] sends each model to its provider (`groq`, `gemini`
+//!   or `deepseek`).
+//! - [`GroqClient`] / [`GeminiClient`] / [`DeepSeekClient`] make the one HTTP call and measure its
 //!   wall-clock time.
 //! - [`MockClient`] stands in for all of it when there is no key or network.
 //!
@@ -36,12 +37,14 @@
 //! | Paying twice for the same question on a re-run | sha256-keyed disk cache; a re-run costs ₹0 |
 //! | Half-written cache file after a crash | write a temp file, then rename (atomic on one file system); a corrupt file is a miss, not an error |
 //! | Provider down for minutes | per-model circuit breaker: after 5 failed calls in a row, fail fast with [`LlmError::CircuitOpen`] for 30 s, then one trial call |
-//! | API key in logs | key held as `SecretString`, exposed only to set the `Authorization` (Groq) or `x-goog-api-key` (Gemini, marked sensitive) header |
+//! | API key in logs | key held as `SecretString`, exposed only to set the `Authorization` (Groq, DeepSeek) or `x-goog-api-key` (Gemini, marked sensitive) header |
 //!
 //! # Token counts
 //! `tokens_out` is the provider's `completion_tokens`, which for reasoning
 //! models (gpt-oss, qwen3) **includes hidden reasoning tokens**. They are
 //! billed as output, so cost must use this number, not the visible answer.
+//! For DeepSeek, whose docs do not say whether `completion_tokens` counts
+//! reasoning, see [`deepseek::billed_output`].
 //! For Gemini, `tokens_out` is `candidatesTokenCount + thoughtsTokenCount`,
 //! which means the same thing.
 #![warn(missing_docs)]
@@ -49,6 +52,7 @@
 pub mod breaker;
 pub mod cache;
 pub mod client;
+pub mod deepseek;
 pub mod error;
 pub mod gemini;
 pub mod groq;
@@ -61,6 +65,7 @@ mod util;
 pub use crate::breaker::{CircuitBreaker, CircuitState};
 pub use crate::cache::CachedClient;
 pub use crate::client::LlmClient;
+pub use crate::deepseek::{DEEPSEEK_BASE_URL, DeepSeekClient};
 pub use crate::error::LlmError;
 pub use crate::gemini::{GEMINI_BASE_URL, GeminiClient};
 pub use crate::groq::{GROQ_BASE_URL, GroqClient, list_models};

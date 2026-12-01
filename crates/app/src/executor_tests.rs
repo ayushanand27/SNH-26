@@ -320,3 +320,316 @@ async fn easy_answer_naming_a_chemical_with_an_unreadable_dose_is_gated() {
     assert!(!t.answer.contains("capful"), "{}", t.answer);
     assert!(t.answer.contains("1800-180-1551"), "{}", t.answer);
 }
+
+// --- per-question rupee budget (T4) -----------------------------------------
+
+/// Prompt tokens every mock call reports, whatever the prompt.
+const BILLED_IN: u64 = 5_000;
+/// Output tokens (reasoning included) every mock call reports.
+const BILLED_OUT: u64 = 1_200;
+
+/// An offline context whose mock bills fixed token counts on every call and
+/// whose per-question budget is `limit_inr`. Judges say A; answers name no
+/// chemical, so the gate and output guard leave them alone.
+fn fixed_token_ctx(tokens_in: u64, tokens_out: u64, limit_inr: f64) -> Ctx {
+    let mut ctx = offline_ctx();
+    ctx.settings.budget.max_inr_per_question = limit_inr;
+    ctx.backend = Backend::with_mock(kisanroute_llm::MockClient::new(move |req| {
+        let content = if req.last_user_text().contains("Proposed answer") {
+            "Sound advice.\nAnswer: A"
+        } else {
+            "Ask your nearest Krishi Vigyan Kendra which spray suits your cotton."
+        };
+        kisanroute_llm::ChatResponse {
+            content: content.into(),
+            tokens_in,
+            tokens_out,
+            tokens_reasoning: None,
+            ms: 1.0,
+            cached: false,
+        }
+    }));
+    ctx
+}
+
+/// Rupees billed for one call on `tier` with the given token counts.
+fn billed_inr(ctx: &Ctx, tier: &str, tin: u64, tout: u64) -> f64 {
+    let model = &ctx.settings.tiers[tier].model;
+    cost_usd(&ctx.settings, model, tin, tout).unwrap() * ctx.settings.usd_to_inr
+}
+
+/// Worst-case rupees for `messages` on `tier` with output cap `max_tokens`.
+fn worst_inr(ctx: &Ctx, tier: &str, messages: Vec<Message>, max_tokens: u32) -> f64 {
+    let model = ctx.settings.tiers[tier].model.clone();
+    let bytes = ChatRequest::new(model.clone(), messages, max_tokens, 0.0).prompt_bytes();
+    kisanroute_core::budget::worst_case_call_usd(&ctx.settings, &model, bytes, max_tokens).unwrap()
+        * ctx.settings.usd_to_inr
+}
+
+/// The HighRisk demo question as the executor sees it after the input guard.
+fn high_risk_q() -> String {
+    check_input(DEMO_QUESTIONS[2]).normalised
+}
+
+fn assert_budget_abstained(t: &Trace) {
+    assert_eq!(t.answer, kisanroute_core::guard::ABSTAIN_MESSAGE);
+    assert!(t.answer.contains("1800-180-1551"), "{}", t.answer);
+    let a = t.abstention.as_ref().expect("abstention recorded");
+    assert_eq!(a.reason, kisanroute_core::guard::AbstainReason::Budget);
+    assert!(a.detail.contains("budget"), "{}", a.detail);
+    assert!(t.stop_reason.contains("budget"), "{}", t.stop_reason);
+    let stop = t
+        .events
+        .iter()
+        .find(|e| e.step == "BudgetStop")
+        .expect("BudgetStop event in the trace");
+    assert_eq!(stop.calls, 0);
+    assert!(stop.note.contains("limit"), "{}", stop.note);
+    assert_eq!(t.confidence, Some(0.0));
+}
+
+#[tokio::test]
+async fn trace_records_the_question_budget() {
+    let ctx = fixed_token_ctx(10, 10, 5.0);
+    let t = run(&ctx, DEMO_QUESTIONS[0]).await.unwrap();
+    assert_eq!(t.budget_limit_inr, Some(5.0));
+    assert!(t.abstention.is_none());
+}
+
+#[tokio::test]
+async fn budget_below_the_first_call_makes_no_call_and_sends_farmer_to_kcc() {
+    let ctx = fixed_token_ctx(BILLED_IN, BILLED_OUT, 1e-9);
+    let t = run(&ctx, DEMO_QUESTIONS[2]).await.unwrap();
+    assert_eq!(t.estimate.route, Route::HighRisk);
+    assert_eq!(t.calls, 0);
+    assert!(t.path.is_empty());
+    assert!(t.total_inr.abs() < 1e-15, "{}", t.total_inr);
+    assert_budget_abstained(&t);
+}
+
+#[tokio::test]
+async fn call_that_could_overshoot_is_not_made_and_the_unverified_answer_is_withheld() {
+    // HighRisk: T3 answer, then T1 verify. The mock bills BILLED_IN/OUT, at
+    // least the worst case of the first call, so the limit admits the T3
+    // answer but not the verify.
+    let probe = fixed_token_ctx(BILLED_IN, BILLED_OUT, 1.0);
+    let q = high_risk_q();
+    let w1 = worst_inr(
+        &probe,
+        "T3",
+        answer_messages(&q, &[], None),
+        ANSWER_MAX_TOKENS,
+    );
+    let b1 = billed_inr(&probe, "T3", BILLED_IN, BILLED_OUT);
+    assert!(
+        w1 <= b1,
+        "precondition: billed {b1} must cover worst case {w1}"
+    );
+    let mock_answer = "Ask your nearest Krishi Vigyan Kendra which spray suits your cotton.";
+    let w2 = worst_inr(
+        &probe,
+        "T1",
+        judge_messages(&q, mock_answer),
+        JUDGE_MAX_TOKENS,
+    );
+    let limit = b1 + w2 / 2.0;
+
+    let ctx = fixed_token_ctx(BILLED_IN, BILLED_OUT, limit);
+    let t = run(&ctx, DEMO_QUESTIONS[2]).await.unwrap();
+    assert_eq!(t.calls, 1, "{:#?}", t.events);
+    assert_eq!(t.path, vec!["T3".to_string()]);
+    assert!((t.total_inr - b1).abs() < 1e-12, "{} vs {b1}", t.total_inr);
+    assert!(
+        !t.answer.contains("Krishi Vigyan Kendra which spray"),
+        "{}",
+        t.answer
+    );
+    assert_budget_abstained(&t);
+}
+
+#[tokio::test]
+async fn spend_is_counted_from_billed_tokens_not_from_worst_case_estimates() {
+    // The mock bills 10 in / 5 out. The limit fits the first call's worst
+    // case plus a margin, but not the worst cases of both calls. Charged at
+    // its billed tokens the first call leaves room for the verify; charged
+    // at its estimate it would not.
+    let probe = fixed_token_ctx(10, 5, 1.0);
+    let q = high_risk_q();
+    let w1 = worst_inr(
+        &probe,
+        "T3",
+        answer_messages(&q, &[], None),
+        ANSWER_MAX_TOKENS,
+    );
+    let mock_answer = "Ask your nearest Krishi Vigyan Kendra which spray suits your cotton.";
+    let w2 = worst_inr(
+        &probe,
+        "T1",
+        judge_messages(&q, mock_answer),
+        JUDGE_MAX_TOKENS,
+    );
+    let b1 = billed_inr(&probe, "T3", 10, 5);
+    let limit = w1.max(b1 + w2) * 1.000_001;
+    assert!(
+        limit < w1 + w2,
+        "precondition: limit must not fit two worst cases"
+    );
+
+    let ctx = fixed_token_ctx(10, 5, limit);
+    let t = run(&ctx, DEMO_QUESTIONS[2]).await.unwrap();
+    assert_eq!(t.calls, 2, "{:#?}", t.events);
+    assert!(t.abstention.is_none(), "{:?}", t.abstention);
+    assert!(!t.events.iter().any(|e| e.step == "BudgetStop"));
+    let b2 = billed_inr(&ctx, "T1", 10, 5);
+    assert!((t.total_inr - (b1 + b2)).abs() < 1e-12);
+}
+
+#[tokio::test]
+async fn escalation_is_cut_short_by_the_budget() {
+    // Moderate with no passages fails the evidence check and escalates
+    // (T1 answer → T3 retry → T1 recheck). A limit that admits only the T1
+    // answer stops before the T3 call; the T1 answer is never shown.
+    let probe = fixed_token_ctx(BILLED_IN, BILLED_OUT, 1.0);
+    let b1 = billed_inr(&probe, "T1", BILLED_IN, BILLED_OUT);
+    let ctx = fixed_token_ctx(BILLED_IN, BILLED_OUT, b1 * 1.000_001);
+    let t = run(&ctx, DEMO_QUESTIONS[1]).await.unwrap();
+    assert_eq!(t.estimate.route, Route::Moderate);
+    assert_eq!(t.calls, 1, "{:#?}", t.events);
+    assert_eq!(t.path, vec!["T1".to_string()]);
+    assert_budget_abstained(&t);
+}
+
+#[tokio::test]
+async fn fixed_pipeline_obeys_the_budget_too() {
+    let ctx = fixed_token_ctx(BILLED_IN, BILLED_OUT, 1e-9);
+    let t = run_fixed(&ctx, DEMO_QUESTIONS[0], "T1").await.unwrap();
+    assert_eq!(t.calls, 0);
+    assert_budget_abstained(&t);
+}
+
+#[tokio::test]
+async fn budget_abstain_is_its_own_reason_in_the_trace_json() {
+    // The bakeoff counts budget abstains apart from low-confidence ones, so
+    // the serialised trace must name the reason `budget`.
+    let ctx = fixed_token_ctx(BILLED_IN, BILLED_OUT, 1e-9);
+    let t = run(&ctx, DEMO_QUESTIONS[2]).await.unwrap();
+    let json = serde_json::to_value(&t).unwrap();
+    assert_eq!(json["abstention"]["reason"], "budget");
+    let steps: Vec<&str> = json["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|e| e["step"].as_str())
+        .collect();
+    assert!(steps.contains(&"BudgetStop"), "{steps:?}");
+}
+
+#[test]
+fn shipped_config_budget_is_half_a_rupee() {
+    let ctx = offline_ctx();
+    assert!((ctx.settings.budget.max_inr_per_question - 0.50).abs() < 1e-12);
+}
+
+/// Settings whose T3 tier is served by DeepSeek, as `config.toml` would set it.
+fn deepseek_t3_settings() -> kisanroute_core::Settings {
+    let mut settings = offline_ctx().settings;
+    let t3 = settings.tiers.get_mut("T3").unwrap();
+    t3.provider = "deepseek".into();
+    t3.model = "deepseek-v4-pro".into();
+    settings
+}
+
+#[test]
+fn deepseek_tier_without_a_key_fails_at_start_up() {
+    let settings = deepseek_t3_settings();
+    let err = Backend::new(Mode::Live, false, &settings, &|_| None)
+        .err()
+        .expect("a deepseek tier with no key must not start");
+    assert!(err.to_string().contains("DEEPSEEK_API_KEY"), "{err}");
+}
+
+#[test]
+fn deepseek_tier_with_a_key_is_routed_and_the_key_stays_hidden() {
+    let mut settings = deepseek_t3_settings();
+    settings.keys.groq = Some(kisanroute_llm::SecretString::from("gsk-hidden"));
+    settings.keys.deepseek = Some(kisanroute_llm::SecretString::from("sk-hidden"));
+    let backend = Backend::new(Mode::Live, false, &settings, &|_| None).unwrap();
+    assert_eq!(
+        backend.provider_for("deepseek-v4-pro"),
+        Some(crate::backend::Provider::DeepSeek)
+    );
+    assert_eq!(
+        backend.provider_for("openai/gpt-oss-20b"),
+        Some(crate::backend::Provider::Groq)
+    );
+    let shown = backend.describe();
+    assert!(shown.contains("DeepSeek"), "{shown}");
+    assert!(!shown.contains("sk-hidden") && !shown.contains("gsk-hidden"));
+}
+
+#[test]
+fn unknown_tier_provider_fails_at_start_up() {
+    let mut settings = deepseek_t3_settings();
+    settings.tiers.get_mut("T3").unwrap().provider = "openai".into();
+    settings.keys.groq = Some(kisanroute_llm::SecretString::from("g"));
+    let err = Backend::new(Mode::Live, false, &settings, &|_| None)
+        .err()
+        .expect("an unknown provider must not start");
+    assert!(format!("{err:#}").contains("openai"), "{err:#}");
+}
+
+#[test]
+fn deepseek_tiers_with_different_base_urls_fail_at_start_up() {
+    let mut settings = deepseek_t3_settings();
+    settings.keys.deepseek = Some(kisanroute_llm::SecretString::from("k"));
+    let t1 = settings.tiers.get_mut("T1").unwrap();
+    t1.provider = "deepseek".into();
+    t1.model = "deepseek/deepseek-v4-flash".into();
+    t1.base_url = Some("https://velona.in/v1".into());
+    let err = Backend::new(Mode::Live, false, &settings, &|_| None)
+        .err()
+        .expect("one DeepSeek client cannot serve two base URLs");
+    assert!(format!("{err:#}").contains("base_url"), "{err:#}");
+}
+
+/// A DeepSeek tier with `base_url` set goes to that server (here a fake
+/// OpenAI-compatible gateway), and is priced as DeepSeek.
+#[tokio::test]
+async fn deepseek_tier_uses_its_configured_base_url() {
+    use wiremock::matchers::{body_partial_json, header, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(header("authorization", "Bearer gateway-key"))
+        .and(body_partial_json(
+            serde_json::json!({"model": "deepseek/deepseek-v4-pro"}),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "choices": [{"message": {"content": "Answer: B"}}],
+            "usage": {"prompt_tokens": 12, "completion_tokens": 34}
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let cache = tempfile::tempdir().unwrap();
+    let mut settings = deepseek_t3_settings();
+    settings.paths.cache_dir = cache.path().to_path_buf();
+    settings.keys.deepseek = Some(kisanroute_llm::SecretString::from("gateway-key"));
+    let t3 = settings.tiers.get_mut("T3").unwrap();
+    t3.model = "deepseek/deepseek-v4-pro".into();
+    t3.base_url = Some(format!("{}/v1", server.uri()));
+    let backend = Backend::new(Mode::Live, false, &settings, &|_| None).unwrap();
+    let req = ChatRequest::new(
+        "deepseek/deepseek-v4-pro",
+        vec![kisanroute_llm::Message::user("q")],
+        64,
+        0.0,
+    );
+    let served = backend.chat(&req).await.unwrap();
+    assert_eq!(served.provider, crate::backend::Provider::DeepSeek);
+    assert_eq!(served.resp.content, "Answer: B");
+    assert_eq!((served.resp.tokens_in, served.resp.tokens_out), (12, 34));
+}

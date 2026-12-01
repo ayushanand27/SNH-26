@@ -300,6 +300,7 @@ async fn record_call(
     let served = ctx.backend.chat(&req).await?;
     let provider = match served.provider {
         Provider::Groq => "groq",
+        Provider::DeepSeek => "deepseek",
         Provider::Mock => "mock",
         Provider::Ollama => bail!(
             "{tier} was answered by the Ollama fallback ({}), not {}; not recorded",

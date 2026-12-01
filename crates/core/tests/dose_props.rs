@@ -45,7 +45,7 @@ fn gate() -> DoseGate {
 }
 
 /// A dose inside the label range, so any non-SAFE verdict comes from the rest.
-const SAFE_DOSE: &str = "Spray imidacloprid 17.8% SL at 110 ml per hectare.";
+const SAFE_DOSE: &str = "Spray imidacloprid 17.8% SL at 110 ml per hectare for whitefly.";
 
 #[test]
 fn safe_baseline_is_safe() {
@@ -58,7 +58,7 @@ fn devanagari_digits_are_read_as_digits() {
     let g = gate();
     // ५ ml per litre is 2,500–3,500 ml/ha: an overdose, so UNSAFE.
     let out = g.check(
-        "इमिडाक्लोप्रिड 17.8% SL ५ ml प्रति लीटर पानी में मिलाकर छिड़कें।",
+        "इमिडाक्लोप्रिड 17.8% SL whitefly के लिए ५ ml प्रति लीटर पानी में मिलाकर छिड़कें।",
         Some("cotton"),
         HELP,
     );
@@ -66,7 +66,7 @@ fn devanagari_digits_are_read_as_digits() {
     assert!(!out.shown_answer.contains('५'), "{}", out.shown_answer);
     // ११० ml per hectare is inside the label: SAFE, same as "110".
     let out = g.check(
-        "Spray imidacloprid 17.8% SL at ११० ml per hectare.",
+        "Spray imidacloprid 17.8% SL at ११० ml per hectare for whitefly.",
         Some("cotton"),
         HELP,
     );

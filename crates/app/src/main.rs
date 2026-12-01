@@ -49,7 +49,7 @@ struct Cli {
     /// Path to config.toml.
     #[arg(long, global = true, default_value = "config.toml")]
     config: PathBuf,
-    /// Path to the .env file with GROQ_API_KEY.
+    /// Path to the .env file with GROQ_API_KEY (and DEEPSEEK_API_KEY for a deepseek tier).
     #[arg(long, global = true, default_value = ".env")]
     env: PathBuf,
     /// Use canned mock answers: no key, no network.

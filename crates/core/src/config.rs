@@ -17,9 +17,10 @@ use serde::Deserialize;
 pub const REQUIRED_KEYS: [&str; 2] = ["GROQ_API_KEY", "GEMINI_API_KEY"];
 
 /// Every key the program will look for.
-pub const ALL_KEYS: [&str; 4] = [
+pub const ALL_KEYS: [&str; 5] = [
     "GROQ_API_KEY",
     "GEMINI_API_KEY",
+    "DEEPSEEK_API_KEY",
     "HF_TOKEN",
     "SARVAM_API_KEY",
 ];
@@ -53,7 +54,7 @@ pub enum ConfigError {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Tier {
-    /// API provider, for now always `"groq"`.
+    /// API provider: `"groq"`, or `"deepseek"` (needs `DEEPSEEK_API_KEY`).
     pub provider: String,
     /// Model id exactly as the provider's API expects it.
     pub model: String,
@@ -67,6 +68,19 @@ pub struct Tier {
     pub tokens_per_min: u32,
     /// Free-tier requests per day.
     pub requests_per_day: u32,
+    /// API root of an OpenAI-compatible gateway that serves this tier's model
+    /// (e.g. `https://velona.in/v1`). Left out, the provider's own API is used.
+    #[serde(default)]
+    pub base_url: Option<String>,
+}
+
+/// The hard spending limit for one question.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Budget {
+    /// Rupees one question may be billed, over every model call it makes.
+    /// See [`crate::budget`] for the check made before each call.
+    pub max_inr_per_question: f64,
 }
 
 /// Where data, results and the cache live, relative to the repo root.
@@ -94,6 +108,8 @@ pub struct Keys {
     pub groq: Option<SecretString>,
     /// Gemini, for query embeddings.
     pub gemini: Option<SecretString>,
+    /// DeepSeek, for any tier whose provider is `deepseek` (optional).
+    pub deepseek: Option<SecretString>,
     /// Hugging Face, used only by the Python download script.
     pub hf: Option<SecretString>,
     /// Sarvam, for Hindi speech-to-text (optional).
@@ -116,6 +132,8 @@ pub struct Settings {
     pub tiers: BTreeMap<String, Tier>,
     /// File locations.
     pub paths: Paths,
+    /// Per-question spending limit.
+    pub budget: Budget,
     /// API keys, filled from the environment, never from `config.toml`.
     #[serde(skip)]
     pub keys: Keys,
@@ -130,6 +148,12 @@ impl Settings {
         if self.usd_to_inr <= 0.0 {
             return Err(ConfigError::Invalid("usd_to_inr must be above 0".into()));
         }
+        let limit = self.budget.max_inr_per_question;
+        if !(limit.is_finite() && limit > 0.0) {
+            return Err(ConfigError::Invalid(
+                "budget.max_inr_per_question must be a number above 0".into(),
+            ));
+        }
         if self.tiers.is_empty() {
             return Err(ConfigError::Invalid("at least one tier is needed".into()));
         }
@@ -142,6 +166,13 @@ impl Settings {
             if t.requests_per_min == 0 || t.tokens_per_min == 0 || t.requests_per_day == 0 {
                 return Err(ConfigError::Invalid(format!(
                     "tier {name}: limits must be above 0"
+                )));
+            }
+            if let Some(url) = &t.base_url
+                && !(url.starts_with("https://") || url.starts_with("http://"))
+            {
+                return Err(ConfigError::Invalid(format!(
+                    "tier {name}: base_url must start with https:// or http://, got {url:?}"
                 )));
             }
         }
@@ -204,6 +235,7 @@ pub fn load(
     settings.keys = Keys {
         groq: secret("GROQ_API_KEY"),
         gemini: secret("GEMINI_API_KEY"),
+        deepseek: secret("DEEPSEEK_API_KEY"),
         hf: secret("HF_TOKEN"),
         sarvam: secret("SARVAM_API_KEY"),
     };

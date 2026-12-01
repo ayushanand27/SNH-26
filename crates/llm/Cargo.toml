@@ -1,6 +1,6 @@
 [package]
 name = "kisanroute-llm"
-description = "Async model clients for KisanRoute: Groq chat, disk cache, rate limits, retries, and a mock for offline runs."
+description = "Async model clients for KisanRoute: Groq and DeepSeek chat, disk cache, rate limits, retries, and a mock for offline runs."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

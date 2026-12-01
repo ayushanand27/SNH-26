@@ -121,3 +121,46 @@ fn empty_routes_build_an_empty_router() {
     assert_eq!(r.provider_for("m"), None);
     assert!(r.groq().is_none() && r.gemini().is_none());
 }
+
+#[test]
+fn deepseek_parses_and_prints() {
+    assert_eq!("deepseek".parse::<Provider>().unwrap(), Provider::DeepSeek);
+    assert_eq!(Provider::DeepSeek.to_string(), "deepseek");
+    assert!("DeepSeek".parse::<Provider>().is_err());
+}
+
+#[tokio::test]
+async fn deepseek_model_goes_to_the_deepseek_client() {
+    let r = ProviderRouter::with_clients(
+        [("g-small", "groq"), ("ds-pro", "deepseek")],
+        Some(named("groq")),
+        None::<MockClient>,
+        Some(named("deepseek")),
+    )
+    .unwrap();
+    assert_eq!(
+        r.chat(&req("ds-pro")).await.unwrap().content,
+        "deepseek:ds-pro"
+    );
+    assert_eq!(
+        r.chat(&req("g-small")).await.unwrap().content,
+        "groq:g-small"
+    );
+    assert_eq!(r.provider_for("ds-pro"), Some(Provider::DeepSeek));
+    assert!(r.deepseek().is_some());
+}
+
+#[test]
+fn deepseek_tier_without_a_deepseek_client_fails_at_build_time() {
+    // `new` has no DeepSeek client, so a deepseek tier must be refused.
+    let e = ProviderRouter::<MockClient, MockClient>::new(
+        [("ds-pro", "deepseek")],
+        Some(named("g")),
+        None,
+    )
+    .unwrap_err();
+    match e {
+        LlmError::InvalidConfig(m) => assert!(m.contains("deepseek"), "{m}"),
+        other => panic!("expected InvalidConfig, got {other:?}"),
+    }
+}

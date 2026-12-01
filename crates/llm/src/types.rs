@@ -102,6 +102,18 @@ impl ChatRequest {
             .map_or("", |m| m.content.as_str())
     }
 
+    /// UTF-8 bytes of every message's role and content, summed.
+    ///
+    /// An upper bound on the prompt tokens the messages themselves can be
+    /// billed: byte-level BPE tokenisers never use fewer than one byte per
+    /// token. Used to price the worst case of a call before it is made.
+    pub fn prompt_bytes(&self) -> u64 {
+        self.messages
+            .iter()
+            .map(|m| (m.role.len() + m.content.len()) as u64)
+            .sum()
+    }
+
     /// A 64-character hex key that is the same for identical requests.
     ///
     /// ```text

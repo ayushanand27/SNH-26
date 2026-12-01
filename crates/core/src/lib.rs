@@ -7,6 +7,7 @@
 //! - [`config`]: reads `config.toml` and API keys into one checked [`Settings`].
 //! - [`cost`]: what one model call costs in USD and INR, the call log, and
 //!   per-tier summaries (INR per 1,000 questions, p50/p95 latency).
+//! - [`budget`]: the hard per-question rupee budget checked before every model call.
 //! - [`data`]: BhashaBench-Krishi MCQs and KCC rows: normalise, split, freeze.
 //! - [`bm25`]: keyword retrieval over the KCC corpus.
 //! - [`dose`]: the pesticide-dose safety gate.
@@ -21,6 +22,7 @@
 #![warn(missing_docs)]
 
 pub mod bm25;
+pub mod budget;
 pub mod confidence;
 pub mod config;
 pub mod cost;
