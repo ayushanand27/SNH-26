@@ -68,6 +68,10 @@ pub struct Tier {
     pub tokens_per_min: u32,
     /// Free-tier requests per day.
     pub requests_per_day: u32,
+    /// API root of an OpenAI-compatible gateway that serves this tier's model
+    /// (e.g. `https://velona.in/v1`). Left out, the provider's own API is used.
+    #[serde(default)]
+    pub base_url: Option<String>,
 }
 
 /// Where data, results and the cache live, relative to the repo root.
@@ -145,6 +149,13 @@ impl Settings {
             if t.requests_per_min == 0 || t.tokens_per_min == 0 || t.requests_per_day == 0 {
                 return Err(ConfigError::Invalid(format!(
                     "tier {name}: limits must be above 0"
+                )));
+            }
+            if let Some(url) = &t.base_url
+                && !(url.starts_with("https://") || url.starts_with("http://"))
+            {
+                return Err(ConfigError::Invalid(format!(
+                    "tier {name}: base_url must start with https:// or http://, got {url:?}"
                 )));
             }
         }

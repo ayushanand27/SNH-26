@@ -293,11 +293,27 @@ fn build_cloud(settings: &Settings) -> anyhow::Result<(Option<Cloud>, HashMap<St
         .map(GroqClient::new)
         .transpose()
         .context("building the Groq client")?;
+    // One DeepSeek client serves every deepseek tier, so they must agree on
+    // where it points: DeepSeek's own API, or one gateway's `base_url`.
+    let mut ds_urls: Vec<Option<&str>> = settings
+        .tiers
+        .values()
+        .filter(|t| t.provider.trim() == "deepseek")
+        .map(|t| t.base_url.as_deref())
+        .collect();
+    ds_urls.dedup();
+    if ds_urls.len() > 1 {
+        anyhow::bail!("deepseek tiers set different base_url values: {ds_urls:?}; use one");
+    }
+    let ds_url = ds_urls.first().copied().flatten();
     let deepseek = settings
         .keys
         .deepseek
         .clone()
-        .map(DeepSeekClient::new)
+        .map(|key| match ds_url {
+            Some(url) => DeepSeekClient::with_base_url(key, url.to_string()),
+            None => DeepSeekClient::new(key),
+        })
         .transpose()
         .context("building the DeepSeek client")?;
     let mut routes: Vec<(String, String)> = Vec::new();

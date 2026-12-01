@@ -368,3 +368,59 @@ fn unknown_tier_provider_fails_at_start_up() {
         .expect("an unknown provider must not start");
     assert!(format!("{err:#}").contains("openai"), "{err:#}");
 }
+
+#[test]
+fn deepseek_tiers_with_different_base_urls_fail_at_start_up() {
+    let mut settings = deepseek_t3_settings();
+    settings.keys.deepseek = Some(kisanroute_llm::SecretString::from("k"));
+    let t1 = settings.tiers.get_mut("T1").unwrap();
+    t1.provider = "deepseek".into();
+    t1.model = "deepseek/deepseek-v4-flash".into();
+    t1.base_url = Some("https://velona.in/v1".into());
+    let err = Backend::new(Mode::Live, false, &settings, &|_| None)
+        .err()
+        .expect("one DeepSeek client cannot serve two base URLs");
+    assert!(format!("{err:#}").contains("base_url"), "{err:#}");
+}
+
+/// A DeepSeek tier with `base_url` set goes to that server (here a fake
+/// OpenAI-compatible gateway), and is priced as DeepSeek.
+#[tokio::test]
+async fn deepseek_tier_uses_its_configured_base_url() {
+    use wiremock::matchers::{body_partial_json, header, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(header("authorization", "Bearer gateway-key"))
+        .and(body_partial_json(
+            serde_json::json!({"model": "deepseek/deepseek-v4-pro"}),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "choices": [{"message": {"content": "Answer: B"}}],
+            "usage": {"prompt_tokens": 12, "completion_tokens": 34}
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let cache = tempfile::tempdir().unwrap();
+    let mut settings = deepseek_t3_settings();
+    settings.paths.cache_dir = cache.path().to_path_buf();
+    settings.keys.deepseek = Some(kisanroute_llm::SecretString::from("gateway-key"));
+    let t3 = settings.tiers.get_mut("T3").unwrap();
+    t3.model = "deepseek/deepseek-v4-pro".into();
+    t3.base_url = Some(format!("{}/v1", server.uri()));
+    let backend = Backend::new(Mode::Live, false, &settings, &|_| None).unwrap();
+    let req = ChatRequest::new(
+        "deepseek/deepseek-v4-pro",
+        vec![kisanroute_llm::Message::user("q")],
+        64,
+        0.0,
+    );
+    let served = backend.chat(&req).await.unwrap();
+    assert_eq!(served.provider, crate::backend::Provider::DeepSeek);
+    assert_eq!(served.resp.content, "Answer: B");
+    assert_eq!((served.resp.tokens_in, served.resp.tokens_out), (12, 34));
+}

@@ -56,3 +56,23 @@ requests_per_day = 1000
 # requests_per_min = 30
 # tokens_per_min = 8000
 # requests_per_day = 1000
+
+# The same T3 through the Velona gateway (velona.in), which resells DeepSeek
+# behind an OpenAI-compatible API. Use this block instead of the one above
+# when DEEPSEEK_API_KEY holds a Velona key. Model id and prices are from
+# velona.in/models/deepseek-v4-pro, read 1 Dec 2026: Rs 172.86 in and
+# Rs 345.72 out per 1M tokens (cached-input price not stated). Converted at
+# usd_to_inr above and rounded up, so the ledger's INR is at least Velona's.
+# Velona's pricing page gives a different formula (provider USD x rate x 1.005
+# x 1.07) that does not reproduce those Rs figures; the real charge is in
+# each reply's billed_usd and the wallet. Limits below are our own pacing.
+#
+# [tiers.T3]
+# provider = "deepseek"
+# model = "deepseek/deepseek-v4-pro"
+# base_url = "https://velona.in/v1"
+# price_in_per_1m_usd = 1.872
+# price_out_per_1m_usd = 3.744
+# requests_per_min = 30
+# tokens_per_min = 8000
+# requests_per_day = 1000
