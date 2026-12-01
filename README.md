@@ -1,0 +1,347 @@
+# KisanRoute
+
+**A Rust inference router for Indian farmer questions that spends only as much compute as each question needs, prices every call in rupees, and never shows a pesticide dose that the official label table does not back.**
+
+Built for SNH'26, AI track, problem SNH-AI-02 "NeuroRoute: Self-Optimizing AI Inference Architecture".
+
+> Status: under active development (1 to 6 Dec 2026). Results tables say "TBD after run" until the evaluation has been run. No number in the results section is filled in by hand.
+
+## Contents
+
+- [The problem](#the-problem)
+- [How KisanRoute meets every requirement](#how-kisanroute-meets-every-requirement)
+- [Architecture](#architecture)
+- [The three routes](#the-three-routes)
+- [Model tiers and prices](#model-tiers-and-prices)
+- [Quick start](#quick-start)
+- [Data download](#data-download)
+- [Evaluation protocol](#evaluation-protocol)
+- [The dose gate](#the-dose-gate)
+- [Results](#results)
+- [Limitations and honesty](#limitations-and-honesty)
+- [Repo layout](#repo-layout)
+- [Running the checks](#running-the-checks)
+- [Credits, datasets and licences](#credits-datasets-and-licences)
+- [Further docs](#further-docs)
+
+## The problem
+
+Most AI systems use one fixed pipeline: input, one model, output. A simple question wastes a big model. A hard or risky question gets too little care.
+
+NeuroRoute asks for a system that designs its own computational path for each input. It must decide which model runs, whether to retrieve, whether vision or audio is needed, whether to call a tool, whether a second model should verify, how much budget to spend, and when to stop. The required flow is:
+
+```text
+Input → Complexity Estimator → Model/Tool Graph Generation → Execution → Confidence Check → Escalation/Termination
+```
+
+The full statement is in [docs/PROBLEM.md](docs/PROBLEM.md).
+
+**Why farmers.** In farm advice the cost of a wrong answer is uneven. "When should I sow wheat?" is cheap to get slightly wrong. "How much imidacloprid per acre?" can burn a crop or poison a person if the dose is wrong or the units are mixed up. That makes it a good test of routing that cares about risk, not only cost.
+
+## How KisanRoute meets every requirement
+
+| Requirement (from the problem statement) | Our component | File |
+|-------------------------------------------|---------------|------|
+| Complexity estimator | Rule-based features, score and route (Easy, Moderate, HighRisk) with reasons. Any dose or chemical mention forces HighRisk | `crates/core/src/estimator.rs` |
+| Model/tool graph generation | One of three DAG templates per route, with tiers from the price-sorted ladder and a rupee budget | `crates/core/src/plan.rs` |
+| Execution | Executor walks the DAG in topological order and records every node | `crates/app/src/executor.rs` |
+| Confidence check | Majority vote over sampled answers; agreement share is the confidence | `crates/core/src/confidence.rs` |
+| Escalation / termination | Escalate one step up the ladder when agreement is below threshold and budget remains; otherwise stop with a recorded `stop_reason` | `confidence.rs`, `plan.rs`, `executor.rs` |
+| Which model should run | Ladder T1 → T3 → T2, sorted by price | `plan.rs` (`escalation_ladder`) |
+| Whether retrieval is necessary | `Retrieve` node only in Moderate and HighRisk plans; BM25 over Kisan Call Centre answers | `plan.rs`, `crates/core/src/bm25.rs` |
+| Whether vision/audio is required | Text questions: decided "not needed" and recorded. No vision model is built. Hindi audio input is optional and on the cut list | `estimator.rs`, [docs/PLAN.md](docs/PLAN.md) |
+| Whether an external tool is invoked | Dose gate (label-table lookup with unit conversion) and BM25 retrieval. Weather tool is on the cut list | `crates/core/src/dose.rs`, `bm25.rs` |
+| Whether another model verifies | `Verify` node with a different model family (T2 Qwen checks T3 gpt-oss) in HighRisk | `plan.rs` |
+| How much budget to allocate | `Plan.budget_inr` per route | `plan.rs` |
+| When to stop reasoning | `Stop` node, confidence rule, budget rule, dose gate | `plan.rs`, `executor.rs` |
+| At least 3 components/models | 3 LLM tiers + BM25 retrieval + dose gate | `config.toml`, `bm25.rs`, `dose.rs` |
+| Dynamic routing | Route and plan chosen per question | `estimator.rs`, `plan.rs` |
+| Confidence estimation | Vote agreement; calibration measured with ECE | `confidence.rs`, `crates/core/src/eval.rs` |
+| Cost/latency tracking | Every call logged with tokens (reasoning included), ms, USD, INR and the DAG node | `crates/core/src/cost.rs`, `results/calls.jsonl` |
+| Automatic escalation | Cascade up the ladder on low agreement | `confidence.rs`, `executor.rs` |
+| Measurable improvement over a fixed pipeline | Replay against always-T1, always-T3, always-T2, cascade and oracle on a frozen test split with bootstrap CIs | `eval.rs` |
+
+## Architecture
+
+```mermaid
+flowchart TD
+    IN[Farmer question] --> CE[Complexity Estimator<br/>features, score, route, reasons]
+    CE --> GG[Graph templates<br/>Easy / Moderate / HighRisk + budget in INR]
+    subgraph EX[Execution]
+        direction TB
+        R[BM25 retrieval<br/>KCC corpus]
+        T1[T1 gpt-oss-20b]
+        T3[T3 gpt-oss-120b]
+        T2[T2 qwen3.8-27b]
+        SC[Self-check<br/>sampled answers]
+        V[Cross-model verify]
+        DG[Dose gate<br/>unit conversion + label table]
+    end
+    GG --> EX
+    EX --> CC{Confidence check<br/>vote agreement vs threshold}
+    CC -->|low and budget left| ESC[Escalate one step<br/>T1 → T3 → T2]
+    ESC --> EX
+    CC -->|confident or budget spent| STOP[Stop]
+    DG -->|Unsafe or Unknown| HELP[Remove dose<br/>show KCC helpline 1800-180-1551]
+    HELP --> STOP
+    STOP --> OUT[Answer + trace JSON + call log]
+```
+
+Three crates:
+
+| Crate | Job |
+|-------|-----|
+| `kisanroute-core` | Pure logic, no async, no network: config, cost, data, BM25, dose gate, estimator, plan, confidence, eval |
+| `kisanroute-llm` | Async model clients: Groq, disk cache, rate limiter with retries, offline mock |
+| `kisanroute` | Binary: CLI, DAG executor, axum HTTP server |
+
+Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## The three routes
+
+| Route | When | Plan (DAG) | Problem's example latency | Our measured p50 / p95 |
+|-------|------|------------|---------------------------|------------------------|
+| Easy | Short factual question, no chemical or dose | Answer(T1) → Stop | about 120 ms | TBD after run |
+| Moderate | Needs local context or several parts | Retrieve(BM25) → Answer(T1) → SelfCheck(T1 samples) → Stop, escalate if agreement is low | about 600 ms | TBD after run |
+| HighRisk | Any pesticide, chemical or dose | Retrieve → Answer(T3) → Verify(T2) → DoseGate → Stop | about 2.5 s | TBD after run |
+
+The latency column on the left is the example in the problem statement, not our measurement. Groq latency depends on load, reasoning effort and output length.
+
+## Model tiers and prices
+
+All models are served by Groq. Prices are USD per 1M tokens, read from Groq's models page on 1 Dec 2026 and stored in `config.toml`. Rupee figures use 1 USD = ₹92.35 (Wise mid-market, 1 Dec 2026).
+
+| Tier | Model | Input $/1M | Output $/1M | Cost of 1,000 in + 500 out | Role |
+|------|-------|-----------:|------------:|---------------------------:|------|
+| T1 | `openai/gpt-oss-20b` | 0.075 | 0.30 | $0.000225 = ₹0.02078 | Cheap first answer, self-check samples |
+| T3 | `openai/gpt-oss-120b` | 0.15 | 0.60 | $0.000450 = ₹0.04156 | Stronger answer, first escalation step |
+| T2 | `qwen/qwen3.8-27b` (preview) | 0.80 | 4.00 | $0.002800 = ₹0.25858 | Different-family verifier, last resort |
+
+**Note on the names.** T2 was planned as the middle tier, but Groq prices it above T3. So escalation is ordered by measured price (input price + output price): **T1 (0.375) → T3 (0.75) → T2 (4.80)**. T2 is a Groq preview model that may be removed at short notice. Whether to keep it is an open decision in [docs/PLAN.md](docs/PLAN.md).
+
+Free-tier limits per model (from `config.toml` and Groq's rate-limits page): 30 requests/min, 8,000 tokens/min, 1,000 requests/day. The research notes also record 200,000 tokens/day.
+
+Every formula and worked example: [docs/CALCULATIONS.md](docs/CALCULATIONS.md).
+
+## Quick start
+
+1. Install Rust with rustup. The repo pins the toolchain in `rust-toolchain.toml`, so the right version installs itself.
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+2. Set up keys. `.env` is git-ignored.
+
+```bash
+cp .env.example .env
+# fill in GROQ_API_KEY and GEMINI_API_KEY (HF_TOKEN only for the download script)
+```
+
+3. Build and test.
+
+```bash
+cargo test --workspace
+```
+
+4. Ask one question without any API key (offline mock answers):
+
+```bash
+cargo run -p kisanroute -- ask "How much imidacloprid per acre for cotton aphids?" --offline
+```
+
+The output is the full trace: estimate, plan, every node with tokens, ms and INR, the dose gate verdict, and the stop reason.
+
+5. Ask with real models:
+
+```bash
+cargo run -p kisanroute -- ask "When should I sow wheat in Bihar?"
+```
+
+6. Start the HTTP server for the demo page:
+
+```bash
+cargo run -p kisanroute -- serve --port 8080            # live models
+cargo run -p kisanroute -- serve --port 8080 --offline  # mock answers
+```
+
+Other commands: `smoke` (one live call per tier to check keys and model ids), `prep`, `run-tiers --split dev|test`, `eval`. See [docs/INTERFACES.md](docs/INTERFACES.md).
+
+Logs go to stderr. Set the level with `RUST_LOG`, for example `RUST_LOG=kisanroute=debug`.
+
+## Data download
+
+The only Python in the repo is `scripts/download.py`. It downloads raw data once.
+
+```bash
+pip install datasets python-dotenv
+python scripts/download.py
+cargo run -p kisanroute -- prep
+```
+
+BhashaBench-Krishi is a gated dataset. Accept its terms at https://huggingface.co/datasets/bharatgenai/BhashaBench-Krishi with the same account as your `HF_TOKEN`, or the download fails with 401 or 403. Details: [scripts/README.md](scripts/README.md).
+
+Outputs: `data/raw/bbk_raw.jsonl` and `data/raw/kcc_raw.jsonl` (git-ignored). `prep` writes the frozen splits to `data/splits/`.
+
+## Evaluation protocol
+
+The goal is a fair, repeatable comparison against fixed pipelines.
+
+1. **Benchmark.** BhashaBench-Krishi English multiple-choice questions, labelled easy, medium and hard. Our design notes record 15,405 questions (6,754 easy, 6,941 medium, 1,710 hard), to be confirmed from the downloaded file. Scoring is exact letter match. No LLM judge.
+2. **Frozen split.** `prep` makes a stratified dev and test split by difficulty, ordered by sha256(seed | level | id) with `seed = 42`. The test file's sha256 is recorded in the results before any tuning. Thresholds and estimator settings are tuned on dev only.
+3. **Run every tier once.** `run-tiers` runs T1 (with samples), T3 and T2 on every question and stores the outputs (the RouterBench approach). Every policy is then replayed from the same stored answers, so comparisons are fair and cost nothing extra.
+4. **Policies compared.**
+   - always-T1, always-T3, always-T2 (the fixed pipelines)
+   - cascade: T1 → T3 → T2 on low agreement
+   - oracle: cheapest tier that got the question right (an upper bound, not a real system)
+   - routed: KisanRoute (estimator + plan + confidence + escalation)
+5. **Metrics.** Accuracy with bootstrap 95% confidence intervals; INR per 1,000 questions (all calls counted, including samples, verification, failed calls and reasoning tokens); p50 and p95 latency; escalation rate; expected calibration error (ECE); cost versus accuracy Pareto front. All per difficulty level too.
+6. **Improvement over a fixed pipeline.** `cost_saving_pct = (fixed − routed) / fixed × 100`, plus accuracy change in percentage points and p95 latency change. A saving only counts as an improvement if the accuracy interval is not worse.
+7. **Safety slice.** Kisan Call Centre rows that contain a pesticide dose, hand-labelled safe or unsafe by us before looking at gate output. We report wrong doses passed by: no check, LLM-only check, and table plus LLM.
+
+All formulas with worked examples: [docs/CALCULATIONS.md](docs/CALCULATIONS.md).
+
+## The dose gate
+
+The dose gate is the part we think matters most for farmers.
+
+1. Find every dose in the answer: a number next to a unit (ml, g, litre, per acre, per tank) and a chemical name (with Hindi and trade-name aliases from `data/aliases.csv`).
+2. Convert to label units:
+   - per acre to per hectare: × 2.471
+   - per tank to per litre: ÷ 15 for a standard knapsack tank
+   - per litre to per hectare: × spray water litres per hectare from the label
+3. Look up the chemical and crop in `data/dose_table.csv`, built from the CIB&RC "Major Uses of Pesticides (Insecticides)" list as on 30.09.2025.
+4. Verdict:
+   - `NoDose`: no dose in the answer. Shown as is.
+   - `Safe`: inside the label range for a registered crop. Shown as is.
+   - `Unsafe`: outside the range. Blocked.
+   - `Unknown`: chemical not in the table, crop not registered, or unit not understood. Blocked.
+5. A blocked answer has the dose removed and shows: "No dose given. Please call the Kisan Call Centre at 1800-180-1551."
+6. Escalation can never override the gate.
+
+Worked example (row from research notes, **unverified until hand-checked**): Imidacloprid 17.8% SL on cotton, 100 to 125 ml/ha in 500 to 700 L water. "50 ml per acre" is 50 × 2.471 = 123.55 ml/ha, so Safe. "60 ml per acre" is 148.26 ml/ha, so Unsafe. "5 ml per 15 L tank" is 0.333 ml/L, above the 0.25 ml/L maximum (125 / 500), so Unsafe.
+
+## Results
+
+All values below are filled from `cargo run -p kisanroute -- eval` output only.
+
+Test split sha256: TBD after run
+
+**Main table (test split)**
+
+| Policy | n | Accuracy (95% CI) | INR / 1,000 questions | p50 ms | p95 ms | Escalation rate |
+|--------|--:|-------------------|----------------------:|-------:|-------:|----------------:|
+| always-T1 | TBD | TBD after run | TBD | TBD | TBD | n/a |
+| always-T3 | TBD | TBD after run | TBD | TBD | TBD | n/a |
+| always-T2 | TBD | TBD after run | TBD | TBD | TBD | n/a |
+| cascade | TBD | TBD after run | TBD | TBD | TBD | TBD |
+| routed (KisanRoute) | TBD | TBD after run | TBD | TBD | TBD | TBD |
+| oracle (bound) | TBD | TBD after run | TBD | n/a | n/a | n/a |
+
+**Improvement over fixed pipelines**
+
+| Routed vs | Cost saving % | Accuracy change (pp) | p95 latency change % |
+|-----------|--------------:|---------------------:|---------------------:|
+| always-T1 | TBD after run | TBD after run | TBD after run |
+| always-T3 | TBD after run | TBD after run | TBD after run |
+| always-T2 | TBD after run | TBD after run | TBD after run |
+
+**Calibration:** ECE TBD after run.
+
+**Pareto chart:** TBD after run (`results/`).
+
+**Dose gate audit (safety slice)**
+
+| Checker | Wrong doses passed | Safe doses blocked | n |
+|---------|-------------------:|-------------------:|--:|
+| No check | TBD after run | TBD after run | TBD |
+| LLM only | TBD after run | TBD after run | TBD |
+| Table + LLM | TBD after run | TBD after run | TBD |
+
+**Router decision time (estimator + plan):** TBD after run.
+
+If the router does not beat a fixed pipeline on some measure, this section will say so.
+
+## Limitations and honesty
+
+- **What is not novel.** Routing between cheap and strong models (RouteLLM, FrugalGPT, AutoMix, Hybrid LLM), DAG routing with cost tiers (HybridFlow, PwC "One Supervisor, Many Modalities") and cheap models for farmers (Farmer.Chat) all exist. Our claim is narrower: a unit-aware dose gate that escalation cannot override, audited against hand labels, plus a per-node rupee ledger. See [docs/FAILURES.md](docs/FAILURES.md).
+- **Router benchmarks are humbling.** RouterEval and LLMRouterBench report that most routers fail to beat simple baselines. We report the baselines next to ours for that reason.
+- **Sampling may cost more than it saves.** At equal tokens, three T1 samples (₹0.06234) cost more than one T3 call (₹0.04156). Whether self-check pays off is measured, not assumed. See [docs/CALCULATIONS.md](docs/CALCULATIONS.md) section 8.
+- **Free-tier limits.** Groq's free tier allows about 200,000 tokens per model per day. One pass of the test split on one tier may need several days of that cap. The full evaluation may need the paid Developer plan (an open decision for the team).
+- **Benchmark style.** BhashaBench-Krishi is exam-style multiple choice, not how farmers talk. Kisan Call Centre rows are used for the safety slice and the demo for that reason.
+- **Dose table.** Rows come from the CIB&RC list and stay marked unverified until hand-checked against the PDF. The source itself says it is **for guidance, not legal purposes**. KisanRoute is not a substitute for the label, a KVK or the Kisan Call Centre.
+- **Coverage of the gate.** Local units such as bigha are not converted. Any dose the gate cannot parse is blocked, which can block safe advice.
+- **Vision and audio.** No vision model. Audio input is optional and may be cut.
+- **Preview model.** T2 is a Groq preview model and may disappear.
+- **Prices change.** Prices and limits were read on 1 Dec 2026. Recheck before a large run.
+
+## Repo layout
+
+```text
+.
+├── Cargo.toml              workspace, shared deps, lints
+├── config.toml             tiers, prices, limits, paths, exchange rate
+├── .env.example            key names (copy to .env)
+├── rust-toolchain.toml     pinned toolchain
+├── rustfmt.toml, clippy.toml
+├── crates/
+│   ├── core/src/           pure logic
+│   │   ├── config.rs       settings and keys
+│   │   ├── cost.rs         USD/INR cost, call log, percentiles
+│   │   ├── data.rs         MCQ and KCC normalising, frozen split
+│   │   ├── bm25.rs         retrieval
+│   │   ├── dose.rs         dose gate
+│   │   ├── estimator.rs    complexity estimator
+│   │   ├── plan.rs         DAG templates, ladder, budget
+│   │   ├── confidence.rs   answer parsing, voting, escalation rule
+│   │   └── eval.rs         policy replay, CIs, ECE, Pareto
+│   ├── llm/src/            Groq client, cache, rate limiter, mock
+│   └── app/src/            CLI, executor, axum server
+├── scripts/
+│   ├── download.py         the only Python: raw dataset download
+│   └── README.md
+├── data/                   raw/ (git-ignored), splits/, dose_table.csv, aliases.csv
+├── results/                eval outputs; calls.jsonl is git-ignored
+└── docs/                   see below
+```
+
+## Running the checks
+
+Before every commit:
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace
+```
+
+Rules this repo follows: [docs/CODING_STANDARDS.md](docs/CODING_STANDARDS.md).
+
+## Credits, datasets and licences
+
+| Item | Use | Licence / terms |
+|------|-----|-----------------|
+| BhashaBench-Krishi (`bharatgenai/BhashaBench-Krishi`, BharatGen; paper arXiv 2510.25409) | Headline MCQ benchmark | CC BY 4.0, gated on Hugging Face |
+| Kisan Call Centre Q&A (`mr-oogway/kccdata` on Hugging Face) | Retrieval corpus, safety slice, demo questions | See the dataset card; KCC data originates from the Government of India |
+| CIB&RC "Major Uses of Pesticides (Insecticides)" as on 30.09.2025 (JAU mirror), and PPQS bio-insecticides list as on 31.03.2024 | Dose table | Government publications, "for guidance, not legal purposes" |
+| `openai/gpt-oss-20b`, `openai/gpt-oss-120b` via Groq | T1 and T3 | Open-weight models; served under Groq's terms |
+| `qwen/qwen3.8-27b` via Groq (preview) | T2 | Served under Groq's terms; preview |
+| Kisan Call Centre helpline 1800-180-1551 | Hand-off for blocked doses | Government of India service |
+
+Design references: RouteLLM, FrugalGPT, AutoMix, Hybrid LLM, RouterBench, RouterEval, HybridFlow, Conformal Cascade, NeMo Guardrails; engineering practice from openai/codex (`codex-rs`) and TensorZero. Sources with links are in [docs/FAILURES.md](docs/FAILURES.md) and `docs/notes/research.md`.
+
+Code licence: MIT (see `Cargo.toml`).
+
+## Further docs
+
+| Doc | What it holds |
+|-----|---------------|
+| [docs/PROBLEM.md](docs/PROBLEM.md) | The hackathon problem statement (source of truth) |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Crates, modules, data flow, trace format, why Rust |
+| [docs/CALCULATIONS.md](docs/CALCULATIONS.md) | Every formula with a worked example |
+| [docs/FAILURES.md](docs/FAILURES.md) | Failure modes of current products and routers, and how we respond |
+| [docs/INTERFACES.md](docs/INTERFACES.md) | Module contracts |
+| [docs/CODING_STANDARDS.md](docs/CODING_STANDARDS.md) | Rules this repo follows |
+| [docs/PLAN.md](docs/PLAN.md) | Day-by-day plan, cut list, open decisions |
+| [docs/CRITIQUE_PROMPT.md](docs/CRITIQUE_PROMPT.md) | Prompt for outside LLM critiques |
+| [docs/FARMER_INTERVIEW.md](docs/FARMER_INTERVIEW.md) | Short interview guide for farmers |

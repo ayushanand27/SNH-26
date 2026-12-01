@@ -1,0 +1,172 @@
+# KisanRoute architecture
+
+## Overview
+
+KisanRoute answers farmer questions. For each question it decides how much computation to spend: which model, whether to retrieve, whether to verify, whether to check a pesticide dose, and when to stop. Every model call is priced in INR and logged.
+
+The pipeline follows the NeuroRoute required architecture:
+
+```text
+Input → Complexity Estimator → Model/Tool Graph Generation → Execution → Confidence Check → Escalation/Termination
+```
+
+## Crates
+
+The repo is a Cargo workspace with three crates. Each crate has one job.
+
+| Crate | Path | Job | Async? | Network? |
+|-------|------|-----|--------|----------|
+| `kisanroute-core` | `crates/core` | All decision logic and maths: config, cost, data, BM25, dose gate, estimator, plan, confidence, eval | No | No |
+| `kisanroute-llm` | `crates/llm` | Talking to model APIs: Groq client, disk cache, rate limiting, retries, offline mock | Yes | Yes |
+| `kisanroute` | `crates/app` | The binary: CLI commands, DAG executor, HTTP server (axum) | Yes | Yes |
+
+Why split it this way:
+- Core has no network and no async, so its tests run in seconds and are fully repeatable. Every number in the README can be checked against a test there.
+- The LLM crate hides the provider behind one trait (`LlmClient`). Tests and the offline demo swap in `MockClient`.
+- The app is thin. It wires core and llm together. Logic that can be tested lives in core.
+
+## Modules in `kisanroute-core`
+
+| Module | Responsibility | Key items |
+|--------|----------------|-----------|
+| `config` | Read `config.toml` and API keys into one checked `Settings` | `load`, `Settings::validate`, `Tier` |
+| `cost` | Price each call in USD and INR, append to the JSONL call log, summarise per tier | `cost_usd`, `CallRecord`, `CallLog`, `summarise`, `percentile` |
+| `data` | Normalise BhashaBench-Krishi MCQs and KCC rows, make the frozen dev/test split, build the retrieval corpus | `normalise_mcq`, `stratified_split`, `clean_kcc_rows`, `build_corpus`, `sha256_file` |
+| `bm25` | Keyword retrieval over the KCC corpus | `Bm25Index::build`, `search`, `tokenize` |
+| `dose` | Find doses in an answer, convert units, check against the label table | `DoseGate::check`, `Verdict`, `GateOutcome` |
+| `estimator` | Turn a question into features, a score and a route | `estimate`, `Route`, `Features` |
+| `plan` | Build the DAG for a route, order it, set a budget | `plan_for`, `escalation_ladder`, `Plan::topo_order` |
+| `confidence` | Parse the answer letter, vote over samples, decide to escalate | `parse_letter`, `vote`, `should_escalate` |
+| `eval` | Replay policies over stored outputs; accuracy, CIs, ECE, Pareto | `simulate`, `bootstrap_ci`, `ece`, `pareto_front` |
+
+Full signatures are in `docs/INTERFACES.md`.
+
+## Modules in `kisanroute-llm`
+
+| Item | Responsibility |
+|------|----------------|
+| `LlmClient` trait | One method, `chat`. Native `async fn` in trait, no `async_trait` macro |
+| `GroqClient` | OpenAI-compatible chat calls to Groq with one shared `reqwest::Client` and timeouts |
+| `CachedClient<C>` | Saves each response to disk under a key made from the request. A repeat call costs nothing |
+| `RateLimited<C>` | Paces requests per model to the free-tier limits; retries 429 and 5xx with exponential backoff and jitter; honours `Retry-After` |
+| `MockClient` | Offline answers: a letter for MCQ prompts, a dose sentence for pesticide questions. Used by tests and `--offline` |
+| `LlmError` | `Http`, `Timeout`, `Transport`, `Decode`, `RateLimited`, with helpers such as `is_retryable` |
+
+The wrappers stack around the real client, for example `CachedClient<RateLimited<GroqClient>>`, so a cached answer returns before any pacing or network call. The exact order is set in `crates/app`; check there.
+
+## The app (`kisanroute`)
+
+CLI commands (see `docs/INTERFACES.md`):
+
+| Command | What it does |
+|---------|--------------|
+| `ask "<question>" [--offline]` | Run one question through the full pipeline and print the trace |
+| `smoke` | One tiny live call per tier to check keys and model ids |
+| `prep` | Read raw downloads, normalise, freeze the dev/test split, record sha256 |
+| `run-tiers --split dev\|test [--offline]` | Run every tier on every question once and store the outputs |
+| `eval` | Replay all policies over stored outputs and write results tables |
+| `serve [--port 8080] [--offline]` | HTTP API for the demo page |
+
+The executor (`executor.rs`) takes a `Plan`, walks it in topological order, and runs each node.
+
+## Data flow for one question
+
+```mermaid
+flowchart LR
+    Q[Question] --> E[Complexity estimator<br/>estimator.rs]
+    E -->|Easy| P1[Plan: Answer T1 → Stop]
+    E -->|Moderate| P2[Plan: Retrieve → Answer T1 → SelfCheck → Stop]
+    E -->|HighRisk| P3[Plan: Retrieve → Answer T3 → Verify T2 → DoseGate → Stop]
+    P1 --> X[Executor<br/>executor.rs]
+    P2 --> X
+    P3 --> X
+    X --> R[BM25 retrieve<br/>bm25.rs]
+    X --> M[LLM tiers<br/>kisanroute-llm]
+    X --> D[Dose gate<br/>dose.rs]
+    M --> C[Confidence<br/>confidence.rs]
+    C -->|agreement below threshold and budget left| UP[Escalate to next tier on ladder]
+    UP --> M
+    C -->|confident, or budget spent| S[Stop]
+    D -->|Unsafe or Unknown| H[Remove dose, show KCC helpline]
+    D -->|Safe or NoDose| S
+    H --> S
+    X --> L[(Call log<br/>results/calls.jsonl)]
+    S --> T[Trace JSON]
+```
+
+Step by step:
+1. **Estimate.** `estimate(question)` returns features, a score, a route and plain-English reasons. Any dose or chemical mention forces `HighRisk`.
+2. **Plan.** `plan_for(estimate, settings)` returns a DAG from one of three fixed templates, plus a budget in INR. Tiers come from `escalation_ladder`, sorted by price, so a change in `config.toml` changes the plan without code changes.
+3. **Execute.** The executor walks `topo_order()`. Retrieve calls BM25 locally. Answer, SelfCheck and Verify call models. DoseGate runs locally.
+4. **Confidence.** After model nodes, `vote` gives an agreement share. `should_escalate` compares it to the threshold.
+5. **Escalate or stop.** If confidence is low and the next tier fits the remaining budget, move one step up the ladder. Otherwise stop. The dose gate always has the last word: escalation can never un-block a dose.
+6. **Log.** Every call becomes a `CallRecord` line in `results/calls.jsonl`. The whole run becomes a `Trace`.
+
+## Why fixed templates, not an LLM-written graph
+
+HybridFlow (Dec 2025) reports that 22 to 24% of planner-written DAGs needed repair. A broken plan for a dose question is a safety risk. So the estimator picks among three tested templates. The graph is still built per question (different nodes, tiers and budget), and still a real DAG with dependencies, but its shapes are known in advance and unit-tested.
+
+## Trace format
+
+One `Trace` per question, written as JSON. Fields from `docs/INTERFACES.md`:
+
+| Field | Meaning |
+|-------|---------|
+| `question` | The input text |
+| `estimate` | Features, score, route, reasons |
+| `plan` | Route, nodes with ids, kinds and dependencies, `budget_inr` |
+| `events` | One `TraceEvent` per node run, in order |
+| `answer` | Final text shown to the user (after the dose gate) |
+| `gate` | Dose gate outcome, if the plan had a DoseGate node |
+| `total_inr` | Sum of all call costs for this question |
+| `total_ms` | Wall-clock time for the question |
+| `escalated` | True if any escalation happened |
+| `stop_reason` | Why the run stopped, in plain words |
+
+The exact `TraceEvent` fields are set in `crates/app/src/executor.rs`. They are expected to carry the node id and kind, the tier and model, tokens in and out, ms, INR, whether the call was cached, and the parsed letter or gate verdict.
+
+Example shape (**illustrative**, no real values):
+
+```json
+{
+  "question": "...",
+  "estimate": { "route": "HighRisk", "score": 0.0, "reasons": ["mentions a pesticide"] },
+  "plan": { "route": "HighRisk", "budget_inr": 0.0, "nodes": [ { "id": 0, "kind": "Retrieve", "deps": [] } ] },
+  "events": [ { "node": 1, "tier": "T3", "tokens_in": 0, "tokens_out": 0, "ms": 0.0, "inr": 0.0, "cached": false } ],
+  "answer": "...",
+  "gate": { "verdict": "Unknown", "explanation": "..." },
+  "total_inr": 0.0,
+  "total_ms": 0.0,
+  "escalated": false,
+  "stop_reason": "..."
+}
+```
+
+## Call log format
+
+`results/calls.jsonl`, one JSON object per line, written by `CallLog::append`. Fields: `run_id`, `qid`, `tier`, `model`, `node`, `tokens_in`, `tokens_out`, `ms`, `usd`, `inr`, `cached`, `ts`. See `crates/core/src/cost.rs`.
+
+## Evaluation data flow
+
+```mermaid
+flowchart LR
+    RAW[data/raw/*.jsonl<br/>scripts/download.py] --> PREP[prep: normalise + frozen split + sha256]
+    PREP --> SPL[data/splits/dev, test]
+    SPL --> RUN[run-tiers: every tier on every question once]
+    RUN --> OUT[stored TierOutput rows]
+    OUT --> EV[eval: replay policies offline]
+    EV --> RES[results tables, Pareto, CIs, ECE]
+```
+
+Running each tier once and replaying policies from stored outputs (the RouterBench approach) means every baseline, threshold sweep and router is compared on exactly the same answers, at no extra API cost.
+
+## Why Rust
+
+- **One small binary** for CLI, eval and server. No Python runtime on the demo machine. Python is used only for the one-off dataset download.
+- **Fast, measurable routing.** The estimator and planner are pure functions; their decision time can be reported in microseconds.
+- **Type-checked contracts.** `Route`, `NodeKind` and `Verdict` are enums, and matches are exhaustive, so a new route or verdict cannot be silently ignored.
+- **Safe concurrency.** Tokio runs parallel samples; the borrow checker and the `await_holding_lock` lint stop common async bugs.
+- **Secrets stay hidden.** Keys are `secrecy::SecretString`, so `{:?}` prints `[REDACTED]`.
+- **Same practices as production Rust LLM gateways** (codex-rs, TensorZero, Helicone): see `docs/CODING_STANDARDS.md`.
+
+The cost of this choice: fewer ML libraries. That is one reason the router is rule-based and embeddings are on the cut list.

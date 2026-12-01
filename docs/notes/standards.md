@@ -1,0 +1,15 @@
+# Coding standards notes (from openai/codex codex-rs and tensorzero, 1 Dec 2026)
+- Virtual workspace, resolver 2, [workspace.package] edition 2024, [workspace.dependencies] declared once, [lints] workspace = true in every crate. (codex-rs/Cargo.toml)
+- rust-toolchain.toml pins toolchain + clippy + rustfmt. rustfmt.toml: edition = "2024".
+- Workspace lints: unsafe_code forbid; clippy deny unwrap_used, expect_used, dbg_macro, todo, await_holding_lock, redundant_clone, needless_collect, uninlined_format_args, manual_range_contains, missing_panics_doc, float_cmp. clippy.toml allows unwrap/expect in tests.
+- Errors: thiserror enums per layer in libraries (codex-rs/http-client/src/error.rs, codex-api/src/error.rs); anyhow only in the binary; helper methods like is_retryable()/retry_after(); exhaustive matches; #[expect] over #[allow].
+- Server: error has status_code() and IntoResponse → (status, Json). Thin axum handlers, logic in lib. Graceful shutdown.
+- Layout: lib.rs declares modules and re-exports the public API; one concept per file; unit tests in sibling foo_tests.rs via #[path]; integration tests in tests/.
+- Names: snake_case; full-sentence test names.
+- Docs: //! crate summary, /// on every public item, # Errors / # Examples sections; #![warn(missing_docs)] in core; doctests on in core.
+- Tests: pretty_assertions, wiremock for the LLM HTTP API, a dummy/mock provider (tensorzero providers/dummy.rs), approx for floats.
+- HTTP: one shared reqwest::Client with timeouts; native async fn in trait (no async_trait); retry 429/5xx/transport with exponential backoff + jitter, honour Retry-After (codex-rs/codex-client/src/retry.rs).
+- Logging: tracing; init tracing_subscriber only in the bin; EnvFilter from RUST_LOG; logs to stderr.
+- Secrets: config names env vars, never holds keys; secrecy::SecretString (redacted Debug); TOML with deny_unknown_fields.
+- Before each commit: cargo fmt --all -- --check; cargo clippy --workspace --all-targets --all-features -- -D warnings; cargo test --workspace.
+- Overkill for us: Bazel, deny.toml, nextest, googletest, OpenTelemetry.
