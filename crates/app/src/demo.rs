@@ -147,7 +147,11 @@ Routed vs fixed-safe: cost {:+.1}%, latency {:+.1}%, same safety (gate on every 
     if let Some(path) = out {
         let all: Vec<&Trace> = rows.iter().flat_map(|r| r.iter()).collect();
         let json = serde_json::to_string_pretty(&all)?;
-        std::fs::write(path, json).with_context(|| format!("writing {}", path.display()))?;
+        // Async write: a blocking std::fs call here would stall the tokio worker
+        // thread (SonarCloud rust:S7493-style finding).
+        tokio::fs::write(path, json)
+            .await
+            .with_context(|| format!("writing {}", path.display()))?;
         eprintln!("traces written to {}", path.display());
     }
     Ok(())

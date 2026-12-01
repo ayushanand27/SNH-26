@@ -14,18 +14,23 @@ A cost-aware router for Indian farmer questions, written in Rust (three crates: 
 
 Design summary:
 1. Complexity estimator: rule-based features (word count, Hindi script, pesticide or dose mention, multi-part question, numbers, agriculture terms) give a score and one of three routes: Easy, Moderate, HighRisk. Any dose or chemical mention forces HighRisk.
-2. Graph generation: the route picks one of three fixed DAG templates (not an LLM-written plan, because published work found about a quarter of planner-written DAGs needed repair). Easy: answer with the cheapest model, stop. Moderate: BM25 retrieval over Kisan Call Centre (KCC) answers, cheapest model answers, self-check by sampling, stop. HighRisk: retrieval, mid model answers, a different model family verifies, pesticide dose gate, stop. Each plan carries a rupee budget.
-3. Models, all on Groq: T1 gpt-oss-20b ($0.075 in, $0.30 out per 1M tokens), T3 gpt-oss-120b ($0.15, $0.60), T2 qwen3.8-27b preview ($0.80, $4.00). Escalation ladder is sorted by price: T1, then T3, then T2.
+2. Graph generation: the route picks one of three fixed DAG templates (not an LLM-written plan, because published work found about a quarter of planner-written DAGs needed repair). Easy: answer with the cheapest model, stop. Moderate: BM25 retrieval over Kisan Call Centre (KCC) answers, cheapest model answers, a self-check vote, stop. HighRisk: retrieval, the larger model answers, the small model verifies, pesticide dose gate, one T3 retry reserved, stop. Each plan carries a rupee budget.
+3. Models, both on the Groq free tier (zero spend): T1 gpt-oss-20b ($0.075 in, $0.30 out per 1M tokens), T3 gpt-oss-120b ($0.15, $0.60). A third tier (Qwen preview, $0.80/$4.00) was dropped as too costly. Escalation ladder is sorted by price. Gemini is an optional extra provider behind a router; nothing requires its key.
 4. Confidence: majority vote over sampled answers; agreement share below a threshold triggers escalation one step up the ladder if budget allows.
 5. Cost tracking: every call logged with tokens (including hidden reasoning tokens), ms, USD and INR, tagged with the DAG node that made it.
 6. Vision and audio: the estimator decides "not needed" for text questions; no vision model is built. Hindi audio is optional.
+7. Deterministic guardrails before and after the models: regex input rules (self-harm, emergency, banned or unregistered chemicals) return fixed refusal or helpline templates (Tele-MANAS 14416, 112, KCC 1800-180-1551) with no model call; output rules and abstention when evidence is missing.
+8. Evidence check: answer terms must appear in the retrieved passages; low support lowers confidence.
+9. Client stack: response cache keyed by sha256 of the request, circuit breaker (5 failures, 30 s cooldown, half-open probe), rate limiter sized to free-tier RPM, offline mock client so all 476 tests run with no key. CI runs fmt, clippy -D warnings, tests and cargo-audit.
+
+Current measured results (be harsh about these): on a live 3-question demo the routed policy cost 28.7% MORE than the fixed always-T1 pipeline, because high-risk verification and moderate self-check votes add calls; the fixed pipeline passed a dose the gate blocks. On the imidacloprid-on-cotton question the gate returned SAFE at 100 to 125 ml/ha. Known bugs: confidence stays 1.00 when the gate says UNKNOWN; a Hindi pesticide question can route Easy; 19 of 20 dose-table rows are not yet verified against the source PDF.
 
 Dose gate: extracts every pesticide dose from an answer, converts units (ml per litre, ml per acre with 1 ha = 2.471 acres, ml per 15 litre tank) to label units (ml or g per hectare with spray water litres per hectare), and checks it against a table built from the Indian CIB&RC "Major Uses of Pesticides" list, including whether the chemical is registered for that crop. Unsafe or unknown doses are removed and the farmer is told to call the Kisan Call Centre helpline. Escalation can never override the gate.
 
 Evaluation protocol:
 - Headline benchmark: BhashaBench-Krishi English multiple-choice questions, stratified by difficulty, dev and test splits, test file frozen with a sha256 hash before any tuning. Exact letter match, no LLM judge.
 - Every tier is run once on every question and outputs are stored; all policies are replayed from that table so they are compared on identical answers.
-- Baselines: always-T1, always-T3, always-T2, a confidence cascade, and an oracle (cheapest correct tier).
+- Baselines: always-T1, always-T3, a confidence cascade, and an oracle (cheapest correct tier).
 - Metrics: accuracy with bootstrap 95% confidence intervals, INR per 1,000 questions, p50 and p95 latency, escalation rate, expected calibration error, cost versus accuracy Pareto front.
 - Safety slice: KCC rows containing a pesticide dose, hand-labelled safe or unsafe; we count wrong doses passed by no check, by an LLM-only check, and by table plus LLM.
 
@@ -36,7 +41,7 @@ Claimed differentiators:
 4. Fixed, tested DAG templates chosen per question instead of an LLM planner.
 We admit routing, cascades, DAG routing with cost tiers, and cheap models for farmers all exist already (RouteLLM, FrugalGPT, AutoMix, HybridFlow, Farmer.Chat).
 
-Known risks we see: free-tier daily token caps; three samples of the small model may cost more than one call of the mid model; the MCQ benchmark is exam style, not farmer phrasing; dose table rows must be hand-checked; T2 is a preview model and the priciest.
+Known risks we see: free-tier daily token caps; three samples of the small model may cost more than one call of the mid model; the MCQ benchmark is exam style, not farmer phrasing; dose table rows must be hand-checked; routing currently costs more than the fixed pipeline on the demo set.
 
 YOUR TASK
 Score each item from 1 to 10 with one line of reasoning:
