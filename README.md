@@ -157,7 +157,7 @@ The output is the full trace: estimate (score, route, reasons), plan and budget,
 cargo run -p kisanroute -- ask "When should I sow wheat in Bihar?"
 ```
 
-If a Groq call fails (free-tier cap, no network), the same request goes to a local Ollama server (`OLLAMA_HOST`, default `http://localhost:11434`; `OLLAMA_MODEL`, default `gpt-oss:20b`), priced at ₹0 and marked `ollama` in the trace. `--ollama` skips Groq entirely. Groq answers are cached in `cache/`, so a re-run costs ₹0 (marked `groq*`).
+If a Groq call fails (free-tier cap, no network), the same request goes to a local Ollama server (`OLLAMA_HOST`, default `http://localhost:11434`; `OLLAMA_MODEL`, default `gpt-oss:20b`), priced at ₹0 and marked `ollama` in the trace. `--ollama` skips Groq entirely. If Groq is down (or its circuit breaker is open after 5 failures in a row) and no Ollama is running, the farmer is shown a "call the Kisan Call Centre, 1800-180-1551" message; the offline mock is never used as a live fallback, because its canned answers would look like real advice. Groq answers are cached in `cache/`, so a re-run costs ₹0 (marked `groq*`).
 
 6. Run the demo: one easy, one moderate and one high-risk question, each through the router and through a fixed one-model pipeline (always T3 by default, `--baseline T1` to change), then a comparison table of calls, latency, INR, saving and whether the fixed pipeline showed a dose the gate would block:
 
