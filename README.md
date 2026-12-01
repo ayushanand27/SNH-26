@@ -100,7 +100,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 | Route | When | Plan (DAG) | Problem's example latency | Our measured p50 / p95 |
 |-------|------|------------|---------------------------|------------------------|
-| Easy | Short factual question, no chemical or dose | Answer(T1) → Stop | about 120 ms | TBD after run |
+| Easy | Short factual question, no chemical or dose | Answer(T1) → SelfCheck(T1, 1 vote) → Stop, escalate to T3 on a "no" | about 120 ms | TBD after run |
 | Moderate | Needs local context or several parts | Retrieve(BM25) → Answer(T1) → SelfCheck(T1 samples) → Stop, escalate if agreement is low | about 600 ms | TBD after run |
 | HighRisk | Any pesticide, chemical or dose | Retrieve → Answer(T3) → Verify(T1) → DoseGate → Stop; on rejection T3 retries once with the objection | about 2.5 s | TBD after run |
 

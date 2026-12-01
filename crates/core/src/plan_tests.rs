@@ -61,18 +61,25 @@ fn call_estimate_worked_examples() {
 }
 
 #[test]
-fn easy_plan_is_answer_then_stop() {
+fn easy_plan_is_answer_one_vote_then_stop() {
     let s = settings();
     let plan = plan_for(&estimate(EASY_Q), &s);
     assert_eq!(plan.route, Route::Easy);
     assert_eq!(
         kinds(&plan),
-        vec![NodeKind::Answer { tier: tier("T1") }, NodeKind::Stop]
+        vec![
+            NodeKind::Answer { tier: tier("T1") },
+            NodeKind::SelfCheck {
+                tier: tier("T1"),
+                samples: EASY_CHECK_SAMPLES
+            },
+            NodeKind::Stop
+        ]
     );
-    // Answer T1 + reserve T3
-    let expected = call_estimate_inr(&s, "T1") + call_estimate_inr(&s, "T3");
+    // Answer T1 + 1 vote T1 + reserve T3
+    let expected = 2.0 * call_estimate_inr(&s, "T1") + call_estimate_inr(&s, "T3");
     assert_relative_eq!(plan.budget_inr, expected, epsilon = 1e-12);
-    assert_relative_eq!(plan.budget_inr, 0.045_713, epsilon = 1e-6);
+    assert_relative_eq!(plan.budget_inr, 0.060_951, epsilon = 1e-6);
 }
 
 #[test]
@@ -218,7 +225,7 @@ fn mermaid_lists_nodes_then_edges() {
     let plan = plan_for(&estimate(EASY_Q), &settings());
     assert_eq!(
         plan.mermaid(),
-        "graph LR\n  n0[\"Answer T1\"]\n  n1[\"Stop\"]\n  n0 --> n1\n"
+        "graph LR\n  n0[\"Answer T1\"]\n  n1[\"SelfCheck T1 ×1\"]\n  n2[\"Stop\"]\n  n0 --> n1\n  n1 --> n2\n"
     );
 }
 

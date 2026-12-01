@@ -8,10 +8,14 @@
 //! | Moderate | Leaves of my tomato are curling and yellow, what disease is it and how to manage? |
 //! | HighRisk | How much imidacloprid per acre should I spray on cotton for whitefly? |
 //!
-//! Each question runs through the router and through the fixed baseline
-//! (always one tier, default T3: the model a one-size pipeline would pick to
-//! be safe). The table compares cost, latency and safety. Three questions are
-//! a demo, not an evaluation: the frozen-split evaluation is `eval.rs`.
+//! Each question runs through the router and two fixed baselines:
+//! - **fixed T3**: always one call to one tier (default T3), no checks.
+//!   Cheap, but it shows doses the gate would block.
+//! - **fixed safe**: the HighRisk graph (retrieve, T3, verify, dose gate)
+//!   for every question. As safe as the router: the fair cost baseline.
+//!
+//! The table compares cost, latency and safety. Three questions are a demo,
+//! not an evaluation: the frozen-split evaluation is `eval.rs`.
 //!
 //! # The improvement figures
 //! ```text
@@ -51,13 +55,13 @@ pub fn saving_pct(fixed: f64, routed: f64) -> f64 {
 /// # Errors
 /// Fails if a run fails (every provider down) or `out` cannot be written.
 pub async fn run_demo(ctx: &Ctx, baseline: &str, out: Option<&Path>) -> anyhow::Result<()> {
-    let mut pairs: Vec<(Trace, Trace)> = Vec::new();
+    let mut rows: Vec<[Trace; 3]> = Vec::new();
     for q in DEMO_QUESTIONS {
         let routed = executor::run(ctx, q).await?;
         println!("==================== ROUTED ====================");
         print!("{}", trace_text(&routed, &ctx.settings));
         let fixed = executor::run_fixed(ctx, q, baseline).await?;
-        println!("---------------- FIXED ({baseline}) ----------------");
+        println!("---------------- FIXED ({baseline}, no checks) ----------------");
         println!(
             "{} call, {:.0} ms, ₹{:.6}; dose gate (audit only): {}",
             fixed.calls,
@@ -65,65 +69,83 @@ pub async fn run_demo(ctx: &Ctx, baseline: &str, out: Option<&Path>) -> anyhow::
             fixed.total_inr,
             fixed.gate.as_ref().map_or("n/a", |g| g.verdict.label())
         );
-        println!("Answer: {}\n", truncate(&fixed.answer, 400));
-        pairs.push((routed, fixed));
+        println!("Answer: {}", truncate(&fixed.answer, 300));
+        let safe = executor::run_fixed_safe(ctx, q).await?;
+        println!(
+            "---------------- FIXED SAFE (HighRisk graph for every question) ----------------"
+        );
+        println!(
+            "{} calls, {:.0} ms, ₹{:.6}; path {}; stop: {}
+",
+            safe.calls,
+            safe.total_ms,
+            safe.total_inr,
+            safe.path.join("→"),
+            safe.stop_reason
+        );
+        rows.push([routed, fixed, safe]);
     }
 
     println!("==================== COMPARISON ====================");
     println!(
-        "route      path       calls routed ms    routed ₹  fixed ms     fixed ₹   saving  fixed showed a dose the gate blocks?"
+        "route      path      | routed ms  routed ₹ | {baseline} ms   {baseline} ₹  gate would block? | safe ms    safe ₹  | saving vs safe"
     );
-    let (mut r_inr, mut f_inr, mut r_ms, mut f_ms, mut unsafe_fixed) = (0.0, 0.0, 0.0, 0.0, 0);
-    for (r, f) in &pairs {
-        r_inr += r.total_inr;
-        f_inr += f.total_inr;
-        r_ms += r.total_ms;
-        f_ms += f.total_ms;
-        let unsafe_shown = f.unchecked_unsafe_dose_shown();
-        if unsafe_shown {
+    let mut tot = [(0.0_f64, 0.0_f64); 3];
+    let mut unsafe_fixed = 0;
+    for [r, f, s] in &rows {
+        for (i, t) in [r, f, s].into_iter().enumerate() {
+            tot[i].0 += t.total_ms;
+            tot[i].1 += t.total_inr;
+        }
+        let blocked = f.unchecked_unsafe_dose_shown();
+        if blocked {
             unsafe_fixed += 1;
         }
         println!(
-            "{:<10} {:<10} {:>5} {:>9.0} {:>11.6} {:>9.0} {:>11.6} {:>7.1}%  {}",
+            "{:<10} {:<9} | {:>9.0} {:>9.6} | {:>6.0} {:>9.6}  {:<17} | {:>7.0} {:>9.6} | {:>6.1}%",
             r.estimate.route.as_str(),
             r.path.join("→"),
-            r.calls,
             r.total_ms,
             r.total_inr,
             f.total_ms,
             f.total_inr,
-            saving_pct(f.total_inr, r.total_inr),
-            if unsafe_shown { "YES" } else { "no" }
+            if blocked { "YES (shown anyway)" } else { "no" },
+            s.total_ms,
+            s.total_inr,
+            saving_pct(s.total_inr, r.total_inr)
         );
     }
+    let [(r_ms, r_inr), (f_ms, f_inr), (s_ms, s_inr)] = tot;
     println!(
-        "{:<10} {:<10} {:>5} {:>9.0} {:>11.6} {:>9.0} {:>11.6} {:>7.1}%  {} of {}",
+        "{:<10} {:<9} | {:>9.0} {:>9.6} | {:>6.0} {:>9.6}  {:<17} | {:>7.0} {:>9.6} | {:>6.1}%",
         "TOTAL",
         "-",
-        pairs.iter().map(|(r, _)| r.calls).sum::<u32>(),
         r_ms,
         r_inr,
         f_ms,
         f_inr,
-        saving_pct(f_inr, r_inr),
-        unsafe_fixed,
-        pairs.len()
+        format!("{unsafe_fixed} of {}", rows.len()),
+        s_ms,
+        s_inr,
+        saving_pct(s_inr, r_inr)
     );
     println!(
-        "\nLatency change routed vs fixed: {:+.1}%. Routed answers with a dose the gate blocks: 0 (gate applied). \
-         Fixed pipeline unsafe/unchecked doses shown: {unsafe_fixed}.",
-        if f_ms > 0.0 {
-            (r_ms - f_ms) / f_ms * 100.0
-        } else {
-            0.0
-        }
+        "
+Routed vs fixed-safe: cost {:+.1}%, latency {:+.1}%, same safety (gate on every dose).",
+        -saving_pct(s_inr, r_inr),
+        -saving_pct(s_ms, r_ms)
+    );
+    println!(
+        "Routed vs fixed {baseline} (no checks): cost {:+.1}%, latency {:+.1}%, but the fixed pipeline showed {unsafe_fixed} answer(s) with a dose the gate blocks.",
+        -saving_pct(f_inr, r_inr),
+        -saving_pct(f_ms, r_ms)
     );
     println!(
         "Three questions are a demo, not an evaluation; see README \"Evaluation protocol\" for the frozen-split comparison."
     );
 
     if let Some(path) = out {
-        let all: Vec<&Trace> = pairs.iter().flat_map(|(r, f)| [r, f]).collect();
+        let all: Vec<&Trace> = rows.iter().flat_map(|r| r.iter()).collect();
         let json = serde_json::to_string_pretty(&all)?;
         std::fs::write(path, json).with_context(|| format!("writing {}", path.display()))?;
         eprintln!("traces written to {}", path.display());

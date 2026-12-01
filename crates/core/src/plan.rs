@@ -14,7 +14,7 @@
 //!
 //! | Route | Graph |
 //! |---|---|
-//! | Easy | Answer(cheapest) → Stop |
+//! | Easy | Answer(cheapest) → SelfCheck(cheapest, 1 vote) → Stop |
 //! | Moderate | Retrieve → Answer(cheapest) → SelfCheck(cheapest, 3 samples) → Stop |
 //! | HighRisk | Retrieve → Answer(2nd cheapest) → Verify(3rd cheapest, else the cheapest: see [`verifier_tier`]) → DoseGate → Stop |
 //!
@@ -43,7 +43,7 @@
 //! answering tier itself.
 //!
 //! ```text
-//! Easy     = Answer T1 (0.015238)                         + reserve T3 (0.030476) = ₹0.045713
+//! Easy     = Answer T1 + 1 SelfCheck T1 = 2 × 0.015238 = 0.030476 + reserve T3   = ₹0.060951
 //! Moderate = Answer T1 + 3 SelfCheck T1 = 4 × 0.015238 = 0.060951 + reserve T3   = ₹0.091427
 //! HighRisk = Answer T3 (0.030476) + Verify T1 (0.015238) = 0.045714 + retry T3   = ₹0.076189
 //! ```
@@ -66,6 +66,9 @@ use crate::estimator::{Estimate, Route};
 pub const RETRIEVE_K: usize = 5;
 /// Extra answers drawn by the SelfCheck node for the agreement vote.
 pub const SELF_CHECK_SAMPLES: u32 = 3;
+/// Judge votes on the Easy route: one cheap check, so a confident-sounding
+/// wrong fact (e.g. "Punjab wheat is a kharif crop") can still escalate.
+pub const EASY_CHECK_SAMPLES: u32 = 1;
 /// Prompt tokens assumed per model call when budgeting.
 pub const EST_TOKENS_IN: u64 = 600;
 /// Output tokens (reasoning included) assumed per model call when budgeting.
@@ -218,7 +221,7 @@ pub fn call_estimate_inr(settings: &Settings, tier: &str) -> f64 {
 /// # use kisanroute_core::{estimator::estimate, plan::plan_for, Settings};
 /// # fn demo(settings: &Settings) {
 /// let plan = plan_for(&estimate("What is the sowing time for wheat in Punjab?"), settings);
-/// assert_eq!(plan.nodes.len(), 2); // Answer → Stop
+/// assert_eq!(plan.nodes.len(), 3); // Answer → SelfCheck → Stop
 /// # }
 /// ```
 pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
@@ -233,7 +236,14 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
 
     let (kinds, answer_rung): (Vec<NodeKind>, usize) = match est.route {
         Route::Easy => (
-            vec![NodeKind::Answer { tier: tier_at(0) }, NodeKind::Stop],
+            vec![
+                NodeKind::Answer { tier: tier_at(0) },
+                NodeKind::SelfCheck {
+                    tier: tier_at(0),
+                    samples: EASY_CHECK_SAMPLES,
+                },
+                NodeKind::Stop,
+            ],
             0,
         ),
         Route::Moderate => (

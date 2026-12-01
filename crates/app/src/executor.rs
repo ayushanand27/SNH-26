@@ -52,7 +52,7 @@ pub const JUDGE_MAX_TOKENS: u32 = 600;
 pub const REASONING_EFFORT: &str = "low";
 
 const SYSTEM_ANSWER: &str = "You are KisanRoute, an agricultural advisor for Indian smallholder \
-farmers. Answer in plain English in at most 120 words. Be specific and practical. If you recommend \
+farmers. Answer in plain English in at most 80 words, as short bullet points, with no tables. Be specific and practical. If you recommend \
 a pesticide, name the active ingredient and formulation and give the dose per hectare (or per litre \
 of water) exactly as on the product label, and name the crop. Write every amount with its basis (for example '100-125 ml per hectare' or '0.2 ml per litre of water'), never a bare '100 ml', and do not show unit-conversion arithmetic. If unsure, tell the farmer to contact \
 the local KVK or the Kisan Call Centre (1800-180-1551).";
@@ -144,7 +144,7 @@ pub struct Trace {
 impl Trace {
     /// True when an answer reached the farmer with a dose the gate would block.
     pub fn unchecked_unsafe_dose_shown(&self) -> bool {
-        self.policy != "routed" && self.gate.as_ref().is_some_and(|g| g.verdict.blocks())
+        self.policy.starts_with("fixed:T") && self.gate.as_ref().is_some_and(|g| g.verdict.blocks())
     }
 }
 
@@ -344,10 +344,36 @@ impl Totals {
 /// Fails if the plan has a cycle, a tier is missing from `config.toml`, or
 /// every model provider fails.
 pub async fn run(ctx: &Ctx, question: &str) -> anyhow::Result<Trace> {
-    let started = Instant::now();
-    let qid = qid_for(question);
     let est = estimate(question);
     let plan = plan_for(&est, &ctx.settings);
+    run_plan(ctx, question, est, plan, "routed").await
+}
+
+/// The like-for-like fixed baseline: the HighRisk graph (retrieve, T3 answer,
+/// verify, dose gate) for **every** question, whatever its risk.
+///
+/// This is what a fixed pipeline must do to be as safe as the router, so it
+/// is the fair comparison for cost and latency.
+///
+/// # Errors
+/// As [`run`].
+pub async fn run_fixed_safe(ctx: &Ctx, question: &str) -> anyhow::Result<Trace> {
+    let mut est = estimate(question);
+    est.route = kisanroute_core::estimator::Route::HighRisk;
+    let plan = plan_for(&est, &ctx.settings);
+    run_plan(ctx, question, est, plan, "fixed:safe").await
+}
+
+/// Walk `plan` for `question` and record the trace under `policy`.
+async fn run_plan(
+    ctx: &Ctx,
+    question: &str,
+    est: Estimate,
+    plan: Plan,
+    policy: &str,
+) -> anyhow::Result<Trace> {
+    let started = Instant::now();
+    let qid = qid_for(question);
     let ladder = escalation_ladder(&ctx.settings);
     let order = plan.topo_order()?;
 
@@ -540,7 +566,7 @@ pub async fn run(ctx: &Ctx, question: &str) -> anyhow::Result<Trace> {
 
     Ok(finish(
         question,
-        "routed".into(),
+        policy.to_string(),
         est,
         plan,
         t.events,

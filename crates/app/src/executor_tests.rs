@@ -39,13 +39,13 @@ fn offline_ctx() -> Ctx {
 }
 
 #[tokio::test]
-async fn easy_question_makes_one_cheap_call_and_stops() {
+async fn easy_question_makes_one_cheap_answer_and_one_vote() {
     let ctx = offline_ctx();
     let t = run(&ctx, DEMO_QUESTIONS[0]).await.unwrap();
     assert_eq!(t.estimate.route, Route::Easy);
-    assert_eq!(t.path, vec!["T1".to_string()]);
-    assert_eq!(t.calls, 1);
-    assert!(!t.escalated);
+    assert_eq!(t.path.first().map(String::as_str), Some("T1"));
+    // Answer + 1 vote, plus one escalation call if the vote said no.
+    assert_eq!(t.calls, if t.escalated { 3 } else { 2 });
     assert!(t.total_inr > 0.0);
 }
 
@@ -101,4 +101,13 @@ fn saving_worked_example() {
 fn judge_reason_drops_the_answer_line() {
     assert_eq!(judge_reason("Dose too high.\nAnswer: B"), "Dose too high.");
     assert_eq!(judge_reason("Answer: B"), "the reviewer gave no reason");
+}
+
+#[tokio::test]
+async fn fixed_safe_runs_the_high_risk_graph_for_an_easy_question() {
+    let ctx = offline_ctx();
+    let t = run_fixed_safe(&ctx, DEMO_QUESTIONS[0]).await.unwrap();
+    assert_eq!(t.policy, "fixed:safe");
+    assert_eq!(t.path.first().map(String::as_str), Some("T3"));
+    assert!(t.gate.is_some());
 }
