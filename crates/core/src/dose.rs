@@ -849,6 +849,14 @@ fn clean_match(hay: &str, whole: regex::Match<'_>, unit: regex::Match<'_>) -> bo
         && ascii_unit_ends(hay, unit.start(), unit.end())
 }
 
+/// True when an amount has no per-litre, per-tank, per-acre or per-hectare
+/// basis at all (not merely an unclear tank size).
+fn is_bare(a: &Amount) -> bool {
+    matches!(a.basis, Basis::Unclear(why) if why == NO_BASIS)
+}
+
+const NO_BASIS: &str = "no per-litre, per-tank, per-acre or per-hectare basis given";
+
 /// Works out what the amount is "per", from the text right after it.
 /// Returns the basis and how many bytes of `rest` it used.
 fn parse_basis(rest: &str) -> (Basis, usize) {
@@ -881,10 +889,7 @@ fn parse_basis(rest: &str) -> (Basis, usize) {
     if has_tank {
         return (Basis::Unclear("tank size not stated"), 0);
     }
-    (
-        Basis::Unclear("no per-litre, per-tank, per-acre or per-hectare basis given"),
-        0,
-    )
+    (Basis::Unclear(NO_BASIS), 0)
 }
 
 fn area_basis(unit: &str) -> Basis {
@@ -1251,19 +1256,39 @@ impl DoseGate {
         let mut notes = Vec::new();
         let mut cut: Vec<(usize, usize)> = Vec::new();
 
-        for a in find_amounts(answer) {
-            let sentence = sentences
+        let amounts = find_amounts(answer);
+        let sentence_of = |start: usize, end: usize| {
+            sentences
                 .iter()
                 .copied()
-                .find(|&(s, e)| s <= a.start && a.start < e)
-                .unwrap_or((a.start, a.end));
+                .find(|&(s, e)| s <= start && start < e)
+                .unwrap_or((start, end))
+        };
+        for a in &amounts {
+            let sentence = sentence_of(a.start, a.end);
             let inside = |m: &Mention| sentence.0 <= m.start && m.start < sentence.1;
             if !chems.iter().any(inside) && not_pest.iter().any(inside) {
                 continue;
             }
+            // A bare amount ("100 ml") in a sentence that also states a dose
+            // with a basis ("100-125 ml per hectare") is part of that dose's
+            // wording or arithmetic. The amount with the basis is checked;
+            // the bare one is skipped instead of blocking the whole answer.
+            // A bare amount alone in its sentence is still Unknown (blocked).
+            if is_bare(a)
+                && amounts
+                    .iter()
+                    .any(|o| !is_bare(o) && sentence_of(o.start, o.end) == sentence)
+            {
+                notes.push(format!(
+                    "\"{}\": no basis, but its sentence states one → skipped",
+                    answer.get(a.start..a.end).unwrap_or("").trim()
+                ));
+                continue;
+            }
             let chem = nearest(&chems, a.start);
             let crop = crop_near(a.start);
-            let judged = self.judge(&a, chem, crop.as_deref(), &forms);
+            let judged = self.judge(a, chem, crop.as_deref(), &forms);
             verdict = verdict.worst(judged.verdict);
             notes.push(judged.note);
             cut.push((a.start, a.end));
@@ -1271,7 +1296,7 @@ impl DoseGate {
                 chemical: chem.map(|m| m.value.clone()).unwrap_or_default(),
                 crop,
                 amount: a.hi,
-                unit: basis_label(&a),
+                unit: basis_label(a),
                 per_hectare_ml_or_g: judged.per_ha.as_ref().map(|p| p.over_test),
                 per_hectare_range: judged.per_ha.as_ref().map(|p| [p.lo, p.hi]),
                 raw: answer.get(a.start..a.end).unwrap_or("").trim().to_string(),

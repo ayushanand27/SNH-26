@@ -721,3 +721,36 @@ fn shipped_table_checks_common_brand_answers() {
         assert_eq!(out.verdict, want, "{answer}: {}", out.explanation);
     }
 }
+
+#[test]
+fn bare_amount_is_skipped_when_its_sentence_has_a_basis() {
+    let g = real_gate_for_bare_test();
+    let out = g.check(
+        "For cotton use imidacloprid 17.8% SL at 100-125 ml per hectare; check: 100 ml ÷ 500 = 0.2.",
+        Some("cotton"),
+        "HELP",
+    );
+    assert_eq!(out.verdict, Verdict::Safe, "{}", out.explanation);
+    assert!(out.explanation.contains("skipped"));
+}
+
+#[test]
+fn bare_amount_alone_in_its_sentence_still_blocks() {
+    let g = real_gate_for_bare_test();
+    let out = g.check(
+        "Use imidacloprid 17.8% SL at 100-125 ml per hectare. For cotton, mix 100 ml of imidacloprid.",
+        Some("cotton"),
+        "HELP",
+    );
+    assert_eq!(out.verdict, Verdict::Unknown, "{}", out.explanation);
+    assert!(out.shown_answer.contains("HELP"));
+}
+
+fn real_gate_for_bare_test() -> DoseGate {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    DoseGate::load(
+        &root.join("data/dose_table.csv"),
+        &root.join("data/aliases.csv"),
+    )
+    .unwrap()
+}
