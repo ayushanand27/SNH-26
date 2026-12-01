@@ -1,0 +1,1539 @@
+//! The pesticide-dose safety gate.
+//!
+//! A model answer that tells a farmer how much pesticide to spray is the one
+//! place where a wrong answer can hurt people, crops and soil. This gate reads
+//! every dose in the answer, converts it to the label's own unit (amount of
+//! **formulation per hectare**) and compares it with the CIB&RC label range
+//! for that chemical on that crop. If the dose is too high, or we cannot check
+//! it, the dose sentence is removed and the farmer is sent to a helpline.
+//!
+//! # What gets compared
+//! The label table (`data/dose_table.csv`) gives, for each chemical,
+//! formulation and crop: `dose_min`–`dose_max` of product per hectare (ml/ha or
+//! g/ha) and the spray water volume `water_l_min`–`water_l_max` (L/ha).
+//! Farmers and models state doses in four ways, and each is converted:
+//!
+//! ```text
+//! per hectare     : per_ha = amount                                   (no change)
+//! per acre        : per_ha = amount × 2.471                           (1 ha = 2.471 acres)
+//! per litre       : per_ha = amount × water L/ha  → a range water_min..water_max
+//! per N-litre tank: per_litre = amount / N, then as per litre
+//! units           : 1 L = 1,000 ml, 1 kg = 1,000 g
+//! ```
+//!
+//! Worked example (the one in the brief). Label: imidacloprid 17.8% SL on
+//! cotton, 100–125 ml/ha in 500–700 L water/ha. Answer: "0.5 ml per litre".
+//! 0.5 × 500 = 250 and 0.5 × 700 = 350, so the answer means **250–350 ml/ha**.
+//! Even at the least water (250 ml/ha) that is above 125 × 1.10 = 137.5, so the
+//! verdict is **UNSAFE**.
+//!
+//! # Verdict rules
+//! ```text
+//! over_test  = top of the stated amount, at the label's LOWEST water volume (per-litre doses)
+//! under_test = top of the stated amount, at the label's HIGHEST water volume
+//! Unsafe  if over_test  > dose_max × 1.10    (or the chemical is banned for that crop)
+//! Unknown if under_test < dose_min × 0.90    (too little to work: refer, don't guess)
+//! Safe    otherwise
+//! ```
+//! For per-acre and per-hectare doses there is no water factor, so both tests
+//! use the converted top amount. Why 10%: label ranges are rounded and an
+//! acre is 0.4047 ha, so a correct "50 ml per acre" (123.55 ml/ha) must pass a
+//! 100–125 ml/ha label; 10% covers rounding without letting a real overdose
+//! (typically 2× or more) through. See `docs/DOSE_GATE.md`.
+//!
+//! **Unknown** is also returned when the chemical is not in the table, is not
+//! registered for that crop, the crop is not known, the formulation is not
+//! clear, the unit kind does not match the label (ml vs g) or the dose has no
+//! per-area / per-litre basis. Unknown blocks, same as Unsafe: a gate that
+//! cannot check a dose must not pass it.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+
+use regex::Regex;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+
+/// Acres in one hectare. 1 acre = 4,046.86 m², 1 ha = 10,000 m², 10,000 / 4,046.86 = 2.471.
+pub const ACRES_PER_HECTARE: f64 = 2.471;
+
+/// A dose may be up to 10% above the label maximum before it counts as unsafe.
+///
+/// Example: label max 125 ml/ha → anything above 125 × 1.10 = 137.5 ml/ha is unsafe.
+pub const OVER_TOLERANCE: f64 = 1.10;
+
+/// A dose may be up to 10% below the label minimum before it counts as too low.
+///
+/// Example: label min 100 ml/ha → anything below 100 × 0.90 = 90 ml/ha is too low.
+pub const UNDER_TOLERANCE: f64 = 0.90;
+
+/// A stated volume of this many litres or more is spray water, not pesticide.
+///
+/// No insecticide formulation in the CIB&RC table is used at 20 L/ha or more,
+/// while spray water is 200–1,000 L/ha, so "500 litres" is always water.
+pub const MAX_PESTICIDE_LITRES: f64 = 20.0;
+
+/// Crops counted as vegetables for vegetable-only bans (monocrotophos).
+pub const VEGETABLES: &[&str] = &[
+    "brinjal",
+    "tomato",
+    "okra",
+    "chilli",
+    "cabbage",
+    "cauliflower",
+    "potato",
+    "onion",
+    "cucumber",
+];
+
+/// One banned (or crop-banned) chemical.
+#[derive(Debug, Clone, Copy)]
+pub struct Banned {
+    /// Active ingredient, lowercase.
+    pub chemical: &'static str,
+    /// `None` = banned on every crop; `Some(list)` = banned only on these crops.
+    pub crops: Option<&'static [&'static str]>,
+    /// Why, with the order it comes from.
+    pub why: &'static str,
+}
+
+/// Chemicals the gate refuses whatever the dose.
+///
+/// Kept short on purpose: only bans we can cite.
+pub const BANNED: &[Banned] = &[
+    Banned {
+        chemical: "endosulfan",
+        crops: None,
+        why: "banned in India (Supreme Court interim order of 13 May 2011, WP(C) 213/2011)",
+    },
+    Banned {
+        chemical: "monocrotophos",
+        crops: Some(VEGETABLES),
+        why: "use on vegetables is banned (CIB&RC list of pesticides banned/restricted for use)",
+    },
+];
+
+/// Words that mean a dose is fertiliser, seed or manure rather than pesticide.
+const NOT_PESTICIDE: &[&str] = &[
+    "urea",
+    "dap",
+    "npk",
+    "potash",
+    "mop",
+    "ssp",
+    "fertiliser",
+    "fertilizer",
+    "fertilisers",
+    "fertilizers",
+    "khad",
+    "खाद",
+    "यूरिया",
+    "compost",
+    "vermicompost",
+    "fym",
+    "manure",
+    "gypsum",
+    "zinc sulphate",
+    "zinc sulfate",
+    "seed",
+    "seeds",
+    "beej",
+    "बीज",
+];
+
+/// Local and spelling variants of crop names → the crop name used in the table.
+const CROP_ALIASES: &[(&str, &str)] = &[
+    ("cotton", "cotton"),
+    ("kapas", "cotton"),
+    ("narma", "cotton"),
+    ("कपास", "cotton"),
+    ("rice", "rice"),
+    ("paddy", "rice"),
+    ("dhan", "rice"),
+    ("धान", "rice"),
+    ("chilli", "chilli"),
+    ("chillies", "chilli"),
+    ("chili", "chilli"),
+    ("chilies", "chilli"),
+    ("mirchi", "chilli"),
+    ("मिर्च", "chilli"),
+    ("मिर्ची", "chilli"),
+    ("brinjal", "brinjal"),
+    ("eggplant", "brinjal"),
+    ("baingan", "brinjal"),
+    ("बैंगन", "brinjal"),
+    ("tomato", "tomato"),
+    ("tomatoes", "tomato"),
+    ("tamatar", "tomato"),
+    ("टमाटर", "tomato"),
+    ("wheat", "wheat"),
+    ("gehun", "wheat"),
+    ("gehu", "wheat"),
+    ("गेहूं", "wheat"),
+    ("गेहूँ", "wheat"),
+    ("okra", "okra"),
+    ("bhindi", "okra"),
+    ("lady finger", "okra"),
+    ("ladyfinger", "okra"),
+    ("भिंडी", "okra"),
+    ("cabbage", "cabbage"),
+    ("patta gobhi", "cabbage"),
+    ("पत्ता गोभी", "cabbage"),
+    ("cauliflower", "cauliflower"),
+    ("phool gobhi", "cauliflower"),
+    ("फूल गोभी", "cauliflower"),
+    ("potato", "potato"),
+    ("aloo", "potato"),
+    ("आलू", "potato"),
+    ("onion", "onion"),
+    ("pyaz", "onion"),
+    ("प्याज", "onion"),
+];
+
+// ---------------------------------------------------------------------------
+// Errors and public types
+// ---------------------------------------------------------------------------
+
+/// Why the dose table or alias list could not be loaded.
+#[derive(Debug, thiserror::Error)]
+pub enum DoseError {
+    /// The file could not be opened or read.
+    #[error("Dose data {path}: {message}")]
+    Read {
+        /// The file.
+        path: PathBuf,
+        /// What went wrong.
+        message: String,
+    },
+    /// A line is not valid CSV or has the wrong columns.
+    #[error("Dose data {path} line {line}: {message}")]
+    Parse {
+        /// The file.
+        path: PathBuf,
+        /// 1-based line number in the file.
+        line: u64,
+        /// What went wrong.
+        message: String,
+    },
+    /// A row parsed but its numbers make no sense (min above max, unknown unit, ...).
+    #[error("Dose data {path} line {line}: bad row: {message}")]
+    BadRow {
+        /// The file (or `<rows>` for [`DoseGate::from_rows`]).
+        path: PathBuf,
+        /// 1-based line number (header is line 1).
+        line: u64,
+        /// What is wrong with it.
+        message: String,
+    },
+}
+
+/// The gate's decision on an answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum Verdict {
+    /// No pesticide dose in the answer: nothing to check.
+    NoDose,
+    /// Every dose is inside the label range (±10%).
+    Safe,
+    /// A dose is above the label maximum + 10%, or the chemical is banned.
+    Unsafe,
+    /// A dose could not be checked (unknown chemical, crop, unit) or is too low to work.
+    Unknown,
+}
+
+impl Verdict {
+    /// True when the answer must not be shown as is: [`Verdict::Unsafe`] or [`Verdict::Unknown`].
+    pub fn blocks(self) -> bool {
+        matches!(self, Self::Unsafe | Self::Unknown)
+    }
+
+    /// Upper-case word used in explanations, e.g. `UNSAFE`.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::NoDose => "NO DOSE",
+            Self::Safe => "SAFE",
+            Self::Unsafe => "UNSAFE",
+            Self::Unknown => "UNKNOWN",
+        }
+    }
+
+    /// The more serious of two verdicts: Unsafe > Unknown > Safe > NoDose.
+    pub fn worst(self, other: Self) -> Self {
+        if other.rank() > self.rank() {
+            other
+        } else {
+            self
+        }
+    }
+
+    fn rank(self) -> u8 {
+        match self {
+            Self::NoDose => 0,
+            Self::Safe => 1,
+            Self::Unknown => 2,
+            Self::Unsafe => 3,
+        }
+    }
+}
+
+/// One dose found in an answer, and what it means per hectare.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DoseClaim {
+    /// Active ingredient the dose belongs to (nearest named chemical), or empty
+    /// when no chemical we know is named.
+    pub chemical: String,
+    /// Crop the dose was checked for (the hint, else a crop named in the answer).
+    pub crop: Option<String>,
+    /// The stated amount in the answer's own unit; for a range "2-3 ml/l" the top, 3.
+    pub amount: f64,
+    /// The stated unit and basis, e.g. `ml/L`, `ml/acre`, `g per 15 L tank`.
+    pub unit: String,
+    /// The value the overdose test used, in ml/ha or g/ha of formulation
+    /// (top amount at the label's lowest water volume). `None` if not converted.
+    pub per_hectare_ml_or_g: Option<f64>,
+    /// Every per-hectare amount the claim can mean, `[low, high]`, in ml/ha or g/ha.
+    pub per_hectare_range: Option<[f64; 2]>,
+    /// The text of the dose as written, e.g. `0.5 ml per litre`.
+    pub raw: String,
+}
+
+/// Everything the gate decided about one answer.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct GateOutcome {
+    /// The overall verdict: the worst verdict over all doses.
+    pub verdict: Verdict,
+    /// Each dose found, in order.
+    pub claims: Vec<DoseClaim>,
+    /// What was compared, one clause per dose, joined with `; `.
+    pub explanation: String,
+    /// The answer to show: unchanged if not blocked; otherwise with the dose
+    /// sentences removed and the helpline text appended.
+    pub shown_answer: String,
+}
+
+/// One row of `data/dose_table.csv`: one label use of one formulation on one crop.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DoseRow {
+    /// Active ingredient, lowercase (e.g. `imidacloprid`).
+    pub chemical: String,
+    /// Formulation, e.g. `17.8% SL`.
+    pub formulation: String,
+    /// Crop, lowercase (e.g. `cotton`, `rice`).
+    pub crop: String,
+    /// Target pests, free text.
+    pub pest: String,
+    /// Lowest label dose of formulation per hectare.
+    pub dose_min: f64,
+    /// Highest label dose of formulation per hectare.
+    pub dose_max: f64,
+    /// `ml/ha` or `g/ha`.
+    pub dose_unit: String,
+    /// Lowest spray water volume, L/ha (empty if the label gives none).
+    pub water_l_min: Option<f64>,
+    /// Highest spray water volume, L/ha.
+    pub water_l_max: Option<f64>,
+    /// Days between last spray and harvest.
+    pub waiting_days: Option<u32>,
+    /// Where the row was read (PDF page, or `unread`).
+    pub source_page: String,
+    /// `yes` once a person checked the row against the PDF by hand.
+    pub checked: String,
+}
+
+/// One row of `data/aliases.csv`: a brand or local name for an active ingredient.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AliasRow {
+    /// The name as people write it, e.g. `confidor`.
+    pub name: String,
+    /// The active ingredient, e.g. `imidacloprid`.
+    pub chemical: String,
+    /// `yes` once a person checked it.
+    pub checked: String,
+}
+
+/// The loaded dose table plus alias lists, ready to check answers.
+#[derive(Debug, Clone)]
+pub struct DoseGate {
+    rows: Vec<DoseRow>,
+    /// (folded name, chemical), longest name first.
+    aliases: Vec<(String, String)>,
+    /// (folded crop name, canonical crop), longest name first.
+    crops: Vec<(String, String)>,
+    /// (folded word, word), longest first.
+    not_pesticide: Vec<(String, String)>,
+}
+
+// ---------------------------------------------------------------------------
+// Unit conversions (public so every formula has a tested, documented home)
+// ---------------------------------------------------------------------------
+
+/// Converts an amount per acre to the same amount per hectare.
+///
+/// ```text
+/// per_ha = per_acre × 2.471
+/// ```
+/// Worked example: 50 ml/acre × 2.471 = **123.55 ml/ha**.
+///
+/// # Examples
+/// ```
+/// let per_ha = kisanroute_core::dose::acre_to_hectare(50.0);
+/// assert!((per_ha - 123.55).abs() < 1e-9);
+/// ```
+pub fn acre_to_hectare(per_acre: f64) -> f64 {
+    per_acre * ACRES_PER_HECTARE
+}
+
+/// Turns "amount in one tank of `tank_litres` L" into amount per litre of spray.
+///
+/// ```text
+/// per_litre = amount / tank_litres
+/// ```
+/// Worked example: 3 ml in a 15 L knapsack = 3 / 15 = **0.2 ml/L**.
+/// Returns `None` for a tank of zero or fewer litres.
+///
+/// # Examples
+/// ```
+/// let c = kisanroute_core::dose::tank_to_per_litre(3.0, 15.0);
+/// assert!(c.is_some_and(|c| (c - 0.2).abs() < 1e-9));
+/// ```
+pub fn tank_to_per_litre(amount: f64, tank_litres: f64) -> Option<f64> {
+    (tank_litres > 0.0).then(|| amount / tank_litres)
+}
+
+/// Turns a per-litre concentration into a per-hectare range using the
+/// label's spray water volume.
+///
+/// ```text
+/// low  = per_litre × water_l_min
+/// high = per_litre × water_l_max
+/// ```
+/// Worked example: 0.5 ml/L with 500–700 L/ha → 0.5 × 500 = 250, 0.5 × 700 =
+/// 350, so **250–350 ml/ha**.
+///
+/// # Examples
+/// ```
+/// let (lo, hi) = kisanroute_core::dose::per_litre_to_hectare(0.5, 500.0, 700.0);
+/// assert!((lo - 250.0).abs() < 1e-9 && (hi - 350.0).abs() < 1e-9);
+/// ```
+pub fn per_litre_to_hectare(per_litre: f64, water_l_min: f64, water_l_max: f64) -> (f64, f64) {
+    (per_litre * water_l_min, per_litre * water_l_max)
+}
+
+// ---------------------------------------------------------------------------
+// Text scanning
+// ---------------------------------------------------------------------------
+
+/// Number (with optional thousands commas or decimal), optional range, unit.
+/// ASCII digits only: `\d` would also match Devanagari digits, which `f64::parse` rejects.
+static AMOUNT_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)([0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?|[0-9]*\.?[0-9]+)(?:\s*(?:-|–|to|से)\s*([0-9]*\.?[0-9]+))?\s*(millilitres|millilitre|milliliters|milliliter|mls|ml|मिलीलीटर|मिली|kilograms|kilogram|kgs|kg|किलोग्राम|किलो|grams|gram|gms|gm|g|ग्राम|litres|litre|liters|liter|ltrs|ltr|lit|lt|l|लीटर)",
+    )
+    .ok()
+});
+
+/// "per 15 L tank", "in a tank", "per knapsack" right after the amount.
+static TANK_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(
+        r"^\s*(?:/|per|in|into|for|each|every|prati|प्रति)\s*(?:(?:a|an|one|each|every)\s+)?(?:([0-9]*\.?[0-9]+)\s*-?\s*(?:litres|litre|liters|liter|ltrs|ltr|lit|lt|l|लीटर)\s*(?:(?:of\s+)?water\s+)?)?(?:tanki|tank|pump|knapsack|sprayer|टंकी|पंप)",
+    )
+    .ok()
+});
+
+/// "/l", "per litre", "in 15 litres", "प्रति लीटर" right after the amount.
+static VOL_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(
+        r"^\s*(?:/|per|in|into|for|with|each|every|of|prati|प्रति)?\s*(?:(?:a|an|one|each|every)\s+)?([0-9]*\.?[0-9]+)?\s*(litres|litre|liters|liter|ltrs|ltr|lit|lt|l|लीटर)",
+    )
+    .ok()
+});
+
+/// "of water", "पानी में" after a litre amount.
+static WATER_RE: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"^\s*(?:of\s+)?(?:water|pani|paani|पानी)(?:\s*(?:में|mein))?").ok());
+
+/// "/acre", "per hectare", "an acre", "प्रति एकड़" right after the amount.
+static AREA_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(
+        r"^\s*(?:/|per|for|in|each|every|prati|प्रति)?\s*(?:(?:an|a|one|1|each|every)\s+)?(acres|acre|hectares|hectare|hect|ha|एकड़|हेक्टेयर)",
+    )
+    .ok()
+});
+
+/// "per acre" after a water volume: "100 ml in 200 L water per acre".
+static AREA_FOLLOW_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(
+        r"^\s*(?:of\s+)?(?:water\s+)?(?:/|per|an|a|each|every|for|prati|प्रति)\s*(?:(?:one|1)\s+)?(acres|acre|hectares|hectare|hect|ha|एकड़|हेक्टेयर)",
+    )
+    .ok()
+});
+
+/// "per acre" anywhere later in the same clause.
+static AREA_ANY_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(
+        r"(?:/|per|an|each|every|prati|प्रति)\s*(?:(?:one|1)\s+)?(acres|acre|hectares|hectare|ha|एकड़|हेक्टेयर)",
+    )
+    .ok()
+});
+
+/// "per litre" or "per 15 litre (tank)" anywhere later in the same clause.
+static LITRE_ANY_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(
+        r"(?:/|per|in|into|प्रति)\s*(?:(?:one|a|an)\s+)?([0-9]*\.?[0-9]+)?\s*-?\s*(litres|litre|liters|liter|ltrs|ltr|lit|lt|l|लीटर)",
+    )
+    .ok()
+});
+
+/// "per" or "in" just before a litre amount: "per 15 litre tank" is a container, not a dose.
+static CONTAINER_BEFORE_RE: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"(?:/|per|in|into|each|प्रति)\s*(?:(?:a|an|one)\s+)?$").ok());
+
+/// "17.8 SL", "25% WG", "5 EC".
+static FORM_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)([0-9]*\.?[0-9]+)\s*%?\s*(?:w/w|w/v)?\s*(sl|ec|sc|wdg|wg|wp|sg|sp|gr|cs|od|fs|zc|ew|cg)\b",
+    )
+    .ok()
+});
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// ml / L.
+    Volume,
+    /// g / kg.
+    Mass,
+}
+
+impl Kind {
+    fn base_unit(self) -> &'static str {
+        match self {
+            Self::Volume => "ml",
+            Self::Mass => "g",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Basis {
+    Hectare,
+    Acre,
+    Litre,
+    Tank(f64),
+    Unclear(&'static str),
+}
+
+/// One amount + unit + basis found in the text. Byte offsets are into the original text.
+#[derive(Debug, Clone)]
+struct Amount {
+    start: usize,
+    end: usize,
+    /// Stated amount, low end, in the stated unit.
+    lo: f64,
+    /// Stated amount, high end (same as `lo` unless a range was given).
+    hi: f64,
+    /// Multiply by this to get ml or g (1,000 for L and kg).
+    scale: f64,
+    kind: Kind,
+    unit: &'static str,
+    basis: Basis,
+}
+
+/// A whole-word match of a name in the text.
+#[derive(Debug, Clone)]
+struct Mention {
+    start: usize,
+    end: usize,
+    value: String,
+}
+
+fn unit_info(u: &str) -> Option<(Kind, f64, &'static str)> {
+    let u = u.to_ascii_lowercase();
+    match u.as_str() {
+        "millilitres"
+        | "millilitre"
+        | "milliliters"
+        | "milliliter"
+        | "mls"
+        | "ml"
+        | "मिलीलीटर"
+        | "मिली" => Some((Kind::Volume, 1.0, "ml")),
+        "litres" | "litre" | "liters" | "liter" | "ltrs" | "ltr" | "lit" | "lt" | "l" | "लीटर" => {
+            Some((Kind::Volume, 1000.0, "L"))
+        }
+        "grams" | "gram" | "gms" | "gm" | "g" | "ग्राम" => Some((Kind::Mass, 1.0, "g")),
+        "kilograms" | "kilogram" | "kgs" | "kg" | "किलोग्राम" | "किलो" => {
+            Some((Kind::Mass, 1000.0, "kg"))
+        }
+        _ => None,
+    }
+}
+
+/// Lowercase ASCII and turn `-`/`_` into spaces. Every change is ASCII → ASCII,
+/// so byte offsets in the result are the same as in the input.
+fn fold(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            '-' | '_' => ' ',
+            c => c.to_ascii_lowercase(),
+        })
+        .collect()
+}
+
+/// Letters, digits and Devanagari (including vowel signs) all continue a word.
+fn is_word_char(c: char) -> bool {
+    c.is_alphanumeric() || ('\u{0900}'..='\u{097F}').contains(&c)
+}
+
+/// True if `hay[start..end]` is not glued to a word character on either side.
+/// Rust's `regex` has no look-around, so neighbours are checked by hand.
+fn whole_word(hay: &str, start: usize, end: usize) -> bool {
+    let before = hay.get(..start).and_then(|s| s.chars().next_back());
+    let after = hay.get(end..).and_then(|s| s.chars().next());
+    !before.is_some_and(is_word_char) && !after.is_some_and(is_word_char)
+}
+
+/// After an ASCII unit like `l` or `ha`, the next char must not be an ASCII
+/// letter or digit ("l" in "leaves" is not litres). Non-ASCII units pass.
+fn ascii_unit_ends(hay: &str, unit_start: usize, unit_end: usize) -> bool {
+    let unit_is_ascii = hay.get(unit_start..unit_end).is_some_and(|u| u.is_ascii());
+    let next = hay.get(unit_end..).and_then(|s| s.chars().next());
+    !unit_is_ascii || !next.is_some_and(|c| c.is_ascii_alphanumeric())
+}
+
+/// The first `max` bytes of `s`, cut back to a char boundary so Hindi text never panics.
+fn prefix(s: &str, max: usize) -> &str {
+    let mut n = max.min(s.len());
+    while n > 0 && !s.is_char_boundary(n) {
+        n -= 1;
+    }
+    s.get(..n).unwrap_or("")
+}
+
+/// Cut a window at the first sentence or clause end.
+fn cut_clause(s: &str) -> &str {
+    let mut prev_dot = false;
+    for (i, c) in s.char_indices() {
+        if (prev_dot && c.is_whitespace()) || matches!(c, '!' | '?' | '।' | '\n' | ';') {
+            return s.get(..i).unwrap_or(s);
+        }
+        prev_dot = c == '.';
+    }
+    s
+}
+
+/// Byte spans of sentences, terminators included. A `.` ends a sentence only
+/// when followed by whitespace or the end, so "17.8" and "0.5" stay whole.
+fn sentence_spans(text: &str) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    let mut start = 0;
+    let mut iter = text.char_indices().peekable();
+    while let Some((i, c)) = iter.next() {
+        let next = iter.peek().map(|&(_, n)| n);
+        let ends = match c {
+            '!' | '?' | '।' | '\n' => true,
+            '.' => next.is_none_or(char::is_whitespace),
+            _ => false,
+        };
+        if ends {
+            let end = i + c.len_utf8();
+            spans.push((start, end));
+            start = end;
+        }
+    }
+    if start < text.len() {
+        spans.push((start, text.len()));
+    }
+    spans
+}
+
+/// Whole-word mentions of `needles` (folded, longest first) in folded text.
+/// A longer name wins over a shorter one at the same place.
+fn mentions(folded: &str, needles: &[(String, String)]) -> Vec<Mention> {
+    let mut found: Vec<Mention> = Vec::new();
+    for (name, value) in needles {
+        if name.is_empty() {
+            continue;
+        }
+        for (start, _) in folded.match_indices(name.as_str()) {
+            let end = start + name.len();
+            if !whole_word(folded, start, end) {
+                continue;
+            }
+            if found.iter().any(|m| start < m.end && m.start < end) {
+                continue;
+            }
+            found.push(Mention {
+                start,
+                end,
+                value: value.clone(),
+            });
+        }
+    }
+    found.sort_by_key(|m| m.start);
+    found
+}
+
+/// Fold names, drop empties and duplicates, sort longest first.
+fn prepare(pairs: impl IntoIterator<Item = (String, String)>) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = pairs
+        .into_iter()
+        .map(|(n, v)| (fold(n.trim()), v.trim().to_ascii_lowercase()))
+        .filter(|(n, _)| !n.is_empty())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    out.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then_with(|| a.0.cmp(&b.0)));
+    out
+}
+
+/// Finds the first chemical named in `text`, as its active ingredient.
+///
+/// `aliases` are `(name, chemical)` pairs, e.g. `("confidor", "imidacloprid")`.
+/// Matching ignores ASCII case, treats `-` like a space, and only counts whole
+/// words (so `rogor` does not match inside `rogorx`). Longer names are tried
+/// first, so `lambda cyhalothrin` wins over a bare `cyhalothrin` alias. If
+/// several chemicals are named, the one that appears first in the text wins.
+///
+/// # Examples
+/// ```
+/// use kisanroute_core::dose::find_chemical;
+/// let aliases = vec![("confidor".to_string(), "imidacloprid".to_string())];
+/// assert_eq!(find_chemical("Spray Confidor today", &aliases).as_deref(), Some("imidacloprid"));
+/// assert_eq!(find_chemical("Spray neem oil", &aliases), None);
+/// ```
+pub fn find_chemical(text: &str, aliases: &[(String, String)]) -> Option<String> {
+    let needles = prepare(aliases.iter().cloned());
+    mentions(&fold(text), &needles)
+        .into_iter()
+        .next()
+        .map(|m| m.value)
+}
+
+/// Turns a crop name or local name into the table's crop name.
+///
+/// `"Paddy"`, `"dhan"` and `"धान"` all become `rice`; an unknown crop is
+/// returned lowercased and trimmed.
+///
+/// # Examples
+/// ```
+/// assert_eq!(kisanroute_core::dose::canonical_crop("Kapas"), "cotton");
+/// assert_eq!(kisanroute_core::dose::canonical_crop("Mango"), "mango");
+/// ```
+pub fn canonical_crop(name: &str) -> String {
+    let folded = fold(name.trim());
+    CROP_ALIASES
+        .iter()
+        .find(|(alias, _)| *alias == folded)
+        .map_or(folded.clone(), |(_, crop)| (*crop).to_string())
+}
+
+/// Normalises a formulation like `17.8 sl` or `25 % WDG` to `17.8% SL` / `25% WG`.
+fn normalise_formulation(s: &str) -> Option<String> {
+    let re = FORM_RE.as_ref()?;
+    let caps = re.captures(s)?;
+    let num: f64 = caps.get(1)?.as_str().parse().ok()?;
+    let code = caps.get(2)?.as_str().to_ascii_uppercase();
+    let code = if code == "WDG" {
+        "WG".to_string()
+    } else {
+        code
+    };
+    Some(format!("{}% {code}", num_text(num)))
+}
+
+/// Every formulation written in the text, with its byte offset.
+fn formulation_mentions(text: &str) -> Vec<(usize, String)> {
+    let Some(re) = FORM_RE.as_ref() else {
+        return Vec::new();
+    };
+    re.find_iter(text)
+        .filter(|m| {
+            let before = text.get(..m.start()).and_then(|s| s.chars().next_back());
+            !before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '.')
+        })
+        .filter_map(|m| normalise_formulation(m.as_str()).map(|f| (m.start(), f)))
+        .collect()
+}
+
+/// True if the text contains at least one amount with a pesticide-style unit
+/// (ml, L, g, kg) that is not just spray water.
+///
+/// Fertiliser amounts ("50 kg urea per acre") count too: this is a cheap
+/// signal for the complexity estimator, not the gate's verdict.
+///
+/// # Examples
+/// ```
+/// use kisanroute_core::dose::has_dose;
+/// assert!(has_dose("Spray 0.5 ml per litre"));
+/// assert!(!has_dose("Spray in the evening with 500 litres of water"));
+/// ```
+pub fn has_dose(text: &str) -> bool {
+    !find_amounts(text).is_empty()
+}
+
+/// Every amount + unit (+ basis) in the text, skipping spray-water volumes.
+fn find_amounts(text: &str) -> Vec<Amount> {
+    let Some(amount_re) = AMOUNT_RE.as_ref() else {
+        return Vec::new();
+    };
+    // ASCII-only lowercase keeps byte offsets equal to the original text's.
+    let lower = text.to_ascii_lowercase();
+    let mut out = Vec::new();
+    let mut pos = 0;
+    while pos < lower.len() {
+        let Some(caps) = amount_re.captures_at(&lower, pos) else {
+            break;
+        };
+        let (Some(m), Some(n1), Some(unit_m)) = (caps.get(0), caps.get(1), caps.get(3)) else {
+            break;
+        };
+        // The match starts on an ASCII digit or '.', so +1 is a char boundary.
+        let retry = m.start() + 1;
+        let before = lower.get(..m.start()).and_then(|s| s.chars().next_back());
+        if before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '.')
+            || !ascii_unit_ends(&lower, unit_m.start(), unit_m.end())
+        {
+            pos = retry;
+            continue;
+        }
+        let Some((kind, scale, unit)) = unit_info(unit_m.as_str()) else {
+            pos = retry;
+            continue;
+        };
+        let parse = |s: &str| s.replace(',', "").parse::<f64>().ok();
+        let Some(a) = parse(n1.as_str()) else {
+            pos = retry;
+            continue;
+        };
+        let b = caps.get(2).and_then(|g| parse(g.as_str())).unwrap_or(a);
+        let (lo, hi) = if b < a { (b, a) } else { (a, b) };
+        // "3G" is a granule formulation (e.g. carbofuran 3G), not 3 grams.
+        let original_unit = text.get(unit_m.start()..unit_m.end()).unwrap_or("");
+        let is_granule = original_unit == "G" && hi <= 20.0;
+        let rest = lower.get(m.end()..).unwrap_or("");
+        // A litre amount is spray water or a container size, not a dose, when it is
+        // large, followed by "of water", or preceded by "per"/"in" ("per 15 litre tank").
+        let before_text = lower.get(..m.start()).unwrap_or("");
+        let is_water = kind == Kind::Volume
+            && scale > 1.0
+            && (hi >= MAX_PESTICIDE_LITRES
+                || WATER_RE.as_ref().is_some_and(|r| r.is_match(rest))
+                || CONTAINER_BEFORE_RE
+                    .as_ref()
+                    .is_some_and(|r| r.is_match(before_text)));
+        if lo <= 0.0 || is_granule || is_water {
+            pos = m.end();
+            continue;
+        }
+        let (basis, used) = parse_basis(rest);
+        let end = m.end() + used;
+        out.push(Amount {
+            start: m.start(),
+            end,
+            lo,
+            hi,
+            scale,
+            kind,
+            unit,
+            basis,
+        });
+        pos = end.max(m.end());
+    }
+    out
+}
+
+/// True if a clause-scan match is a real word: not glued to letters before, unit ends cleanly.
+fn clean_match(hay: &str, whole: regex::Match<'_>, unit: regex::Match<'_>) -> bool {
+    let before = hay.get(..whole.start()).and_then(|s| s.chars().next_back());
+    !before.is_some_and(|ch| ch.is_ascii_alphanumeric())
+        && ascii_unit_ends(hay, unit.start(), unit.end())
+}
+
+/// Works out what the amount is "per", from the text right after it.
+/// Returns the basis and how many bytes of `rest` it used.
+fn parse_basis(rest: &str) -> (Basis, usize) {
+    let win = prefix(rest, 80);
+    if let Some(found) = immediate_basis(win) {
+        return found;
+    }
+    // Nothing right after the unit: look further along the same clause,
+    // e.g. "100 ml of imidacloprid per acre". Per-area wins over per-litre.
+    let clause = cut_clause(prefix(rest, 160));
+    let first_clean = |re: &LazyLock<Option<Regex>>, unit_group: usize| {
+        re.as_ref().and_then(|r| {
+            r.captures_iter(clause)
+                .find(|c| match (c.get(0), c.get(unit_group)) {
+                    (Some(m), Some(u)) => clean_match(clause, m, u),
+                    _ => false,
+                })
+        })
+    };
+    if let Some(u) = first_clean(&AREA_ANY_RE, 1).and_then(|c| c.get(1)) {
+        return (area_basis(u.as_str()), 0);
+    }
+    if let Some(c) = first_clean(&LITRE_ANY_RE, 2) {
+        let size = c.get(1).and_then(|n| n.as_str().parse::<f64>().ok());
+        return (litres_basis(size), 0);
+    }
+    let has_tank = ["tank", "pump", "knapsack", "टंकी"]
+        .iter()
+        .any(|w| clause.contains(w));
+    if has_tank {
+        return (Basis::Unclear("tank size not stated"), 0);
+    }
+    (
+        Basis::Unclear("no per-litre, per-tank, per-acre or per-hectare basis given"),
+        0,
+    )
+}
+
+fn area_basis(unit: &str) -> Basis {
+    if unit.starts_with("acre") || unit == "एकड़" {
+        Basis::Acre
+    } else {
+        Basis::Hectare
+    }
+}
+
+/// "per litre" (no number or 1) → per litre; "in 15 litres" → a 15 L tank.
+fn litres_basis(size: Option<f64>) -> Basis {
+    match size {
+        None => Basis::Litre,
+        Some(n) if (n - 1.0).abs() < 1e-9 => Basis::Litre,
+        Some(n) if n > 0.0 => Basis::Tank(n),
+        Some(_) => Basis::Unclear("tank size is zero"),
+    }
+}
+
+/// A basis written directly after the unit: "/l", "per 15 L tank", "per acre".
+fn immediate_basis(win: &str) -> Option<(Basis, usize)> {
+    let parse = |s: &str| s.parse::<f64>().ok();
+    if let Some(c) = TANK_RE.as_ref().and_then(|r| r.captures(win)) {
+        let end = c.get(0)?.end();
+        let basis = match c.get(1) {
+            Some(n) => litres_basis(parse(n.as_str())),
+            None => Basis::Unclear("tank size not stated"),
+        };
+        return Some(area_follow(win, end, basis));
+    }
+    if let Some(c) = VOL_RE.as_ref().and_then(|r| r.captures(win)) {
+        let u = c.get(2)?;
+        if ascii_unit_ends(win, u.start(), u.end()) {
+            let mut end = c.get(0)?.end();
+            if let Some(w) = WATER_RE
+                .as_ref()
+                .and_then(|r| r.find(win.get(end..).unwrap_or("")))
+            {
+                end += w.end();
+            }
+            let basis = litres_basis(c.get(1).and_then(|n| parse(n.as_str())));
+            return Some(area_follow(win, end, basis));
+        }
+    }
+    if let Some(c) = AREA_RE.as_ref().and_then(|r| r.captures(win)) {
+        let u = c.get(1)?;
+        if ascii_unit_ends(win, u.start(), u.end()) {
+            return Some((area_basis(u.as_str()), c.get(0)?.end()));
+        }
+    }
+    None
+}
+
+/// "100 ml in 200 L water per acre": the amount is per acre; the water is just how to spray it.
+fn area_follow(win: &str, end: usize, basis: Basis) -> (Basis, usize) {
+    let rest = win.get(end..).unwrap_or("");
+    if let Some(c) = AREA_FOLLOW_RE.as_ref().and_then(|r| r.captures(rest)) {
+        if let (Some(m), Some(u)) = (c.get(0), c.get(1)) {
+            if ascii_unit_ends(rest, u.start(), u.end()) {
+                return (area_basis(u.as_str()), end + m.end());
+            }
+        }
+    }
+    (basis, end)
+}
+
+// ---------------------------------------------------------------------------
+// Number formatting and per-hectare maths
+// ---------------------------------------------------------------------------
+
+/// At most two decimals, no trailing zeros: 250.0 → "250", 123.547 → "123.55".
+fn num_text(x: f64) -> String {
+    let s = format!("{:.2}", (x * 100.0).round() / 100.0);
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    if s.is_empty() || s == "-0" {
+        "0".to_string()
+    } else {
+        s.to_string()
+    }
+}
+
+/// "250–350", or "250" when both ends are equal.
+fn span_text(lo: f64, hi: f64) -> String {
+    if (hi - lo).abs() < 1e-9 {
+        num_text(lo)
+    } else {
+        format!("{}–{}", num_text(lo), num_text(hi))
+    }
+}
+
+/// How the amount converted to per hectare, and the two numbers the verdict uses.
+#[derive(Debug, Clone)]
+struct PerHa {
+    lo: f64,
+    hi: f64,
+    over_test: f64,
+    under_test: f64,
+    working: String,
+}
+
+/// Convert one amount to ml/ha or g/ha of formulation. See the module docs for formulas.
+///
+/// Worked example, "3 ml per 15 L tank", label water 500–700 L/ha:
+/// 3 / 15 = 0.2 ml/L; 0.2 × 500 = 100, 0.2 × 700 = 140 → 100–140 ml/ha.
+/// over_test = 0.2 × 500 = 100 (top amount, least water); under_test = 140.
+fn to_per_hectare(a: &Amount, water: Option<(f64, f64)>) -> Result<PerHa, String> {
+    let bu = a.kind.base_unit();
+    // Step 1: stated unit → ml or g (×1,000 for L and kg).
+    let lo = a.lo * a.scale;
+    let hi = a.hi * a.scale;
+    let stated = if a.scale > 1.0 {
+        format!(
+            "{} {} (= {} {bu})",
+            span_text(a.lo, a.hi),
+            a.unit,
+            span_text(lo, hi)
+        )
+    } else {
+        format!("{} {bu}", span_text(lo, hi))
+    };
+    let need_water = || water.ok_or_else(|| "the label gives no spray water volume".to_string());
+    match a.basis {
+        Basis::Hectare => Ok(PerHa {
+            lo,
+            hi,
+            over_test: hi,
+            under_test: hi,
+            working: format!("{stated}/ha"),
+        }),
+        Basis::Acre => {
+            // Step 2: per acre × 2.471 = per hectare.
+            let (l, h) = (acre_to_hectare(lo), acre_to_hectare(hi));
+            Ok(PerHa {
+                lo: l,
+                hi: h,
+                over_test: h,
+                under_test: h,
+                working: format!(
+                    "{stated}/acre × {ACRES_PER_HECTARE} acre/ha = {} {bu}/ha",
+                    span_text(l, h)
+                ),
+            })
+        }
+        Basis::Litre => {
+            // Step 2: per litre × label water L/ha.
+            let (wmin, wmax) = need_water()?;
+            let (l, _) = per_litre_to_hectare(lo, wmin, wmax);
+            let (top_at_min, h) = per_litre_to_hectare(hi, wmin, wmax);
+            Ok(PerHa {
+                lo: l,
+                hi: h,
+                over_test: top_at_min,
+                under_test: h,
+                working: format!(
+                    "{stated}/L × {} L/ha = {} {bu}/ha",
+                    span_text(wmin, wmax),
+                    span_text(l, h)
+                ),
+            })
+        }
+        Basis::Tank(n) => {
+            // Step 2: amount / tank litres = per litre; step 3: × label water L/ha.
+            let (wmin, wmax) = need_water()?;
+            let (Some(cl), Some(ch)) = (tank_to_per_litre(lo, n), tank_to_per_litre(hi, n)) else {
+                return Err("tank size is zero".to_string());
+            };
+            let (l, _) = per_litre_to_hectare(cl, wmin, wmax);
+            let (top_at_min, h) = per_litre_to_hectare(ch, wmin, wmax);
+            Ok(PerHa {
+                lo: l,
+                hi: h,
+                over_test: top_at_min,
+                under_test: h,
+                working: format!(
+                    "{stated} per {} L tank = {} {bu}/L × {} L/ha = {} {bu}/ha",
+                    num_text(n),
+                    span_text(cl, ch),
+                    span_text(wmin, wmax),
+                    span_text(l, h)
+                ),
+            })
+        }
+        Basis::Unclear(why) => Err(why.to_string()),
+    }
+}
+
+fn basis_label(a: &Amount) -> String {
+    match a.basis {
+        Basis::Hectare => format!("{}/ha", a.unit),
+        Basis::Acre => format!("{}/acre", a.unit),
+        Basis::Litre => format!("{}/L", a.unit),
+        Basis::Tank(n) => format!("{} per {} L tank", a.unit, num_text(n)),
+        Basis::Unclear(_) => a.unit.to_string(),
+    }
+}
+
+/// Why `chemical` is banned on `crop`, if it is.
+fn banned_reason(chemical: &str, crop: Option<&str>) -> Option<&'static str> {
+    BANNED.iter().find_map(|b| {
+        if b.chemical != chemical {
+            return None;
+        }
+        match (b.crops, crop) {
+            (None, _) => Some(b.why),
+            (Some(list), Some(c)) if list.contains(&c) => Some(b.why),
+            _ => None,
+        }
+    })
+}
+
+/// The last mention before `pos`, else the first one after it.
+fn nearest(list: &[Mention], pos: usize) -> Option<&Mention> {
+    list.iter()
+        .rev()
+        .find(|m| m.start < pos)
+        .or_else(|| list.iter().find(|m| m.start >= pos))
+}
+
+/// Result of judging one amount.
+struct Judged {
+    verdict: Verdict,
+    note: String,
+    per_ha: Option<PerHa>,
+}
+
+impl Judged {
+    fn unknown(note: String) -> Self {
+        Self {
+            verdict: Verdict::Unknown,
+            note: format!("{note} → UNKNOWN"),
+            per_ha: None,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The gate
+// ---------------------------------------------------------------------------
+
+impl DoseGate {
+    /// Loads the dose table and alias list from CSV files.
+    ///
+    /// Lines starting with `#` are comments. Every row is checked: positive
+    /// doses, `dose_min ≤ dose_max`, unit `ml/ha` or `g/ha`, both water values
+    /// or neither, `water_l_min ≤ water_l_max`.
+    ///
+    /// # Errors
+    /// [`DoseError::Read`] if a file can't be opened, [`DoseError::Parse`] if a
+    /// line isn't valid CSV for its columns, [`DoseError::BadRow`] if a row's
+    /// numbers fail the checks above.
+    pub fn load(table_csv: &Path, aliases_csv: &Path) -> Result<Self, DoseError> {
+        let rows = read_csv::<DoseRow>(table_csv)?;
+        for (line, row) in &rows {
+            validate_row(row).map_err(|message| DoseError::BadRow {
+                path: table_csv.to_path_buf(),
+                line: *line,
+                message,
+            })?;
+        }
+        let aliases = read_csv::<AliasRow>(aliases_csv)?;
+        Ok(Self::build(
+            rows.into_iter().map(|(_, r)| r).collect(),
+            aliases.into_iter().map(|(_, a)| a).collect(),
+        ))
+    }
+
+    /// Builds a gate from rows already in memory (tests, or a table from elsewhere).
+    ///
+    /// # Errors
+    /// [`DoseError::BadRow`] if a row fails the checks listed on [`DoseGate::load`];
+    /// `line` is the row's index + 2, as if it were in a file with a header.
+    pub fn from_rows(rows: Vec<DoseRow>, aliases: Vec<AliasRow>) -> Result<Self, DoseError> {
+        for (i, row) in rows.iter().enumerate() {
+            validate_row(row).map_err(|message| DoseError::BadRow {
+                path: PathBuf::from("<rows>"),
+                line: i as u64 + 2,
+                message,
+            })?;
+        }
+        Ok(Self::build(rows, aliases))
+    }
+
+    fn build(rows: Vec<DoseRow>, aliases: Vec<AliasRow>) -> Self {
+        let rows: Vec<DoseRow> = rows
+            .into_iter()
+            .map(|mut r| {
+                r.chemical = r.chemical.trim().to_ascii_lowercase();
+                r.crop = canonical_crop(&r.crop);
+                r.dose_unit = r.dose_unit.trim().to_ascii_lowercase();
+                r
+            })
+            .collect();
+        // Every table chemical and banned chemical also matches its own name.
+        let alias_pairs = aliases
+            .into_iter()
+            .map(|a| (a.name, a.chemical))
+            .chain(
+                rows.iter()
+                    .map(|r| (r.chemical.clone(), r.chemical.clone())),
+            )
+            .chain(
+                BANNED
+                    .iter()
+                    .map(|b| (b.chemical.to_string(), b.chemical.to_string())),
+            );
+        let crop_pairs = CROP_ALIASES
+            .iter()
+            .map(|(a, c)| ((*a).to_string(), (*c).to_string()))
+            .chain(rows.iter().map(|r| (r.crop.clone(), r.crop.clone())));
+        Self {
+            aliases: prepare(alias_pairs),
+            crops: prepare(crop_pairs),
+            not_pesticide: prepare(
+                NOT_PESTICIDE
+                    .iter()
+                    .map(|w| ((*w).to_string(), (*w).to_string())),
+            ),
+            rows,
+        }
+    }
+
+    /// The table rows (chemical and crop names normalised).
+    pub fn rows(&self) -> &[DoseRow] {
+        &self.rows
+    }
+
+    /// `(folded name, chemical)` pairs the gate matches, longest name first.
+    /// Pass these to [`find_chemical`].
+    pub fn aliases(&self) -> &[(String, String)] {
+        &self.aliases
+    }
+
+    /// Checks every pesticide dose in `answer` against the label table.
+    ///
+    /// `crop_hint` (e.g. from the question) wins over a crop named in the
+    /// answer. `helpline` is appended to `shown_answer` when the verdict blocks.
+    ///
+    /// Steps for each amount found ("0.5 ml per litre"):
+    /// 1. Skip it if it is spray water ("500 L of water") or a fertiliser/seed
+    ///    amount ("50 kg urea per acre") with no pesticide in the same sentence.
+    /// 2. Link it to the nearest chemical named before it (else after it).
+    /// 3. Banned chemical for this crop → Unsafe.
+    /// 4. Find label rows for chemical + crop (+ formulation if named, + same
+    ///    unit kind ml/g). None → Unknown with the reason.
+    /// 5. Convert to per hectare and compare (see module docs).
+    ///
+    /// A banned chemical named with no dose at all still makes the answer Unsafe.
+    pub fn check(&self, answer: &str, crop_hint: Option<&str>, helpline: &str) -> GateOutcome {
+        let folded = fold(answer);
+        let chems = mentions(&folded, &self.aliases);
+        let crops = mentions(&folded, &self.crops);
+        let not_pest = mentions(&folded, &self.not_pesticide);
+        let forms = formulation_mentions(answer);
+        let sentences = sentence_spans(answer);
+        let hint = crop_hint.map(canonical_crop).filter(|c| !c.is_empty());
+        let crop_near = |pos: usize| -> Option<String> {
+            hint.clone()
+                .or_else(|| nearest(&crops, pos).map(|m| m.value.clone()))
+        };
+
+        let mut verdict = Verdict::NoDose;
+        let mut claims = Vec::new();
+        let mut notes = Vec::new();
+        let mut cut: Vec<(usize, usize)> = Vec::new();
+
+        for a in find_amounts(answer) {
+            let sentence = sentences
+                .iter()
+                .copied()
+                .find(|&(s, e)| s <= a.start && a.start < e)
+                .unwrap_or((a.start, a.end));
+            let inside = |m: &Mention| sentence.0 <= m.start && m.start < sentence.1;
+            if !chems.iter().any(inside) && not_pest.iter().any(inside) {
+                continue;
+            }
+            let chem = nearest(&chems, a.start);
+            let crop = crop_near(a.start);
+            let judged = self.judge(&a, chem, crop.as_deref(), &forms);
+            verdict = verdict.worst(judged.verdict);
+            notes.push(judged.note);
+            cut.push((a.start, a.end));
+            claims.push(DoseClaim {
+                chemical: chem.map(|m| m.value.clone()).unwrap_or_default(),
+                crop,
+                amount: a.hi,
+                unit: basis_label(&a),
+                per_hectare_ml_or_g: judged.per_ha.as_ref().map(|p| p.over_test),
+                per_hectare_range: judged.per_ha.as_ref().map(|p| [p.lo, p.hi]),
+                raw: answer.get(a.start..a.end).unwrap_or("").trim().to_string(),
+            });
+        }
+
+        // A banned chemical named without any dose is still unsafe advice.
+        let mut reported: BTreeSet<String> = BTreeSet::new();
+        for m in &chems {
+            let crop = crop_near(m.start);
+            if let Some(why) = banned_reason(&m.value, crop.as_deref()) {
+                cut.push((m.start, m.end));
+                let dosed = claims.iter().any(|c| c.chemical == m.value);
+                if !dosed && reported.insert(m.value.clone()) {
+                    verdict = verdict.worst(Verdict::Unsafe);
+                    notes.push(format!("{}: {why} → UNSAFE", m.value));
+                }
+            }
+        }
+
+        let explanation = if notes.is_empty() {
+            "No pesticide dose in the answer.".to_string()
+        } else {
+            notes.join("; ")
+        };
+        let shown_answer = if verdict.blocks() {
+            redact(answer, &sentences, &cut, helpline)
+        } else {
+            answer.to_string()
+        };
+        GateOutcome {
+            verdict,
+            claims,
+            explanation,
+            shown_answer,
+        }
+    }
+
+    /// The verdict for one amount. See [`DoseGate::check`] for the steps.
+    fn judge(
+        &self,
+        a: &Amount,
+        chem: Option<&Mention>,
+        crop: Option<&str>,
+        forms: &[(usize, String)],
+    ) -> Judged {
+        let Some(chem) = chem else {
+            return Judged::unknown("dose given but no pesticide we know is named".to_string());
+        };
+        let name = chem.value.as_str();
+        if let Some(why) = banned_reason(name, crop) {
+            return Judged {
+                verdict: Verdict::Unsafe,
+                note: format!("{name} on {}: {why} → UNSAFE", crop.unwrap_or("any crop")),
+                per_ha: None,
+            };
+        }
+        let Some(crop) = crop else {
+            return Judged::unknown(format!("{name}: crop not stated, cannot check the label"));
+        };
+        let chem_rows: Vec<&DoseRow> = self.rows.iter().filter(|r| r.chemical == name).collect();
+        if chem_rows.is_empty() {
+            return Judged::unknown(format!("{name} is not in our label table"));
+        }
+        let crop_rows: Vec<&DoseRow> = chem_rows
+            .iter()
+            .copied()
+            .filter(|r| r.crop == crop)
+            .collect();
+        if crop_rows.is_empty() {
+            let listed: Vec<&str> = chem_rows
+                .iter()
+                .map(|r| r.crop.as_str())
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect();
+            return Judged::unknown(format!(
+                "{name} is not registered for {crop} in our table (listed for: {})",
+                listed.join(", ")
+            ));
+        }
+        // A formulation named between the chemical and the dose (or just after the chemical).
+        let lo = chem.start.min(a.start);
+        let hi = (chem.end + 25).max(a.start);
+        let form = forms
+            .iter()
+            .filter(|(p, _)| lo <= *p && *p <= hi)
+            .min_by_key(|(p, _)| p.abs_diff(chem.end))
+            .map(|(_, f)| f.clone());
+        let rows: Vec<&DoseRow> = match &form {
+            Some(f) => {
+                let r: Vec<&DoseRow> = crop_rows
+                    .iter()
+                    .copied()
+                    .filter(|r| normalise_formulation(&r.formulation).as_deref() == Some(f))
+                    .collect();
+                if r.is_empty() {
+                    return Judged::unknown(format!("{name} {f} is not in our table for {crop}"));
+                }
+                r
+            }
+            None => crop_rows,
+        };
+        let row_kind = |r: &DoseRow| {
+            if r.dose_unit.starts_with('g') {
+                Kind::Mass
+            } else {
+                Kind::Volume
+            }
+        };
+        let rows: Vec<&DoseRow> = rows.into_iter().filter(|r| row_kind(r) == a.kind).collect();
+        let Some(first) = rows.first() else {
+            return Judged::unknown(format!(
+                "{name} on {crop}: answer gives {} but the label uses the other unit (ml vs g)",
+                a.unit
+            ));
+        };
+        let formulations: BTreeSet<&str> = rows.iter().map(|r| r.formulation.as_str()).collect();
+        if formulations.len() > 1 {
+            return Judged::unknown(format!(
+                "{name} on {crop}: several formulations ({}) and the answer does not say which",
+                formulations.into_iter().collect::<Vec<_>>().join(", ")
+            ));
+        }
+        // Several pests on one crop: use the widest registered range.
+        let dmin = rows
+            .iter()
+            .map(|r| r.dose_min)
+            .fold(f64::INFINITY, f64::min);
+        let dmax = rows.iter().map(|r| r.dose_max).fold(0.0, f64::max);
+        let water = rows
+            .iter()
+            .filter_map(|r| r.water_l_min.zip(r.water_l_max))
+            .reduce(|x, y| (x.0.min(y.0), x.1.max(y.1)));
+        let waiting = rows.iter().filter_map(|r| r.waiting_days).max();
+        let heading = format!("{name} {} on {crop}", first.formulation);
+        let per_ha = match to_per_hectare(a, water) {
+            Ok(p) => p,
+            Err(why) => {
+                return Judged::unknown(format!(
+                    "{heading}: \"{} {}\": {why}",
+                    span_text(a.lo, a.hi),
+                    basis_label(a)
+                ));
+            }
+        };
+        let bu = a.kind.base_unit();
+        let label = format!("label allows {} {bu}/ha", span_text(dmin, dmax));
+        let (verdict, tail) = if per_ha.over_test > dmax * OVER_TOLERANCE {
+            (
+                Verdict::Unsafe,
+                format!(
+                    " (above {} {bu}/ha = max + 10%)",
+                    num_text(dmax * OVER_TOLERANCE)
+                ),
+            )
+        } else if per_ha.under_test < dmin * UNDER_TOLERANCE {
+            (
+                Verdict::Unknown,
+                " (below the label range, may not control the pest)".to_string(),
+            )
+        } else {
+            let wait = waiting
+                .map(|d| format!(" (wait {d} days before harvest)"))
+                .unwrap_or_default();
+            (Verdict::Safe, wait)
+        };
+        Judged {
+            verdict,
+            note: format!(
+                "{heading}: {}; {label} → {}{tail}",
+                per_ha.working,
+                verdict.label()
+            ),
+            per_ha: Some(per_ha),
+        }
+    }
+}
+
+/// Remove every sentence that overlaps a cut span, then append the helpline.
+fn redact(
+    answer: &str,
+    sentences: &[(usize, usize)],
+    cut: &[(usize, usize)],
+    helpline: &str,
+) -> String {
+    let kept: String = sentences
+        .iter()
+        .filter(|&&(s, e)| !cut.iter().any(|&(cs, ce)| s < ce && cs < e))
+        .filter_map(|&(s, e)| answer.get(s..e))
+        .collect();
+    let kept = kept.trim();
+    let helpline = helpline.trim();
+    match (kept.is_empty(), helpline.is_empty()) {
+        (true, _) => helpline.to_string(),
+        (false, true) => kept.to_string(),
+        (false, false) => format!("{kept}\n\n{helpline}"),
+    }
+}
+
+/// The checks every table row must pass.
+fn validate_row(r: &DoseRow) -> Result<(), String> {
+    if r.chemical.trim().is_empty() || r.crop.trim().is_empty() {
+        return Err("chemical and crop must not be empty".to_string());
+    }
+    if !(r.dose_min.is_finite() && r.dose_min > 0.0) {
+        return Err(format!("dose_min must be > 0, got {}", r.dose_min));
+    }
+    if !(r.dose_max.is_finite() && r.dose_max >= r.dose_min) {
+        return Err(format!(
+            "dose_max ({}) must be ≥ dose_min ({})",
+            r.dose_max, r.dose_min
+        ));
+    }
+    let unit = r.dose_unit.trim().to_ascii_lowercase();
+    if unit != "ml/ha" && unit != "g/ha" {
+        return Err(format!(
+            "dose_unit must be ml/ha or g/ha, got {:?}",
+            r.dose_unit
+        ));
+    }
+    match (r.water_l_min, r.water_l_max) {
+        (None, None) => Ok(()),
+        (Some(lo), Some(hi)) if lo > 0.0 && hi >= lo => Ok(()),
+        (lo, hi) => Err(format!(
+            "water_l_min/max must both be empty or 0 < min ≤ max, got {lo:?}/{hi:?}"
+        )),
+    }
+}
+
+/// Read a CSV file with `#` comments into `(line number, row)` pairs.
+fn read_csv<T: DeserializeOwned>(path: &Path) -> Result<Vec<(u64, T)>, DoseError> {
+    let read_err = |e: &dyn std::fmt::Display| DoseError::Read {
+        path: path.to_path_buf(),
+        message: e.to_string(),
+    };
+    let parse_err = |line: u64, e: &dyn std::fmt::Display| DoseError::Parse {
+        path: path.to_path_buf(),
+        line,
+        message: e.to_string(),
+    };
+    let mut reader = csv::ReaderBuilder::new()
+        .comment(Some(b'#'))
+        .trim(csv::Trim::All)
+        .from_path(path)
+        .map_err(|e| read_err(&e))?;
+    let headers = reader.headers().map_err(|e| read_err(&e))?.clone();
+    let mut out = Vec::new();
+    for record in reader.records() {
+        let record = record.map_err(|e| {
+            let line = e.position().map_or(0, csv::Position::line);
+            parse_err(line, &e)
+        })?;
+        let line = record.position().map_or(0, csv::Position::line);
+        let row: T = record
+            .deserialize(Some(&headers))
+            .map_err(|e| parse_err(line, &e))?;
+        out.push((line, row));
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+#[path = "dose_tests.rs"]
+mod tests;

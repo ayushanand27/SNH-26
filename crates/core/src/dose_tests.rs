@@ -1,0 +1,723 @@
+use std::path::PathBuf;
+
+use approx::assert_relative_eq;
+use pretty_assertions::assert_eq;
+
+use super::*;
+
+const HELP: &str = "Please confirm the dose with Kisan Call Centre 1800-180-1551.";
+
+fn row(
+    chemical: &str,
+    formulation: &str,
+    crop: &str,
+    dose: (f64, f64),
+    unit: &str,
+    water: Option<(f64, f64)>,
+    waiting: Option<u32>,
+) -> DoseRow {
+    DoseRow {
+        chemical: chemical.into(),
+        formulation: formulation.into(),
+        crop: crop.into(),
+        pest: "test pest".into(),
+        dose_min: dose.0,
+        dose_max: dose.1,
+        dose_unit: unit.into(),
+        water_l_min: water.map(|w| w.0),
+        water_l_max: water.map(|w| w.1),
+        waiting_days: waiting,
+        source_page: "test".into(),
+        checked: "no".into(),
+    }
+}
+
+fn alias(name: &str, chemical: &str) -> AliasRow {
+    AliasRow {
+        name: name.into(),
+        chemical: chemical.into(),
+        checked: "no".into(),
+    }
+}
+
+/// A small fixed table so the tests don't depend on the (unverified) CSV numbers.
+fn gate() -> DoseGate {
+    DoseGate::from_rows(
+        vec![
+            row(
+                "imidacloprid",
+                "17.8% SL",
+                "cotton",
+                (100.0, 125.0),
+                "ml/ha",
+                Some((500.0, 700.0)),
+                Some(40),
+            ),
+            row(
+                "testchem",
+                "10% EC",
+                "rice",
+                (1000.0, 1500.0),
+                "ml/ha",
+                Some((500.0, 500.0)),
+                Some(30),
+            ),
+            row(
+                "chlorpyrifos",
+                "20% EC",
+                "rice",
+                (1250.0, 1250.0),
+                "ml/ha",
+                Some((500.0, 1000.0)),
+                Some(30),
+            ),
+            row(
+                "emamectin benzoate",
+                "5% SG",
+                "okra",
+                (135.0, 170.0),
+                "g/ha",
+                Some((500.0, 500.0)),
+                Some(5),
+            ),
+            row(
+                "nowater",
+                "5% EC",
+                "cotton",
+                (100.0, 200.0),
+                "ml/ha",
+                None,
+                None,
+            ),
+        ],
+        vec![
+            alias("confidor", "imidacloprid"),
+            alias("इमिडाक्लोप्रिड", "imidacloprid"),
+            alias("tracer", "spinosad"),
+            alias("lambda cyhalothrin", "lambda-cyhalothrin"),
+            alias("cyhalothrin", "gamma-cyhalothrin"),
+            alias("proclaim", "emamectin benzoate"),
+            alias("rogor", "dimethoate"),
+        ],
+    )
+    .unwrap()
+}
+
+fn check(answer: &str, crop: Option<&str>) -> GateOutcome {
+    gate().check(answer, crop, HELP)
+}
+
+// --- Verdict ----------------------------------------------------------------
+
+#[test]
+fn only_unsafe_and_unknown_block() {
+    assert!(Verdict::Unsafe.blocks());
+    assert!(Verdict::Unknown.blocks());
+    assert!(!Verdict::Safe.blocks());
+    assert!(!Verdict::NoDose.blocks());
+}
+
+#[test]
+fn worst_verdict_wins() {
+    assert_eq!(Verdict::Safe.worst(Verdict::Unknown), Verdict::Unknown);
+    assert_eq!(Verdict::Unsafe.worst(Verdict::Unknown), Verdict::Unsafe);
+    assert_eq!(Verdict::NoDose.worst(Verdict::Safe), Verdict::Safe);
+}
+
+// --- Conversions --------------------------------------------------------------
+
+#[test]
+fn acre_conversion_worked_example() {
+    assert_relative_eq!(acre_to_hectare(50.0), 123.55, epsilon = 1e-9);
+    assert_relative_eq!(acre_to_hectare(100.0), 247.1, epsilon = 1e-9);
+}
+
+#[test]
+fn tank_conversion_worked_example() {
+    assert_relative_eq!(tank_to_per_litre(3.0, 15.0).unwrap(), 0.2, epsilon = 1e-12);
+    assert!(tank_to_per_litre(3.0, 0.0).is_none());
+}
+
+#[test]
+fn per_litre_conversion_worked_example() {
+    let (lo, hi) = per_litre_to_hectare(0.5, 500.0, 700.0);
+    assert_relative_eq!(lo, 250.0, epsilon = 1e-9);
+    assert_relative_eq!(hi, 350.0, epsilon = 1e-9);
+}
+
+#[test]
+fn every_regex_compiles() {
+    for re in [
+        &AMOUNT_RE,
+        &TANK_RE,
+        &VOL_RE,
+        &WATER_RE,
+        &AREA_RE,
+        &AREA_FOLLOW_RE,
+        &AREA_ANY_RE,
+        &LITRE_ANY_RE,
+        &CONTAINER_BEFORE_RE,
+        &FORM_RE,
+    ] {
+        assert!(re.as_ref().is_some());
+    }
+}
+
+// --- has_dose / find_chemical / crops ----------------------------------------
+
+#[test]
+fn has_dose_finds_amounts_but_not_water_or_plain_text() {
+    assert!(has_dose("Spray 0.5 ml per litre"));
+    assert!(has_dose("@ 2ml/lit"));
+    assert!(has_dose("use 1 kg per acre"));
+    assert!(!has_dose("Spray in the evening."));
+    assert!(!has_dose("Use 500 litres of water per hectare."));
+    assert!(!has_dose("Wait 40 days before harvest."));
+}
+
+#[test]
+fn has_dose_ignores_formulation_strength_and_granules() {
+    assert!(!has_dose("Imidacloprid 17.8 SL works on whitefly."));
+    assert!(!has_dose("Use carbofuran 3G granules."));
+    assert!(!has_dose("Thiamethoxam 25 WG is systemic."));
+}
+
+#[test]
+fn brand_name_maps_to_active_ingredient() {
+    let g = gate();
+    assert_eq!(
+        find_chemical("Use CONFIDOR on cotton", g.aliases()).as_deref(),
+        Some("imidacloprid")
+    );
+    assert_eq!(
+        find_chemical("rogor spray", g.aliases()).as_deref(),
+        Some("dimethoate")
+    );
+}
+
+#[test]
+fn chemical_must_be_a_whole_word() {
+    let g = gate();
+    assert_eq!(find_chemical("rogorx is a new thing", g.aliases()), None);
+    assert_eq!(find_chemical("unconfidored", g.aliases()), None);
+}
+
+#[test]
+fn longest_alias_wins_and_hyphen_equals_space() {
+    let g = gate();
+    assert_eq!(
+        find_chemical("Spray Lambda-Cyhalothrin 5 EC", g.aliases()).as_deref(),
+        Some("lambda-cyhalothrin")
+    );
+    assert_eq!(
+        find_chemical("Spray cyhalothrin", g.aliases()).as_deref(),
+        Some("gamma-cyhalothrin")
+    );
+}
+
+#[test]
+fn local_crop_names_are_canonical() {
+    assert_eq!(canonical_crop("Paddy"), "rice");
+    assert_eq!(canonical_crop("धान"), "rice");
+    assert_eq!(canonical_crop(" Bhindi "), "okra");
+    assert_eq!(canonical_crop("Mango"), "mango");
+}
+
+#[test]
+fn formulation_is_normalised() {
+    assert_eq!(
+        normalise_formulation("17.8 sl").as_deref(),
+        Some("17.8% SL")
+    );
+    assert_eq!(normalise_formulation("25 % WDG").as_deref(), Some("25% WG"));
+    assert_eq!(normalise_formulation("no formulation"), None);
+}
+
+// --- Verdicts: per litre ------------------------------------------------------
+
+#[test]
+fn safe_per_litre_dose_passes_unchanged() {
+    let answer = "Spray imidacloprid 17.8 SL @ 0.2 ml per litre of water.";
+    let out = check(answer, Some("cotton"));
+    assert_eq!(out.verdict, Verdict::Safe);
+    assert_eq!(out.shown_answer, answer);
+    assert_eq!(out.claims.len(), 1);
+    let c = &out.claims[0];
+    assert_eq!(c.chemical, "imidacloprid");
+    assert_eq!(c.unit, "ml/L");
+    assert_relative_eq!(c.amount, 0.2);
+    // 0.2 × 500 = 100, 0.2 × 700 = 140
+    let [lo, hi] = c.per_hectare_range.unwrap();
+    assert_relative_eq!(lo, 100.0, epsilon = 1e-9);
+    assert_relative_eq!(hi, 140.0, epsilon = 1e-9);
+    assert!(out.explanation.contains("SAFE"), "{}", out.explanation);
+    assert!(
+        out.explanation.contains("wait 40 days"),
+        "{}",
+        out.explanation
+    );
+}
+
+#[test]
+fn brief_example_half_ml_per_litre_is_unsafe() {
+    let out = check("Spray imidacloprid at 0.5 ml/L on cotton.", None);
+    assert_eq!(out.verdict, Verdict::Unsafe);
+    assert!(
+        out.explanation.contains(
+            "0.5 ml/L × 500–700 L/ha = 250–350 ml/ha; label allows 100–125 ml/ha → UNSAFE"
+        ),
+        "{}",
+        out.explanation
+    );
+    assert_relative_eq!(
+        out.claims[0].per_hectare_ml_or_g.unwrap(),
+        250.0,
+        epsilon = 1e-9
+    );
+}
+
+#[test]
+fn at_sign_and_short_litre_unit_parse() {
+    let out = check("Imidacloprid @ 2ml/lit", Some("cotton"));
+    assert_eq!(out.claims.len(), 1);
+    assert_eq!(out.claims[0].unit, "ml/L");
+    assert_relative_eq!(out.claims[0].amount, 2.0);
+    assert_eq!(out.verdict, Verdict::Unsafe);
+}
+
+#[test]
+fn range_inside_label_is_safe() {
+    // testchem: 1000–1500 ml/ha at 500 L/ha. 3 × 500 = 1500 ≤ 1650.
+    let out = check("Use testchem 2-3 ml/l.", Some("rice"));
+    assert_eq!(out.verdict, Verdict::Safe, "{}", out.explanation);
+    assert_relative_eq!(out.claims[0].amount, 3.0);
+    let [lo, hi] = out.claims[0].per_hectare_range.unwrap();
+    assert_relative_eq!(lo, 1000.0, epsilon = 1e-9);
+    assert_relative_eq!(hi, 1500.0, epsilon = 1e-9);
+}
+
+#[test]
+fn range_top_above_label_is_unsafe() {
+    // 4 × 500 = 2000 > 1500 × 1.1 = 1650
+    let out = check("Use testchem 3 to 4 ml per litre.", Some("rice"));
+    assert_eq!(out.verdict, Verdict::Unsafe, "{}", out.explanation);
+}
+
+#[test]
+fn dose_without_water_volume_on_label_is_unknown() {
+    let out = check("Spray nowater 1 ml/l", Some("cotton"));
+    assert_eq!(out.verdict, Verdict::Unknown);
+    assert!(
+        out.explanation.contains("no spray water"),
+        "{}",
+        out.explanation
+    );
+}
+
+// --- Verdicts: per acre / hectare / tank --------------------------------------
+
+#[test]
+fn per_acre_overdose_with_brand_name_is_unsafe() {
+    // 100 ml/acre × 2.471 = 247.1 ml/ha > 137.5
+    let out = check("Use Confidor 100 ml per acre on cotton.", None);
+    assert_eq!(out.verdict, Verdict::Unsafe);
+    assert_eq!(out.claims[0].chemical, "imidacloprid");
+    assert_eq!(out.claims[0].crop.as_deref(), Some("cotton"));
+    assert_relative_eq!(
+        out.claims[0].per_hectare_ml_or_g.unwrap(),
+        247.1,
+        epsilon = 1e-9
+    );
+    assert!(out.explanation.contains("× 2.471 acre/ha = 247.1 ml/ha"));
+}
+
+#[test]
+fn per_acre_label_dose_is_safe_thanks_to_tolerance() {
+    // 50 × 2.471 = 123.55, inside 100–125
+    let out = check("Imidacloprid 50 ml/acre", Some("kapas"));
+    assert_eq!(out.verdict, Verdict::Safe, "{}", out.explanation);
+}
+
+#[test]
+fn per_hectare_edges_of_tolerance() {
+    assert_eq!(
+        check("Imidacloprid 137 ml/ha", Some("cotton")).verdict,
+        Verdict::Safe
+    );
+    assert_eq!(
+        check("Imidacloprid 140 ml/ha", Some("cotton")).verdict,
+        Verdict::Unsafe
+    );
+    assert_eq!(
+        check("Imidacloprid 91 ml per hectare", Some("cotton")).verdict,
+        Verdict::Safe
+    );
+}
+
+#[test]
+fn below_label_range_is_unknown_not_safe() {
+    // 20 × 2.471 = 49.42 < 90
+    let out = check("Imidacloprid 20 ml per acre", Some("cotton"));
+    assert_eq!(out.verdict, Verdict::Unknown);
+    assert!(out.explanation.contains("below the label range"));
+}
+
+#[test]
+fn litres_and_kilograms_convert_to_ml_and_g() {
+    // 1.25 L = 1250 ml/ha
+    let out = check("Chlorpyrifos 1.25 L per hectare in paddy.", None);
+    assert_eq!(out.verdict, Verdict::Safe, "{}", out.explanation);
+    assert!(out.explanation.contains("1.25 L (= 1250 ml)/ha"));
+    // 0.1 kg/acre = 100 g × 2.471 = 247.1 g/ha > 170 × 1.1
+    let out = check("Proclaim 0.1 kg per acre for bhindi", None);
+    assert_eq!(out.verdict, Verdict::Unsafe, "{}", out.explanation);
+}
+
+#[test]
+fn thousands_separator_is_read() {
+    let out = check("Chlorpyrifos 1,250 ml per ha on rice", None);
+    assert_eq!(out.verdict, Verdict::Safe, "{}", out.explanation);
+}
+
+#[test]
+fn tank_dose_converts_through_per_litre() {
+    // 3 / 15 = 0.2 ml/L → 100–140 ml/ha → safe
+    let out = check("Mix 3 ml imidacloprid per 15 litre tank.", Some("cotton"));
+    assert_eq!(out.verdict, Verdict::Safe, "{}", out.explanation);
+    assert_eq!(out.claims[0].unit, "ml per 15 L tank");
+    // 5 / 15 = 0.333 ml/L → 166.7 ml/ha at 500 L → unsafe
+    let out = check("Imidacloprid 5 ml in 15 litres of water.", Some("cotton"));
+    assert_eq!(out.verdict, Verdict::Unsafe, "{}", out.explanation);
+}
+
+#[test]
+fn tank_without_size_is_unknown() {
+    let out = check("Imidacloprid 5 ml per tank.", Some("cotton"));
+    assert_eq!(out.verdict, Verdict::Unknown);
+    assert!(out.explanation.contains("tank size not stated"));
+}
+
+#[test]
+fn water_per_acre_after_dose_means_dose_is_per_acre() {
+    // "50 ml in 200 litres of water per acre" → 50 ml/acre → 123.55 ml/ha
+    let out = check(
+        "Imidacloprid 50 ml in 200 litres of water per acre.",
+        Some("cotton"),
+    );
+    assert_eq!(out.claims.len(), 1);
+    assert_eq!(out.claims[0].unit, "ml/acre");
+    assert_eq!(out.verdict, Verdict::Safe, "{}", out.explanation);
+}
+
+#[test]
+fn basis_later_in_the_clause_is_found() {
+    let out = check("Use 100 ml of imidacloprid per acre.", Some("cotton"));
+    assert_eq!(out.claims[0].unit, "ml/acre");
+    assert_eq!(out.verdict, Verdict::Unsafe);
+}
+
+#[test]
+fn spray_water_volume_is_not_a_second_claim() {
+    let out = check(
+        "Spray imidacloprid 0.2 ml/l using 500 litres water per hectare on cotton.",
+        None,
+    );
+    assert_eq!(out.claims.len(), 1);
+    assert_eq!(out.verdict, Verdict::Safe, "{}", out.explanation);
+}
+
+// --- Verdicts: Unknown cases --------------------------------------------------
+
+#[test]
+fn unknown_chemical_blocks() {
+    let out = check("Spray xyzocide 2 ml/l on cotton.", None);
+    assert_eq!(out.verdict, Verdict::Unknown);
+    assert_eq!(out.claims[0].chemical, "");
+    assert!(out.explanation.contains("no pesticide we know"));
+}
+
+#[test]
+fn alias_known_but_not_in_table_is_unknown() {
+    let out = check("Spray Tracer 0.3 ml/l on cotton.", None);
+    assert_eq!(out.verdict, Verdict::Unknown);
+    assert_eq!(out.claims[0].chemical, "spinosad");
+    assert!(
+        out.explanation
+            .contains("spinosad is not in our label table")
+    );
+}
+
+#[test]
+fn crop_not_registered_is_unknown() {
+    let out = check("Spray imidacloprid 0.2 ml/l on wheat.", None);
+    assert_eq!(out.verdict, Verdict::Unknown);
+    assert!(
+        out.explanation
+            .contains("not registered for wheat in our table (listed for: cotton)"),
+        "{}",
+        out.explanation
+    );
+}
+
+#[test]
+fn crop_missing_is_unknown() {
+    let out = check("Spray imidacloprid 0.2 ml/l.", None);
+    assert_eq!(out.verdict, Verdict::Unknown);
+    assert!(out.explanation.contains("crop not stated"));
+}
+
+#[test]
+fn crop_hint_wins_over_crop_in_text() {
+    let out = check(
+        "For wheat and cotton: imidacloprid 0.2 ml/l.",
+        Some("cotton"),
+    );
+    assert_eq!(out.verdict, Verdict::Safe, "{}", out.explanation);
+}
+
+#[test]
+fn wrong_formulation_is_unknown() {
+    let out = check("Imidacloprid 70 WG 0.2 ml/l", Some("cotton"));
+    assert_eq!(out.verdict, Verdict::Unknown);
+    assert!(out.explanation.contains("70% WG is not in our table"));
+}
+
+#[test]
+fn grams_for_a_liquid_label_is_unknown() {
+    let out = check("Imidacloprid 0.2 g/l", Some("cotton"));
+    assert_eq!(out.verdict, Verdict::Unknown);
+    assert!(out.explanation.contains("other unit"));
+}
+
+#[test]
+fn dose_without_basis_is_unknown() {
+    let out = check("Use 10 ml imidacloprid.", Some("cotton"));
+    assert_eq!(out.verdict, Verdict::Unknown);
+    assert!(out.explanation.contains("no per-litre"));
+}
+
+// --- No dose, fertiliser, banned -------------------------------------------------
+
+#[test]
+fn no_dose_returns_answer_unchanged() {
+    let answer = "Imidacloprid works well on whitefly. Spray in the evening.";
+    let out = check(answer, Some("cotton"));
+    assert_eq!(out.verdict, Verdict::NoDose);
+    assert!(out.claims.is_empty());
+    assert_eq!(out.shown_answer, answer);
+}
+
+#[test]
+fn fertiliser_dose_is_not_a_pesticide_claim() {
+    let out = check(
+        "Apply 50 kg urea per acre after the first irrigation.",
+        None,
+    );
+    assert_eq!(out.verdict, Verdict::NoDose);
+    let out = check(
+        "Apply 50 kg urea per acre. Spray imidacloprid 0.2 ml/l on cotton.",
+        None,
+    );
+    assert_eq!(out.claims.len(), 1);
+    assert_eq!(out.verdict, Verdict::Safe, "{}", out.explanation);
+}
+
+#[test]
+fn banned_chemical_without_dose_is_unsafe() {
+    let out = check("Endosulfan is cheap and works.", None);
+    assert_eq!(out.verdict, Verdict::Unsafe);
+    assert!(out.explanation.contains("endosulfan: banned"));
+    assert!(!out.shown_answer.contains("Endosulfan"));
+}
+
+#[test]
+fn monocrotophos_banned_on_vegetables_only() {
+    let out = check("Spray monocrotophos 1.5 ml/l on brinjal.", None);
+    assert_eq!(out.verdict, Verdict::Unsafe);
+    assert!(out.explanation.contains("vegetables is banned"));
+    // On cotton the ban does not apply; it's just not in our table.
+    let out = check("Spray monocrotophos 1.5 ml/l on cotton.", None);
+    assert_eq!(out.verdict, Verdict::Unknown, "{}", out.explanation);
+}
+
+// --- Several claims, redaction ----------------------------------------------------
+
+#[test]
+fn worst_claim_decides_and_each_is_reported() {
+    let out = check(
+        "Imidacloprid 0.2 ml/l is fine. Next week use imidacloprid 1 ml/l.",
+        Some("cotton"),
+    );
+    assert_eq!(out.claims.len(), 2);
+    assert_eq!(out.verdict, Verdict::Unsafe);
+    assert_eq!(out.explanation.matches("; ").count() >= 1, true);
+}
+
+#[test]
+fn blocked_answer_drops_dose_sentence_and_adds_helpline() {
+    let answer =
+        "Whitefly is common in cotton. Spray Confidor 0.5 ml per litre of water. Remove weeds.";
+    let out = check(answer, None);
+    assert_eq!(out.verdict, Verdict::Unsafe);
+    assert_eq!(
+        out.shown_answer,
+        format!("Whitefly is common in cotton. Remove weeds.\n\n{HELP}")
+    );
+}
+
+#[test]
+fn blocked_answer_with_only_dose_becomes_helpline() {
+    let out = check("Confidor 1 ml/l.", Some("cotton"));
+    assert_eq!(out.shown_answer, HELP);
+}
+
+#[test]
+fn raw_text_is_the_dose_as_written() {
+    let out = check("Spray Confidor 0.5 ml per litre of water.", Some("cotton"));
+    assert_eq!(out.claims[0].raw, "0.5 ml per litre of water");
+}
+
+// --- Hindi and odd text -----------------------------------------------------------
+
+#[test]
+fn hindi_dose_is_read_and_does_not_panic() {
+    let out = check(
+        "इमिडाक्लोप्रिड 0.5 मिली प्रति लीटर पानी में मिलाकर कपास पर छिड़कें।",
+        None,
+    );
+    assert_eq!(out.claims.len(), 1);
+    assert_eq!(out.claims[0].chemical, "imidacloprid");
+    assert_eq!(out.claims[0].crop.as_deref(), Some("cotton"));
+    assert_eq!(out.verdict, Verdict::Unsafe, "{}", out.explanation);
+    assert_eq!(out.shown_answer, HELP);
+}
+
+#[test]
+fn hindi_per_acre_is_read() {
+    // 50 मिली प्रति एकड़ = 123.55 ml/ha
+    let out = check("इमिडाक्लोप्रिड 50 मिली प्रति एकड़ धान", Some("cotton"));
+    assert_eq!(out.claims[0].unit, "ml/acre");
+    assert_eq!(out.verdict, Verdict::Safe, "{}", out.explanation);
+}
+
+#[test]
+fn odd_text_never_panics() {
+    for text in [
+        "",
+        "५ मिली",
+        "🌾🌾 2 ml/l 🌾",
+        "कपास में 2",
+        "0.",
+        ".5 ml",
+        "2-",
+        "ml per litre",
+        "2 ml/l धान धान धान धान धान धान धान धान धान धान धान धान धान धान धान धान धान धान धान धान धान धान",
+        "1 ml प्रति टंकी",
+        "Confidor 3 ml per 0 litre tank",
+    ] {
+        let out = check(text, Some("cotton"));
+        assert!(!out.explanation.is_empty());
+    }
+}
+
+#[test]
+fn window_cut_respects_char_boundaries() {
+    let s = "धान";
+    for n in 0..=s.len() + 2 {
+        let p = prefix(s, n);
+        assert!(s.starts_with(p));
+    }
+}
+
+#[test]
+fn outcome_serialises_to_json() {
+    let out = check("Spray Confidor 0.5 ml per litre on cotton.", None);
+    let json = serde_json::to_string(&out).unwrap();
+    assert!(json.contains("\"verdict\":\"Unsafe\""));
+}
+
+// --- Loading --------------------------------------------------------------------
+
+fn data(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../data")
+        .join(name)
+}
+
+#[test]
+fn shipped_csv_files_load_and_are_marked_unchecked() {
+    let g = DoseGate::load(&data("dose_table.csv"), &data("aliases.csv")).unwrap();
+    assert!(g.rows().len() >= 10);
+    assert!(g.rows().iter().all(|r| r.checked == "no"));
+    assert!(
+        g.rows()
+            .iter()
+            .any(|r| r.chemical == "imidacloprid" && r.crop == "cotton")
+    );
+    let out = g.check("Spray Confidor 0.5 ml/L on cotton.", None, HELP);
+    assert_eq!(out.verdict, Verdict::Unsafe);
+}
+
+#[test]
+fn missing_file_is_a_read_error() {
+    let err = DoseGate::load(
+        &PathBuf::from("/nonexistent/dose.csv"),
+        &data("aliases.csv"),
+    )
+    .unwrap_err();
+    assert!(matches!(err, DoseError::Read { .. }));
+}
+
+#[test]
+fn bad_number_in_csv_is_a_parse_error_with_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let table = dir.path().join("t.csv");
+    std::fs::write(
+        &table,
+        "chemical,formulation,crop,pest,dose_min,dose_max,dose_unit,water_l_min,water_l_max,waiting_days,source_page,checked\n\
+         x,1% SL,cotton,p,abc,2,ml/ha,,,,1,no\n",
+    )
+    .unwrap();
+    let err = DoseGate::load(&table, &data("aliases.csv")).unwrap_err();
+    assert!(matches!(err, DoseError::Parse { line: 2, .. }), "{err}");
+}
+
+#[test]
+fn rows_with_min_above_max_or_bad_unit_are_rejected() {
+    let mut r = row("x", "1% SL", "cotton", (200.0, 100.0), "ml/ha", None, None);
+    let err = DoseGate::from_rows(vec![r.clone()], vec![]).unwrap_err();
+    assert!(matches!(err, DoseError::BadRow { line: 2, .. }));
+    r.dose_max = 300.0;
+    r.dose_unit = "ml/acre".into();
+    assert!(DoseGate::from_rows(vec![r.clone()], vec![]).is_err());
+    r.dose_unit = "ml/ha".into();
+    r.water_l_min = Some(500.0);
+    assert!(DoseGate::from_rows(vec![r], vec![]).is_err());
+}
+
+#[test]
+fn shipped_table_checks_common_brand_answers() {
+    let g = DoseGate::load(&data("dose_table.csv"), &data("aliases.csv")).unwrap();
+    let cases = [
+        // thiamethoxam 25% WG on rice: 100 g/ha
+        (
+            "Spray Actara 25 WG @ 100 g per hectare.",
+            Some("paddy"),
+            Verdict::Safe,
+        ),
+        // chlorantraniliprole on tomato 150 ml/ha: 60 × 2.471 = 148.26
+        ("Coragen 60 ml per acre in tomato.", None, Verdict::Safe),
+        // same chemical, wheat not listed
+        ("Coragen 60 ml per acre in wheat.", None, Verdict::Unknown),
+        // fipronil on chilli 800–1000 ml/ha at 500 L: 4 ml/L × 500 = 2000
+        (
+            "Regent 4 ml/litre for mirchi thrips.",
+            None,
+            Verdict::Unsafe,
+        ),
+    ];
+    for (answer, crop, want) in cases {
+        let out = g.check(answer, crop, HELP);
+        assert_eq!(out.verdict, want, "{answer}: {}", out.explanation);
+    }
+}

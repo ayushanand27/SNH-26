@@ -1,0 +1,37 @@
+# Brand or local name -> active ingredient. checked=no until a person verifies each brand against its label.
+# Matching is case-insensitive and treats "-" like a space, so "lambda cyhalothrin" also matches.
+name,chemical,checked
+imidacloprid,imidacloprid,no
+imida,imidacloprid,no
+confidor,imidacloprid,no
+admire,imidacloprid,no
+इमिडाक्लोप्रिड,imidacloprid,no
+thiamethoxam,thiamethoxam,no
+actara,thiamethoxam,no
+lambda-cyhalothrin,lambda-cyhalothrin,no
+lambda cyhalothrin,lambda-cyhalothrin,no
+karate,lambda-cyhalothrin,no
+emamectin benzoate,emamectin benzoate,no
+emamectin,emamectin benzoate,no
+proclaim,emamectin benzoate,no
+chlorpyrifos,chlorpyrifos,no
+dursban,chlorpyrifos,no
+dimethoate,dimethoate,no
+rogor,dimethoate,no
+fipronil,fipronil,no
+regent,fipronil,no
+chlorantraniliprole,chlorantraniliprole,no
+coragen,chlorantraniliprole,no
+spinosad,spinosad,no
+tracer,spinosad,no
+acephate,acephate,no
+asataf,acephate,no
+cypermethrin,cypermethrin,no
+profenofos,profenofos,no
+quinalphos,quinalphos,no
+ekalux,quinalphos,no
+monocrotophos,monocrotophos,no
+monocil,monocrotophos,no
+nuvacron,monocrotophos,no
+endosulfan,endosulfan,no
+thiodan,endosulfan,no
