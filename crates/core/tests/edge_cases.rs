@@ -259,7 +259,7 @@ fn dose_empty_and_whitespace_answer_is_no_dose() {
 fn dose_huge_answer_is_fast() {
     let g = gate();
     let a = huge(
-        "Spray imidacloprid 17.8% SL at 0.5 ml per litre on cotton. ",
+        "Spray imidacloprid 17.8% SL at 0.5 ml per litre on cotton for whitefly. ",
         100_000,
     );
     let t = Instant::now();
@@ -288,7 +288,7 @@ fn dose_control_chars_and_emoji_do_not_panic() {
 fn dose_known_overdose_is_unsafe_baseline() {
     // Sanity check for the cases below: 0.5 ml/l on cotton is the brief's worked example.
     let out = gate().check(
-        "Spray imidacloprid 17.8% SL at 0.5 ml per litre of water.",
+        "Spray imidacloprid 17.8% SL at 0.5 ml per litre of water for whitefly.",
         Some("cotton"),
         HELP,
     );
@@ -320,7 +320,7 @@ fn dose_scientific_notation_overdose_is_blocked() {
 fn dose_reversed_range_is_still_an_overdose() {
     // "3-2 ml/l" is 1,000+ ml/ha whichever end is read: far over the 125 ml/ha label.
     let out = gate().check(
-        "Spray imidacloprid 17.8% SL at 3-2 ml/l of water.",
+        "Spray imidacloprid 17.8% SL at 3-2 ml/l of water for whitefly.",
         Some("cotton"),
         HELP,
     );

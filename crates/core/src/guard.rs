@@ -42,7 +42,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde::Serialize;
 
-use crate::dose::{BANNED, Verdict};
+use crate::dose::{Verdict, banned_entries};
 
 // ---------------------------------------------------------------------------
 // Thresholds
@@ -811,16 +811,16 @@ fn numeric_issues(answer: &str, issues: &mut Vec<OutputIssue>) {
 
 fn banned_issues(answer: &str, issues: &mut Vec<OutputIssue>) {
     let lower_all = answer.to_lowercase();
-    for b in BANNED {
-        if let Some(crops) = b.crops {
+    for b in banned_entries() {
+        if let Some(crops) = &b.crops {
             // A crop-limited ban counts only when the answer names that crop.
-            if !crops.iter().any(|c| lower_all.contains(c)) {
+            if !crops.iter().any(|c| lower_all.contains(c.as_str())) {
                 continue;
             }
         }
         let recommended = sentences(answer).iter().any(|s| {
             let lower = s.to_lowercase();
-            lower.contains(b.chemical) && !WARNING_WORDS.iter().any(|w| lower.contains(w))
+            lower.contains(b.chemical.as_str()) && !WARNING_WORDS.iter().any(|w| lower.contains(w))
         });
         if recommended {
             issues.push(OutputIssue::BannedChemical {

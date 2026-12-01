@@ -1,0 +1,5 @@
+# Chemicals the dose gate refuses whatever the dose.
+# Empty `crops` means banned on every crop; `vegetables` expands to the vegetable crop list.
+chemical,crops,why
+endosulfan,,"banned in India (Supreme Court interim order of 13 May 2011, WP(C) 213/2011)"
+monocrotophos,vegetables,use on vegetables is banned (CIB&RC list of pesticides banned/restricted for use)
