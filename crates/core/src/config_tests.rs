@@ -134,3 +134,23 @@ fn zero_price_is_rejected() {
     let err = load(&path, &dir.path().join("none.env"), &empty_env, false).unwrap_err();
     assert!(matches!(err, ConfigError::Invalid(_)), "{err}");
 }
+
+#[test]
+fn deepseek_key_is_read_and_never_printed() {
+    let dir = tempfile::tempdir().unwrap();
+    let env_path = dir.path().join(".env");
+    std::fs::write(
+        &env_path,
+        "GROQ_API_KEY=g\nGEMINI_API_KEY=m\nDEEPSEEK_API_KEY=sk-dsecret\n",
+    )
+    .unwrap();
+    let s = load(&real_config(), &env_path, &empty_env, true).unwrap();
+    assert_eq!(
+        s.keys.deepseek.as_ref().unwrap().expose_secret(),
+        "sk-dsecret"
+    );
+    assert!(!format!("{s:?}").contains("sk-dsecret"));
+    assert!(ALL_KEYS.contains(&"DEEPSEEK_API_KEY"));
+    // Optional: the program runs on Groq alone.
+    assert!(!REQUIRED_KEYS.contains(&"DEEPSEEK_API_KEY"));
+}

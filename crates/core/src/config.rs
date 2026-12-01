@@ -17,9 +17,10 @@ use serde::Deserialize;
 pub const REQUIRED_KEYS: [&str; 2] = ["GROQ_API_KEY", "GEMINI_API_KEY"];
 
 /// Every key the program will look for.
-pub const ALL_KEYS: [&str; 4] = [
+pub const ALL_KEYS: [&str; 5] = [
     "GROQ_API_KEY",
     "GEMINI_API_KEY",
+    "DEEPSEEK_API_KEY",
     "HF_TOKEN",
     "SARVAM_API_KEY",
 ];
@@ -53,7 +54,7 @@ pub enum ConfigError {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Tier {
-    /// API provider, for now always `"groq"`.
+    /// API provider: `"groq"`, or `"deepseek"` (needs `DEEPSEEK_API_KEY`).
     pub provider: String,
     /// Model id exactly as the provider's API expects it.
     pub model: String,
@@ -94,6 +95,8 @@ pub struct Keys {
     pub groq: Option<SecretString>,
     /// Gemini, for query embeddings.
     pub gemini: Option<SecretString>,
+    /// DeepSeek, for any tier whose provider is `deepseek` (optional).
+    pub deepseek: Option<SecretString>,
     /// Hugging Face, used only by the Python download script.
     pub hf: Option<SecretString>,
     /// Sarvam, for Hindi speech-to-text (optional).
@@ -204,6 +207,7 @@ pub fn load(
     settings.keys = Keys {
         groq: secret("GROQ_API_KEY"),
         gemini: secret("GEMINI_API_KEY"),
+        deepseek: secret("DEEPSEEK_API_KEY"),
         hf: secret("HF_TOKEN"),
         sarvam: secret("SARVAM_API_KEY"),
     };

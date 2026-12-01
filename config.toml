@@ -35,3 +35,24 @@ price_out_per_1m_usd = 0.60
 requests_per_min = 30
 tokens_per_min = 8000
 requests_per_day = 1000
+
+# DeepSeek as T3 (opt-in). To use it, replace the [tiers.T3] block above with
+# this one and put DEEPSEEK_API_KEY in .env. Leave it commented while a frozen
+# replay is being recorded, so T3 means the same model throughout a run.
+#
+# Prices: DeepSeek's pricing page, read 1 Dec 2026, deepseek-v4-pro
+# (DeepSeek-V4-Pro-0813). Input is the cache-miss price and both are the PEAK
+# rates (peak = 01:00-04:00 and 06:00-10:00 UTC, Mon-Fri; off-peak is half),
+# so the ledger is an upper bound. Cache-hit input is $0.044 peak.
+# Limits: DeepSeek publishes no per-minute or per-day caps, only a concurrency
+# cap of 500 for deepseek-v4-pro. The three limits below are our own pacing
+# (same as the Groq tiers), not DeepSeek figures.
+#
+# [tiers.T3]
+# provider = "deepseek"
+# model = "deepseek-v4-pro"
+# price_in_per_1m_usd = 1.32
+# price_out_per_1m_usd = 3.96
+# requests_per_min = 30
+# tokens_per_min = 8000
+# requests_per_day = 1000

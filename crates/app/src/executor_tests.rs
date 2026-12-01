@@ -320,3 +320,51 @@ async fn easy_answer_naming_a_chemical_with_an_unreadable_dose_is_gated() {
     assert!(!t.answer.contains("capful"), "{}", t.answer);
     assert!(t.answer.contains("1800-180-1551"), "{}", t.answer);
 }
+
+/// Settings whose T3 tier is served by DeepSeek, as `config.toml` would set it.
+fn deepseek_t3_settings() -> kisanroute_core::Settings {
+    let mut settings = offline_ctx().settings;
+    let t3 = settings.tiers.get_mut("T3").unwrap();
+    t3.provider = "deepseek".into();
+    t3.model = "deepseek-v4-pro".into();
+    settings
+}
+
+#[test]
+fn deepseek_tier_without_a_key_fails_at_start_up() {
+    let settings = deepseek_t3_settings();
+    let err = Backend::new(Mode::Live, false, &settings, &|_| None)
+        .err()
+        .expect("a deepseek tier with no key must not start");
+    assert!(err.to_string().contains("DEEPSEEK_API_KEY"), "{err}");
+}
+
+#[test]
+fn deepseek_tier_with_a_key_is_routed_and_the_key_stays_hidden() {
+    let mut settings = deepseek_t3_settings();
+    settings.keys.groq = Some(kisanroute_llm::SecretString::from("gsk-hidden"));
+    settings.keys.deepseek = Some(kisanroute_llm::SecretString::from("sk-hidden"));
+    let backend = Backend::new(Mode::Live, false, &settings, &|_| None).unwrap();
+    assert_eq!(
+        backend.provider_for("deepseek-v4-pro"),
+        Some(crate::backend::Provider::DeepSeek)
+    );
+    assert_eq!(
+        backend.provider_for("openai/gpt-oss-20b"),
+        Some(crate::backend::Provider::Groq)
+    );
+    let shown = backend.describe();
+    assert!(shown.contains("DeepSeek"), "{shown}");
+    assert!(!shown.contains("sk-hidden") && !shown.contains("gsk-hidden"));
+}
+
+#[test]
+fn unknown_tier_provider_fails_at_start_up() {
+    let mut settings = deepseek_t3_settings();
+    settings.tiers.get_mut("T3").unwrap().provider = "openai".into();
+    settings.keys.groq = Some(kisanroute_llm::SecretString::from("g"));
+    let err = Backend::new(Mode::Live, false, &settings, &|_| None)
+        .err()
+        .expect("an unknown provider must not start");
+    assert!(format!("{err:#}").contains("openai"), "{err:#}");
+}

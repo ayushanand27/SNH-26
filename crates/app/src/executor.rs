@@ -233,15 +233,16 @@ impl Ctx {
         }
         let served = self.backend.chat(&req).await?;
         let r = &served.resp;
-        // Ollama runs locally: ₹0. Groq and the mock are priced at the tier's rates.
+        // Ollama runs locally: ₹0. Groq, DeepSeek and the mock are priced at
+        // the tier's rates.
         let usd = match served.provider {
             Provider::Ollama => 0.0,
-            Provider::Groq | Provider::Mock => {
+            Provider::Groq | Provider::DeepSeek | Provider::Mock => {
                 cost_usd(&self.settings, &model, r.tokens_in, r.tokens_out)?
             }
         };
         if let Some(log) = &self.log
-            && served.provider == Provider::Groq
+            && matches!(served.provider, Provider::Groq | Provider::DeepSeek)
         {
             let rec = CallRecord::new(
                 &self.settings,
