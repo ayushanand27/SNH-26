@@ -14,6 +14,8 @@
 //! - [`plan`]: the model/tool graph (DAG) for each route.
 //! - [`evidence`]: code-only check of how much of an answer the passages back up.
 //! - [`guard`]: input/output guardrails and abstention (all rule-based, no model call).
+//! - [`safety`]: default-deny dose gate (verified rows only) and the
+//!   confidence invariant `final = min(model, evidence, gate)`.
 //! - [`confidence`]: answer parsing, vote agreement, escalation rule.
 //! - [`eval`]: replay policies over stored outputs; accuracy, cost, CIs, ECE, Pareto.
 #![warn(missing_docs)]
@@ -29,6 +31,7 @@ pub mod eval;
 pub mod evidence;
 pub mod guard;
 pub mod plan;
+pub mod safety;
 
 pub use crate::config::{ConfigError, Keys, Paths, Settings, Tier};
 pub use crate::cost::{CallLog, CallMeta, CallRecord, CostError, TierSummary};
