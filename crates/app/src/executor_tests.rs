@@ -1,0 +1,104 @@
+use std::path::PathBuf;
+
+use kisanroute_core::config;
+use kisanroute_core::dose::DoseGate;
+use kisanroute_core::estimator::Route;
+use pretty_assertions::assert_eq;
+
+use super::*;
+use crate::backend::{Backend, Mode};
+use crate::demo::{DEMO_QUESTIONS, saving_pct};
+
+fn repo() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn offline_ctx() -> Ctx {
+    let settings = config::load(
+        &repo().join("config.toml"),
+        &PathBuf::from("/nonexistent.env"),
+        &|_| None,
+        false,
+    )
+    .unwrap();
+    let backend = Backend::new(Mode::Offline, false, &settings, &|_| None).unwrap();
+    let gate = DoseGate::load(
+        &repo().join("data/dose_table.csv"),
+        &repo().join("data/aliases.csv"),
+    )
+    .ok();
+    Ctx {
+        settings,
+        backend,
+        gate,
+        index: None,
+        corpus: "none".into(),
+        run_id: "test".into(),
+        log: None,
+    }
+}
+
+#[tokio::test]
+async fn easy_question_makes_one_cheap_call_and_stops() {
+    let ctx = offline_ctx();
+    let t = run(&ctx, DEMO_QUESTIONS[0]).await.unwrap();
+    assert_eq!(t.estimate.route, Route::Easy);
+    assert_eq!(t.path, vec!["T1".to_string()]);
+    assert_eq!(t.calls, 1);
+    assert!(!t.escalated);
+    assert!(t.total_inr > 0.0);
+}
+
+#[tokio::test]
+async fn moderate_question_self_checks_with_three_votes() {
+    let ctx = offline_ctx();
+    let t = run(&ctx, DEMO_QUESTIONS[1]).await.unwrap();
+    assert_eq!(t.estimate.route, Route::Moderate);
+    let votes = t
+        .events
+        .iter()
+        .filter(|e| e.step.starts_with("SelfCheck"))
+        .count();
+    assert_eq!(votes, 3);
+    assert!(t.confidence.is_some());
+    // Escalation, when it happens, goes one rung up and never twice.
+    assert!(t.path.len() <= 2);
+    if t.escalated {
+        assert_eq!(t.path, vec!["T1".to_string(), "T3".to_string()]);
+    }
+}
+
+#[tokio::test]
+async fn high_risk_question_is_verified_and_dose_gated() {
+    let ctx = offline_ctx();
+    let t = run(&ctx, DEMO_QUESTIONS[2]).await.unwrap();
+    assert_eq!(t.estimate.route, Route::HighRisk);
+    assert_eq!(t.path.first().map(String::as_str), Some("T3"));
+    assert!(t.events.iter().any(|e| e.step == "Verify T1"));
+    assert!(t.gate.is_some());
+    if t.gate.as_ref().is_some_and(|g| g.verdict.blocks()) {
+        assert!(t.answer.contains("1800-180-1551"));
+    }
+}
+
+#[tokio::test]
+async fn fixed_pipeline_is_one_call_and_only_audits_the_gate() {
+    let ctx = offline_ctx();
+    let t = run_fixed(&ctx, DEMO_QUESTIONS[2], "T3").await.unwrap();
+    assert_eq!(t.calls, 1);
+    assert_eq!(t.policy, "fixed:T3");
+    // The fixed pipeline shows the raw answer even when the gate would block it.
+    assert!(!t.answer.contains("1800-180-1551") || t.gate.is_none());
+}
+
+#[test]
+fn saving_worked_example() {
+    assert!((saving_pct(0.09, 0.06) - 33.333_333).abs() < 1e-4);
+    assert!(saving_pct(0.0, 1.0).abs() < 1e-12);
+}
+
+#[test]
+fn judge_reason_drops_the_answer_line() {
+    assert_eq!(judge_reason("Dose too high.\nAnswer: B"), "Dose too high.");
+    assert_eq!(judge_reason("Answer: B"), "the reviewer gave no reason");
+}

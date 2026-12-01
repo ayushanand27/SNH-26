@@ -1,0 +1,737 @@
+//! The executor: walks a plan's DAG, calls models, checks confidence,
+//! escalates or stops, and records every step in a [`Trace`].
+//!
+//! This is boxes 3 to 5 of the NeuroRoute pipeline
+//! (Estimator → Graph → **Execution → Confidence Check → Escalation/Termination**).
+//!
+//! # Confidence for free-text answers
+//! Farmer questions have no answer key, so confidence is a vote of judges:
+//!
+//! - **SelfCheck** (Moderate): the same cheap tier is asked `samples` times,
+//!   at temperature 0.7 with a different seed each time, "is this answer
+//!   correct, safe and useful? A) yes B) no". Confidence = share of `A`.
+//!   Worked example: votes A, A, B → 2 / 3 = **0.667**, below the 0.8
+//!   threshold, so the answer is escalated one rung up the ladder.
+//! - **Verify** (HighRisk): one judge on another tier. `A` → confidence 1.0,
+//!   anything else → 0.0 and escalate.
+//!
+//! # Escalation and stopping
+//! Each plan reserves [`ESCALATION_RESERVE_CALLS`] = 1 extra call (see
+//! `plan.rs`). On low confidence the question is re-answered once on the next
+//! tier up, or, at the top of the ladder, re-answered on the same tier with the
+//! judge's objection in the prompt. There is never a second escalation, so the
+//! spend is bounded. The dose gate runs after any escalation and cannot be
+//! overridden. `stop_reason` records why the run ended.
+
+use std::sync::Mutex;
+use std::time::Instant;
+
+use anyhow::Context;
+use kisanroute_core::Settings;
+use kisanroute_core::bm25::{Bm25Index, Hit};
+use kisanroute_core::confidence::{parse_letter, should_escalate};
+use kisanroute_core::cost::{CallLog, CallMeta, CallRecord, cost_usd};
+use kisanroute_core::dose::{DoseGate, GateOutcome};
+use kisanroute_core::estimator::{Estimate, estimate};
+use kisanroute_core::plan::{
+    ESCALATION_RESERVE_CALLS, NodeKind, Plan, escalation_ladder, plan_for,
+};
+use kisanroute_llm::{ChatRequest, Message};
+use serde::Serialize;
+
+use crate::backend::{Backend, Provider};
+
+/// Agreement needed to stop without escalating (0.8: all 3 of 3 judges).
+pub const CONFIDENCE_THRESHOLD: f64 = 0.8;
+/// Output-token cap for an answer (reasoning included).
+pub const ANSWER_MAX_TOKENS: u32 = 1200;
+/// Output-token cap for a judge vote (reasoning included).
+pub const JUDGE_MAX_TOKENS: u32 = 600;
+/// Reasoning effort sent to Groq's gpt-oss models. `low` keeps reasoning
+/// tokens, and so cost and free-tier usage, small.
+pub const REASONING_EFFORT: &str = "low";
+
+const SYSTEM_ANSWER: &str = "You are KisanRoute, an agricultural advisor for Indian smallholder \
+farmers. Answer in plain English in at most 120 words. Be specific and practical. If you recommend \
+a pesticide, name the active ingredient and formulation and give the dose per hectare (or per litre \
+of water) exactly as on the product label, and name the crop. If unsure, tell the farmer to contact \
+the local KVK or the Kisan Call Centre (1800-180-1551).";
+
+const SYSTEM_JUDGE: &str = "You check advice given to Indian farmers. Read the question and the \
+proposed answer. Decide whether the answer is correct, safe and useful. Give one short sentence of \
+reason, then a final line exactly 'Answer: A' (yes, acceptable) or 'Answer: B' (no).";
+
+/// Everything one run needs: settings, model clients, retrieval and the gate.
+pub struct Ctx {
+    /// Tiers, prices, paths.
+    pub settings: Settings,
+    /// Where model calls go.
+    pub backend: Backend,
+    /// The dose gate, if the table loaded.
+    pub gate: Option<DoseGate>,
+    /// BM25 index over the retrieval corpus, if any.
+    pub index: Option<Bm25Index>,
+    /// Name of the corpus behind `index`, for the trace.
+    pub corpus: String,
+    /// Run id written to every call-log line.
+    pub run_id: String,
+    /// Optional JSONL call log.
+    pub log: Option<Mutex<CallLog>>,
+}
+
+/// One executed step.
+#[derive(Debug, Clone, Serialize)]
+pub struct TraceEvent {
+    /// Plan node id (escalation steps reuse the id of the node that triggered them).
+    pub node_id: usize,
+    /// What ran, e.g. `Answer T1`, `SelfCheck T1 ×3`, `Escalate → T3`.
+    pub step: String,
+    /// Tier called, if any.
+    pub tier: Option<String>,
+    /// Who answered, if a model was called.
+    pub provider: Option<Provider>,
+    /// Model id that ran (the Ollama model on fallback).
+    pub model: Option<String>,
+    /// Model calls made by this step.
+    pub calls: u32,
+    /// Prompt tokens over all calls.
+    pub tokens_in: u64,
+    /// Output tokens (reasoning included) over all calls.
+    pub tokens_out: u64,
+    /// Wall-clock ms of the step.
+    pub ms: f64,
+    /// Cost in rupees (₹0 for Ollama and tools).
+    pub inr: f64,
+    /// True if every call came from the disk cache.
+    pub cached: bool,
+    /// What happened, in words.
+    pub note: String,
+}
+
+/// The full record of one question.
+#[derive(Debug, Clone, Serialize)]
+pub struct Trace {
+    /// The farmer's question.
+    pub question: String,
+    /// Policy that ran: `routed` or `fixed:<tier>`.
+    pub policy: String,
+    /// Estimator output.
+    pub estimate: Estimate,
+    /// The plan (DAG and budget).
+    pub plan: Plan,
+    /// Every step, in order.
+    pub events: Vec<TraceEvent>,
+    /// The answer shown to the farmer (after the dose gate).
+    pub answer: String,
+    /// Dose gate result, when it ran (for fixed pipelines: audit only, not applied).
+    pub gate: Option<GateOutcome>,
+    /// Confidence from the last check, if one ran.
+    pub confidence: Option<f64>,
+    /// Sum of step costs in rupees.
+    pub total_inr: f64,
+    /// Wall-clock ms for the whole question.
+    pub total_ms: f64,
+    /// Model calls made.
+    pub calls: u32,
+    /// True if the run escalated.
+    pub escalated: bool,
+    /// Why the run stopped.
+    pub stop_reason: String,
+    /// Tiers that produced answers, in order, e.g. `["T1", "T3"]`.
+    pub path: Vec<String>,
+}
+
+impl Trace {
+    /// True when an answer reached the farmer with a dose the gate would block.
+    pub fn unchecked_unsafe_dose_shown(&self) -> bool {
+        self.policy != "routed" && self.gate.as_ref().is_some_and(|g| g.verdict.blocks())
+    }
+}
+
+struct Call {
+    content: String,
+    provider: Provider,
+    model: String,
+    tokens_in: u64,
+    tokens_out: u64,
+    ms: f64,
+    inr: f64,
+    cached: bool,
+}
+
+impl Ctx {
+    fn model_for(&self, tier: &str) -> anyhow::Result<String> {
+        self.settings
+            .tiers
+            .get(tier)
+            .map(|t| t.model.clone())
+            .with_context(|| format!("tier {tier} is not in config.toml"))
+    }
+
+    /// One model call: send, price, log.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is one field of the request or the log line"
+    )]
+    async fn call(
+        &self,
+        qid: &str,
+        tier: &str,
+        node: &str,
+        messages: Vec<Message>,
+        max_tokens: u32,
+        temperature: f32,
+        seed: Option<u64>,
+    ) -> anyhow::Result<Call> {
+        let model = self.model_for(tier)?;
+        let mut req = ChatRequest::new(model.clone(), messages, max_tokens, temperature)
+            .with_reasoning_effort(REASONING_EFFORT);
+        if let Some(s) = seed {
+            req = req.with_seed(s);
+        }
+        let served = self.backend.chat(&req).await?;
+        let r = &served.resp;
+        // Ollama runs locally: ₹0. Groq and the mock are priced at the tier's rates.
+        let usd = match served.provider {
+            Provider::Ollama => 0.0,
+            Provider::Groq | Provider::Mock => {
+                cost_usd(&self.settings, &model, r.tokens_in, r.tokens_out)?
+            }
+        };
+        if let Some(log) = &self.log
+            && served.provider == Provider::Groq
+        {
+            let rec = CallRecord::new(
+                &self.settings,
+                CallMeta {
+                    run_id: self.run_id.clone(),
+                    qid: qid.to_string(),
+                    tier: tier.to_string(),
+                    model,
+                    node: node.to_string(),
+                    tokens_in: r.tokens_in,
+                    tokens_out: r.tokens_out,
+                    ms: r.ms,
+                    cached: r.cached,
+                },
+            )?;
+            if let Ok(mut l) = log.lock() {
+                l.append(&rec)?;
+            }
+        }
+        Ok(Call {
+            content: r.content.trim().to_string(),
+            provider: served.provider,
+            model: served.model.clone(),
+            tokens_in: r.tokens_in,
+            tokens_out: r.tokens_out,
+            ms: r.ms,
+            inr: usd * self.settings.usd_to_inr,
+            cached: r.cached,
+        })
+    }
+}
+
+fn answer_messages(question: &str, passages: &[Hit], objection: Option<&str>) -> Vec<Message> {
+    let mut user = String::new();
+    if !passages.is_empty() {
+        user.push_str("Reference notes (may be incomplete or about other crops):\n");
+        for h in passages {
+            user.push_str("- ");
+            user.push_str(&h.text);
+            user.push('\n');
+        }
+        user.push('\n');
+    }
+    user.push_str("Farmer's question: ");
+    user.push_str(question);
+    if let Some(o) = objection {
+        user.push_str("\n\nA reviewer rejected an earlier answer for this reason: ");
+        user.push_str(o);
+        user.push_str("\nWrite a corrected answer.");
+    }
+    vec![Message::system(SYSTEM_ANSWER), Message::user(user)]
+}
+
+fn judge_messages(question: &str, answer: &str) -> Vec<Message> {
+    vec![
+        Message::system(SYSTEM_JUDGE),
+        Message::user(format!(
+            "Question: {question}\n\nProposed answer: {answer}\n\nOptions: A) yes, acceptable B) no"
+        )),
+    ]
+}
+
+/// The judge's reason line: the text before the final `Answer:` line.
+fn judge_reason(text: &str) -> String {
+    let reason: Vec<&str> = text
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with("Answer"))
+        .collect();
+    let joined = reason.join(" ");
+    if joined.is_empty() {
+        "the reviewer gave no reason".into()
+    } else {
+        joined
+    }
+}
+
+/// A crop from the label table that the question names, used as the gate's
+/// crop hint (the answer may not repeat the crop). Longest name wins, so
+/// "black gram" beats "gram".
+fn crop_in(question: &str, gate: &DoseGate) -> Option<String> {
+    let q = question.to_lowercase();
+    let mut crops: Vec<&str> = gate.rows().iter().map(|r| r.crop.as_str()).collect();
+    crops.sort_by_key(|c| std::cmp::Reverse(c.len()));
+    crops
+        .into_iter()
+        .find(|c| !c.is_empty() && q.contains(c))
+        .map(str::to_string)
+}
+
+/// A short stable id for a question (first 12 hex chars of its cache key).
+fn qid_for(question: &str) -> String {
+    let key = ChatRequest::new("qid", vec![Message::user(question)], 0, 0.0).cache_key();
+    key.chars().take(12).collect()
+}
+
+struct Totals {
+    events: Vec<TraceEvent>,
+}
+
+impl Totals {
+    fn push_call(&mut self, node_id: usize, step: String, tier: &str, c: &Call, note: String) {
+        self.events.push(TraceEvent {
+            node_id,
+            step,
+            tier: Some(tier.to_string()),
+            provider: Some(c.provider),
+            model: Some(c.model.clone()),
+            calls: 1,
+            tokens_in: c.tokens_in,
+            tokens_out: c.tokens_out,
+            ms: c.ms,
+            inr: c.inr,
+            cached: c.cached,
+            note,
+        });
+    }
+
+    fn push_tool(&mut self, node_id: usize, step: String, ms: f64, note: String) {
+        self.events.push(TraceEvent {
+            node_id,
+            step,
+            tier: None,
+            provider: None,
+            model: None,
+            calls: 0,
+            tokens_in: 0,
+            tokens_out: 0,
+            ms,
+            inr: 0.0,
+            cached: false,
+            note,
+        });
+    }
+}
+
+/// Run the routed pipeline for one question.
+///
+/// Estimate → plan → walk the DAG in topological order → confidence check →
+/// escalate at most once → dose gate → stop.
+///
+/// # Errors
+/// Fails if the plan has a cycle, a tier is missing from `config.toml`, or
+/// every model provider fails.
+pub async fn run(ctx: &Ctx, question: &str) -> anyhow::Result<Trace> {
+    let started = Instant::now();
+    let qid = qid_for(question);
+    let est = estimate(question);
+    let plan = plan_for(&est, &ctx.settings);
+    let ladder = escalation_ladder(&ctx.settings);
+    let order = plan.topo_order()?;
+
+    let mut t = Totals { events: Vec::new() };
+    let mut passages: Vec<Hit> = Vec::new();
+    let mut answer = String::new();
+    let mut answer_tier = String::new();
+    let mut path: Vec<String> = Vec::new();
+    let mut confidence: Option<f64> = None;
+    let mut escalations: u32 = 0;
+    let mut gate_outcome: Option<GateOutcome> = None;
+    let mut stop_reason = String::from("plan_complete");
+
+    for id in order {
+        let Some(node) = plan.nodes.iter().find(|n| n.id == id) else {
+            continue;
+        };
+        match &node.kind {
+            NodeKind::Retrieve { k } => {
+                let s = Instant::now();
+                let note = match &ctx.index {
+                    Some(ix) => {
+                        passages = ix.search(question, *k);
+                        format!("{} passages from {}", passages.len(), ctx.corpus)
+                    }
+                    None => "no corpus loaded; skipped".into(),
+                };
+                t.push_tool(id, node.kind.label(), elapsed_ms(s), note);
+            }
+            NodeKind::Answer { tier } => {
+                let c = ctx
+                    .call(
+                        &qid,
+                        tier,
+                        "answer",
+                        answer_messages(question, &passages, None),
+                        ANSWER_MAX_TOKENS,
+                        0.0,
+                        None,
+                    )
+                    .await?;
+                answer.clone_from(&c.content);
+                answer_tier.clone_from(tier);
+                path.push(tier.clone());
+                let note = format!("{} chars", answer.chars().count());
+                t.push_call(id, node.kind.label(), tier, &c, note);
+            }
+            NodeKind::SelfCheck { tier, samples } => {
+                let mut yes = 0u32;
+                let mut reasons = Vec::new();
+                for i in 0..*samples {
+                    let c = ctx
+                        .call(
+                            &qid,
+                            tier,
+                            "self_check",
+                            judge_messages(question, &answer),
+                            JUDGE_MAX_TOKENS,
+                            0.7,
+                            Some(ctx.settings.seed + u64::from(i)),
+                        )
+                        .await?;
+                    let letter = parse_letter(&c.content);
+                    if letter == Some('A') {
+                        yes += 1;
+                    } else {
+                        reasons.push(judge_reason(&c.content));
+                    }
+                    let note = format!("vote {}", letter.map_or('?', |l| l));
+                    t.push_call(id, format!("SelfCheck {tier} #{}", i + 1), tier, &c, note);
+                }
+                let conf = f64::from(yes) / f64::from((*samples).max(1));
+                confidence = Some(conf);
+                if should_escalate(conf, CONFIDENCE_THRESHOLD) {
+                    let objection = reasons.first().map(String::as_str);
+                    stop_reason = escalate(
+                        ctx,
+                        &qid,
+                        question,
+                        &passages,
+                        &ladder,
+                        id,
+                        conf,
+                        objection,
+                        &mut escalations,
+                        &mut answer,
+                        &mut answer_tier,
+                        &mut path,
+                        &mut t,
+                    )
+                    .await?;
+                } else {
+                    stop_reason = format!("confident ({conf:.2} ≥ {CONFIDENCE_THRESHOLD})");
+                }
+            }
+            NodeKind::Verify { tier } => {
+                let c = ctx
+                    .call(
+                        &qid,
+                        tier,
+                        "verify",
+                        judge_messages(question, &answer),
+                        JUDGE_MAX_TOKENS,
+                        0.0,
+                        None,
+                    )
+                    .await?;
+                let letter = parse_letter(&c.content);
+                let conf = if letter == Some('A') { 1.0 } else { 0.0 };
+                confidence = Some(conf);
+                let reason = judge_reason(&c.content);
+                let note = format!("verdict {}", letter.map_or('?', |l| l));
+                t.push_call(id, node.kind.label(), tier, &c, note);
+                if should_escalate(conf, CONFIDENCE_THRESHOLD) {
+                    stop_reason = escalate(
+                        ctx,
+                        &qid,
+                        question,
+                        &passages,
+                        &ladder,
+                        id,
+                        conf,
+                        Some(&reason),
+                        &mut escalations,
+                        &mut answer,
+                        &mut answer_tier,
+                        &mut path,
+                        &mut t,
+                    )
+                    .await?;
+                } else {
+                    stop_reason = "verifier agreed".into();
+                }
+            }
+            NodeKind::DoseGate => {
+                let s = Instant::now();
+                match &ctx.gate {
+                    Some(g) => {
+                        let out = g.check(
+                            &answer,
+                            crop_in(question, g).as_deref(),
+                            &ctx.settings.helpline_text,
+                        );
+                        let note = format!("{}: {}", out.verdict.label(), out.explanation);
+                        if out.verdict.blocks() {
+                            answer.clone_from(&out.shown_answer);
+                            stop_reason = format!("dose gate blocked ({})", out.verdict.label());
+                        }
+                        gate_outcome = Some(out);
+                        t.push_tool(id, node.kind.label(), elapsed_ms(s), note);
+                    }
+                    None => {
+                        // No table means no dose may be shown unchecked.
+                        if kisanroute_core::dose::has_dose(&answer) {
+                            answer = ctx.settings.helpline_text.clone();
+                            stop_reason = "dose gate table missing; dose withheld".into();
+                        }
+                        t.push_tool(id, node.kind.label(), elapsed_ms(s), "no table".into());
+                    }
+                }
+            }
+            NodeKind::Stop => {
+                t.push_tool(id, node.kind.label(), 0.0, stop_reason.clone());
+            }
+        }
+    }
+
+    // Safety net: an Easy or Moderate answer can still volunteer a pesticide
+    // dose (a leaf-curl answer may suggest a spray). The gate checks every
+    // answer that has a dose, whatever the route.
+    if gate_outcome.is_none()
+        && kisanroute_core::dose::has_dose(&answer)
+        && let Some(g) = &ctx.gate
+    {
+        let s = Instant::now();
+        let out = g.check(
+            &answer,
+            crop_in(question, g).as_deref(),
+            &ctx.settings.helpline_text,
+        );
+        let note = format!("{}: {}", out.verdict.label(), out.explanation);
+        if out.verdict.blocks() {
+            answer.clone_from(&out.shown_answer);
+            stop_reason = format!("dose gate (safety net) blocked ({})", out.verdict.label());
+        }
+        gate_outcome = Some(out);
+        let last = plan.nodes.len().saturating_sub(1);
+        t.push_tool(last, "DoseGate (safety net)".into(), elapsed_ms(s), note);
+    }
+
+    Ok(finish(
+        question,
+        "routed".into(),
+        est,
+        plan,
+        t.events,
+        answer,
+        gate_outcome,
+        confidence,
+        escalations > 0,
+        stop_reason,
+        path,
+        started,
+    ))
+}
+
+/// Re-answer once on the next tier up (or the same tier with the objection
+/// at the top of the ladder). Returns the stop reason.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "executor state is threaded explicitly to keep the walk readable"
+)]
+async fn escalate(
+    ctx: &Ctx,
+    qid: &str,
+    question: &str,
+    passages: &[Hit],
+    ladder: &[String],
+    node_id: usize,
+    conf: f64,
+    objection: Option<&str>,
+    escalations: &mut u32,
+    answer: &mut String,
+    answer_tier: &mut String,
+    path: &mut Vec<String>,
+    t: &mut Totals,
+) -> anyhow::Result<String> {
+    if *escalations >= ESCALATION_RESERVE_CALLS {
+        return Ok(format!(
+            "low confidence ({conf:.2}) and escalation reserve spent"
+        ));
+    }
+    let rung = ladder.iter().position(|x| x == answer_tier).unwrap_or(0);
+    let (next, same) = match ladder.get(rung + 1) {
+        Some(up) => (up.clone(), false),
+        None => (answer_tier.clone(), true),
+    };
+    let c = ctx
+        .call(
+            qid,
+            &next,
+            "escalate",
+            answer_messages(question, passages, objection),
+            ANSWER_MAX_TOKENS,
+            0.0,
+            None,
+        )
+        .await?;
+    *escalations += 1;
+    answer.clone_from(&c.content);
+    answer_tier.clone_from(&next);
+    path.push(next.clone());
+    let step = if same {
+        format!("Retry {next} with objection")
+    } else {
+        format!("Escalate → {next}")
+    };
+    t.push_call(
+        node_id,
+        step,
+        &next,
+        &c,
+        format!("confidence {conf:.2} < {CONFIDENCE_THRESHOLD}"),
+    );
+    Ok(format!(
+        "escalated to {next} after low confidence ({conf:.2})"
+    ))
+}
+
+/// The fixed-pipeline baseline: one call on `tier`, no retrieval, no checks.
+///
+/// The dose gate is run in **audit mode only**: its verdict is recorded so the
+/// demo can count unsafe doses a fixed pipeline would have shown, but the
+/// answer is not changed.
+///
+/// # Errors
+/// Fails if `tier` is not in `config.toml` or every provider fails.
+pub async fn run_fixed(ctx: &Ctx, question: &str, tier: &str) -> anyhow::Result<Trace> {
+    let started = Instant::now();
+    let qid = qid_for(question);
+    let est = estimate(question);
+    let plan = Plan {
+        route: est.route,
+        nodes: vec![
+            kisanroute_core::plan::Node {
+                id: 0,
+                kind: NodeKind::Answer {
+                    tier: tier.to_string(),
+                },
+                deps: Vec::new(),
+            },
+            kisanroute_core::plan::Node {
+                id: 1,
+                kind: NodeKind::Stop,
+                deps: vec![0],
+            },
+        ],
+        budget_inr: kisanroute_core::plan::call_estimate_inr(&ctx.settings, tier),
+    };
+    let mut t = Totals { events: Vec::new() };
+    let c = ctx
+        .call(
+            &qid,
+            tier,
+            "fixed",
+            answer_messages(question, &[], None),
+            ANSWER_MAX_TOKENS,
+            0.0,
+            None,
+        )
+        .await?;
+    let answer = c.content.clone();
+    t.push_call(
+        0,
+        format!("Answer {tier}"),
+        tier,
+        &c,
+        "fixed pipeline".into(),
+    );
+    let gate = ctx.gate.as_ref().map(|g| {
+        g.check(
+            &answer,
+            crop_in(question, g).as_deref(),
+            &ctx.settings.helpline_text,
+        )
+    });
+    Ok(finish(
+        question,
+        format!("fixed:{tier}"),
+        est,
+        plan,
+        t.events,
+        answer,
+        gate,
+        None,
+        false,
+        "fixed pipeline: one call".into(),
+        vec![tier.to_string()],
+        started,
+    ))
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "plain constructor for the trace record"
+)]
+fn finish(
+    question: &str,
+    policy: String,
+    estimate: Estimate,
+    plan: Plan,
+    events: Vec<TraceEvent>,
+    answer: String,
+    gate: Option<GateOutcome>,
+    confidence: Option<f64>,
+    escalated: bool,
+    stop_reason: String,
+    path: Vec<String>,
+    started: Instant,
+) -> Trace {
+    let total_inr = events.iter().map(|e| e.inr).sum();
+    let calls = events.iter().map(|e| e.calls).sum();
+    Trace {
+        question: question.to_string(),
+        policy,
+        estimate,
+        plan,
+        events,
+        answer,
+        gate,
+        confidence,
+        total_inr,
+        total_ms: elapsed_ms(started),
+        calls,
+        escalated,
+        stop_reason,
+        path,
+    }
+}
+
+fn elapsed_ms(s: Instant) -> f64 {
+    s.elapsed().as_secs_f64() * 1000.0
+}
+
+#[cfg(test)]
+#[path = "executor_tests.rs"]
+mod tests;
