@@ -344,6 +344,7 @@ fn fixed_token_ctx(tokens_in: u64, tokens_out: u64, limit_inr: f64) -> Ctx {
             content: content.into(),
             tokens_in,
             tokens_out,
+            tokens_reasoning: None,
             ms: 1.0,
             cached: false,
         }
