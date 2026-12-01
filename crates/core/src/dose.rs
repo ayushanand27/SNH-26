@@ -87,32 +87,108 @@ pub const VEGETABLES: &[&str] = &[
     "cucumber",
 ];
 
-/// One banned (or crop-banned) chemical.
-#[derive(Debug, Clone, Copy)]
-pub struct Banned {
+/// One banned (or crop-banned) chemical loaded from `data/banned.csv`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BannedEntry {
     /// Active ingredient, lowercase.
-    pub chemical: &'static str,
+    pub chemical: String,
     /// `None` = banned on every crop; `Some(list)` = banned only on these crops.
-    pub crops: Option<&'static [&'static str]>,
+    pub crops: Option<Vec<String>>,
     /// Why, with the order it comes from.
-    pub why: &'static str,
+    pub why: String,
 }
 
-/// Chemicals the gate refuses whatever the dose.
+/// Raw CSV row for `data/banned.csv`.
+#[derive(Debug, Clone, Deserialize)]
+struct BannedRow {
+    chemical: String,
+    crops: String,
+    why: String,
+}
+
+static DEFAULT_BANNED_CSV: &str = include_str!("../../../data/banned.csv");
+
+/// Turns one `banned.csv` row into an entry.
 ///
-/// Kept short on purpose: only bans we can cite.
-pub const BANNED: &[Banned] = &[
-    Banned {
-        chemical: "endosulfan",
-        crops: None,
-        why: "banned in India (Supreme Court interim order of 13 May 2011, WP(C) 213/2011)",
-    },
-    Banned {
-        chemical: "monocrotophos",
-        crops: Some(VEGETABLES),
-        why: "use on vegetables is banned (CIB&RC list of pesticides banned/restricted for use)",
-    },
-];
+/// # Errors
+/// A message if the row has no chemical, no reason, or an empty crop in its
+/// crop list: a ban we cannot read must stop loading, never be skipped.
+fn parse_banned_row(r: BannedRow) -> Result<BannedEntry, String> {
+    let chemical = r.chemical.trim().to_ascii_lowercase();
+    if chemical.is_empty() {
+        return Err("banned row has no chemical".to_string());
+    }
+    let why = r.why.trim().to_string();
+    if why.is_empty() {
+        return Err(format!("banned row for {chemical} gives no reason"));
+    }
+    let crops_raw = r.crops.trim();
+    let crops = if crops_raw.is_empty() {
+        None
+    } else {
+        let mut list = Vec::new();
+        for part in crops_raw.split(',') {
+            let p = part.trim().to_ascii_lowercase();
+            if p.is_empty() {
+                return Err(format!("banned row for {chemical} has an empty crop"));
+            }
+            if p == "vegetables" {
+                list.extend(VEGETABLES.iter().map(|v| (*v).to_string()));
+            } else {
+                list.push(canonical_crop(&p));
+            }
+        }
+        Some(list)
+    };
+    Ok(BannedEntry {
+        chemical,
+        crops,
+        why,
+    })
+}
+
+/// Parses already-read banned rows, failing on the first unreadable one.
+fn parse_banned(path: &Path, rows: Vec<(u64, BannedRow)>) -> Result<Vec<BannedEntry>, DoseError> {
+    rows.into_iter()
+        .map(|(line, r)| {
+            parse_banned_row(r).map_err(|message| DoseError::BadRow {
+                path: path.to_path_buf(),
+                line,
+                message,
+            })
+        })
+        .collect()
+}
+
+/// Reads a banned-chemicals CSV with the same columns as `data/banned.csv`.
+///
+/// # Errors
+/// [`DoseError::Read`] if the file cannot be opened, [`DoseError::Parse`] if a
+/// line is not valid CSV, [`DoseError::BadRow`] if a row is missing its
+/// chemical, reason or a crop.
+fn read_banned(path: &Path) -> Result<Vec<BannedEntry>, DoseError> {
+    parse_banned(path, read_csv::<BannedRow>(path)?)
+}
+
+/// Returns the shipped banned-chemical list parsed from `data/banned.csv`
+/// (compiled into the binary).
+///
+/// Kept as a single source of truth so both [`DoseGate`] and the output
+/// guardrail read the same list without duplicating data in Rust code.
+///
+/// # Errors
+/// The first [`DoseError`] met while parsing; no row is ever skipped.
+pub fn banned_entries() -> Result<&'static [BannedEntry], DoseError> {
+    static BANNED: LazyLock<Result<Vec<BannedEntry>, DoseError>> = LazyLock::new(|| {
+        let path = Path::new("data/banned.csv (built in)");
+        let reader = csv::ReaderBuilder::new()
+            .comment(Some(b'#'))
+            .trim(csv::Trim::All)
+            .from_reader(DEFAULT_BANNED_CSV.as_bytes());
+        parse_banned(path, read_records(reader, path)?)
+    });
+    BANNED.as_deref().map_err(Clone::clone)
+}
 
 /// Words that mean a dose is fertiliser, seed or manure rather than pesticide.
 const NOT_PESTICIDE: &[&str] = &[
@@ -196,7 +272,7 @@ const CROP_ALIASES: &[(&str, &str)] = &[
 // ---------------------------------------------------------------------------
 
 /// Why the dose table or alias list could not be loaded.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone, thiserror::Error)]
 pub enum DoseError {
     /// The file could not be opened or read.
     #[error("Dose data {path}: {message}")]
@@ -359,8 +435,12 @@ pub struct DoseGate {
     aliases: Vec<(String, String)>,
     /// (folded crop name, canonical crop), longest name first.
     crops: Vec<(String, String)>,
+    /// (folded pest variant, canonical pest), longest name first.
+    pests: Vec<(String, String)>,
     /// (folded word, word), longest first.
     not_pesticide: Vec<(String, String)>,
+    /// Banned chemicals loaded from `data/banned.csv`.
+    banned: Vec<BannedEntry>,
 }
 
 // ---------------------------------------------------------------------------
@@ -1124,17 +1204,106 @@ fn basis_label(a: &Amount) -> String {
 }
 
 /// Why `chemical` is banned on `crop`, if it is.
-fn banned_reason(chemical: &str, crop: Option<&str>) -> Option<&'static str> {
-    BANNED.iter().find_map(|b| {
+fn banned_reason_in<'a>(
+    banned: &'a [BannedEntry],
+    chemical: &str,
+    crop: Option<&str>,
+) -> Option<&'a str> {
+    banned.iter().find_map(|b| {
         if b.chemical != chemical {
             return None;
         }
-        match (b.crops, crop) {
-            (None, _) => Some(b.why),
-            (Some(list), Some(c)) if list.contains(&c) => Some(b.why),
+        match (&b.crops, crop) {
+            (None, _) => Some(b.why.as_str()),
+            (Some(list), Some(c)) if list.iter().any(|x| x == c) => Some(b.why.as_str()),
             _ => None,
         }
     })
+}
+
+/// Splits a row's comma-separated `pest` field into folded pest names.
+fn row_pests(pest_field: &str) -> Vec<String> {
+    pest_field
+        .split(',')
+        .map(fold)
+        .filter(|p| !p.is_empty())
+        .collect()
+}
+
+/// Singular/plural variants of a folded pest name for matching in answers.
+fn pest_variants(pest: &str) -> Vec<String> {
+    let mut out = vec![pest.to_string()];
+    if let Some(stem) = pest.strip_suffix("ies") {
+        if !stem.is_empty() {
+            out.push(format!("{stem}y"));
+        }
+    } else if let Some(stem) = pest.strip_suffix('y') {
+        if !stem.ends_with(['a', 'e', 'o', 'u']) && !stem.is_empty() {
+            out.push(format!("{stem}ies"));
+        }
+    } else if let Some(stem) = pest.strip_suffix('s') {
+        if pest.len() > 3 && !pest.ends_with("ss") {
+            out.push(stem.to_string());
+        }
+    } else if pest.len() > 2 {
+        out.push(format!("{pest}s"));
+    }
+    out
+}
+
+static HARVEST_AFTER_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)\b(?:harvest|harvesting|pick|picking|pluck|plucking|reap|cut)\b[^.!?\n]{0,30}?\b(?:in|within|after)\s+(\d+)\s*days?\b",
+    )
+    .ok()
+});
+
+static HARVEST_BEFORE_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)\b(\d+)\s*days?\s+(?:before|until|till|to)\s+(?:harvest|harvesting|pick|picking|pluck|plucking|reap|cut)\b",
+    )
+    .ok()
+});
+
+static HARVEST_WORD_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:harvest|harvesting|pick|picking|pluck|plucking)\s+(today|tomorrow)\b")
+        .ok()
+});
+
+/// Extracts the number of days until harvest stated in `question`, if any.
+///
+/// Used to enforce pre-harvest waiting intervals (`waiting_days`): if the
+/// farmer plans to harvest sooner than the label's waiting period, the dose
+/// gate must return `UNSAFE`.
+pub fn harvest_days_in(question: &str) -> Option<u32> {
+    let (norm, _) = ascii_digits(question);
+    let mut best: Option<u32> = None;
+    let mut record = |days: u32| {
+        best = Some(best.map_or(days, |b| b.min(days)));
+    };
+    for re in [&*HARVEST_AFTER_RE, &*HARVEST_BEFORE_RE]
+        .into_iter()
+        .flatten()
+    {
+        for caps in re.captures_iter(&norm) {
+            if let Some(d) = caps.get(1).and_then(|m| m.as_str().parse::<u32>().ok()) {
+                record(d);
+            }
+        }
+    }
+    if let Some(re) = &*HARVEST_WORD_RE {
+        for caps in re.captures_iter(&norm) {
+            if let Some(w) = caps.get(1) {
+                let days = if w.as_str().eq_ignore_ascii_case("today") {
+                    0
+                } else {
+                    1
+                };
+                record(days);
+            }
+        }
+    }
+    best
 }
 
 /// The last mention before `pos`, else the first one after it.
@@ -1178,6 +1347,36 @@ impl DoseGate {
     /// line isn't valid CSV for its columns, [`DoseError::BadRow`] if a row's
     /// numbers fail the checks above.
     pub fn load(table_csv: &Path, aliases_csv: &Path) -> Result<Self, DoseError> {
+        let banned = match table_csv.parent().map(|p| p.join("banned.csv")) {
+            Some(p) if p.exists() => read_banned(&p)?,
+            _ => banned_entries()?.to_vec(),
+        };
+        Self::load_parts(table_csv, aliases_csv, banned)
+    }
+
+    /// Loads the dose table, alias list, and banned-chemicals list from CSV files.
+    ///
+    /// Exists so callers and tests can supply an explicit `banned.csv` path
+    /// rather than relying on the sibling file or compiled-in default.
+    ///
+    /// # Errors
+    /// [`DoseError::Read`] if any file cannot be opened, [`DoseError::Parse`]
+    /// if a line is invalid CSV, [`DoseError::BadRow`] if a dose row fails validation.
+    pub fn load_with_banned(
+        table_csv: &Path,
+        aliases_csv: &Path,
+        banned_csv: &Path,
+    ) -> Result<Self, DoseError> {
+        Self::load_parts(table_csv, aliases_csv, read_banned(banned_csv)?)
+    }
+
+    /// Reads and validates the dose table and aliases, then builds the gate
+    /// with the given banned list.
+    fn load_parts(
+        table_csv: &Path,
+        aliases_csv: &Path,
+        banned: Vec<BannedEntry>,
+    ) -> Result<Self, DoseError> {
         let rows = read_csv::<DoseRow>(table_csv)?;
         for (line, row) in &rows {
             validate_row(row).map_err(|message| DoseError::BadRow {
@@ -1190,6 +1389,7 @@ impl DoseGate {
         Ok(Self::build(
             rows.into_iter().map(|(_, r)| r).collect(),
             aliases.into_iter().map(|(_, a)| a).collect(),
+            banned,
         ))
     }
 
@@ -1206,10 +1406,10 @@ impl DoseGate {
                 message,
             })?;
         }
-        Ok(Self::build(rows, aliases))
+        Ok(Self::build(rows, aliases, banned_entries()?.to_vec()))
     }
 
-    fn build(rows: Vec<DoseRow>, aliases: Vec<AliasRow>) -> Self {
+    fn build(rows: Vec<DoseRow>, aliases: Vec<AliasRow>, banned: Vec<BannedEntry>) -> Self {
         let rows: Vec<DoseRow> = rows
             .into_iter()
             .map(|mut r| {
@@ -1228,23 +1428,30 @@ impl DoseGate {
                     .map(|r| (r.chemical.clone(), r.chemical.clone())),
             )
             .chain(
-                BANNED
+                banned
                     .iter()
-                    .map(|b| (b.chemical.to_string(), b.chemical.to_string())),
+                    .map(|b| (b.chemical.clone(), b.chemical.clone())),
             );
         let crop_pairs = CROP_ALIASES
             .iter()
             .map(|(a, c)| ((*a).to_string(), (*c).to_string()))
             .chain(rows.iter().map(|r| (r.crop.clone(), r.crop.clone())));
+        let pest_pairs = rows.iter().flat_map(|r| {
+            row_pests(&r.pest)
+                .into_iter()
+                .flat_map(|p| pest_variants(&p).into_iter().map(move |v| (v, p.clone())))
+        });
         Self {
             aliases: prepare(alias_pairs),
             crops: prepare(crop_pairs),
+            pests: prepare(pest_pairs),
             not_pesticide: prepare(
                 NOT_PESTICIDE
                     .iter()
                     .map(|w| ((*w).to_string(), (*w).to_string())),
             ),
             rows,
+            banned,
         }
     }
 
@@ -1282,16 +1489,34 @@ impl DoseGate {
     ///
     /// A banned chemical named with no dose at all still makes the answer Unsafe.
     pub fn check(&self, original: &str, crop_hint: Option<&str>, helpline: &str) -> GateOutcome {
+        self.check_with_question(original, None, crop_hint, helpline)
+    }
+
+    /// Checks every pesticide dose in `original` against the label table, also
+    /// checking any pre-harvest interval implied by `question`.
+    ///
+    /// Exists so callers that have the farmer's question can enforce `waiting_days`
+    /// (returning `UNSAFE` if the question asks to harvest sooner than `waiting_days`)
+    /// without changing the simpler [`DoseGate::check`] signature.
+    pub fn check_with_question(
+        &self,
+        original: &str,
+        question: Option<&str>,
+        crop_hint: Option<&str>,
+        helpline: &str,
+    ) -> GateOutcome {
         // Read Devanagari digits as ASCII; `back` maps spans to `original`.
         let (normalised, back) = ascii_digits(original);
         let answer = normalised.as_str();
         let folded = fold(answer);
         let chems = mentions(&folded, &self.aliases);
         let crops = mentions(&folded, &self.crops);
+        let pests = mentions(&folded, &self.pests);
         let not_pest = mentions(&folded, &self.not_pesticide);
         let forms = formulation_mentions(answer);
         let sentences = sentence_spans(answer);
         let hint = crop_hint.map(canonical_crop).filter(|c| !c.is_empty());
+        let harvest_days = question.and_then(harvest_days_in);
         let crop_near = |pos: usize| -> Option<String> {
             hint.clone()
                 .or_else(|| nearest(&crops, pos).map(|m| m.value.clone()))
@@ -1334,7 +1559,8 @@ impl DoseGate {
             }
             let chem = nearest(&chems, a.start);
             let crop = crop_near(a.start);
-            let judged = self.judge(a, chem, crop.as_deref(), &forms);
+            let pest = nearest(&pests, a.start);
+            let judged = self.judge(a, chem, crop.as_deref(), &forms, pest, harvest_days);
             verdict = verdict.worst(judged.verdict);
             notes.push(judged.note);
             cut.push((a.start, a.end));
@@ -1355,7 +1581,7 @@ impl DoseGate {
         for m in &chems {
             let crop = crop_near(m.start);
             let dosed = claims.iter().any(|c| c.chemical == m.value);
-            if let Some(why) = banned_reason(&m.value, crop.as_deref()) {
+            if let Some(why) = banned_reason_in(&self.banned, &m.value, crop.as_deref()) {
                 cut.push((m.start, m.end));
                 if !dosed && reported.insert(m.value.clone()) {
                     verdict = verdict.worst(Verdict::Unsafe);
@@ -1364,11 +1590,19 @@ impl DoseGate {
             } else if !dosed {
                 cut.push((m.start, m.end));
                 if reported.insert(m.value.clone()) {
-                    verdict = verdict.worst(Verdict::Unknown);
-                    notes.push(format!(
-                        "{}: named but no dose could be read → UNKNOWN",
-                        m.value
-                    ));
+                    let too_soon = crop
+                        .as_deref()
+                        .and_then(|c| self.harvest_too_soon(&m.value, c, harvest_days));
+                    if let Some(note) = too_soon {
+                        verdict = verdict.worst(Verdict::Unsafe);
+                        notes.push(note);
+                    } else {
+                        verdict = verdict.worst(Verdict::Unknown);
+                        notes.push(format!(
+                            "{}: named but no dose could be read → UNKNOWN",
+                            m.value
+                        ));
+                    }
                 }
             }
         }
@@ -1415,6 +1649,33 @@ impl DoseGate {
         }
     }
 
+    /// A note saying why harvesting after `harvest_days` is too soon for
+    /// `chemical` on `crop`, if it is.
+    ///
+    /// Uses the longest `waiting_days` of every row for that chemical and
+    /// crop, so a missing formulation or pest can only make the wait longer,
+    /// never shorter. `None` when no harvest day was asked, no row lists a
+    /// waiting period, or the harvest is far enough away.
+    fn harvest_too_soon(
+        &self,
+        chemical: &str,
+        crop: &str,
+        harvest_days: Option<u32>,
+    ) -> Option<String> {
+        let h = harvest_days?;
+        let w = self
+            .rows
+            .iter()
+            .filter(|r| r.chemical == chemical && r.crop == crop)
+            .filter_map(|r| r.waiting_days)
+            .max()?;
+        (h < w).then(|| {
+            format!(
+                "{chemical} on {crop}: harvest in {h} days is less than waiting period of {w} days → UNSAFE"
+            )
+        })
+    }
+
     /// The verdict for one amount. See [`DoseGate::check`] for the steps.
     fn judge(
         &self,
@@ -1422,12 +1683,14 @@ impl DoseGate {
         chem: Option<&Mention>,
         crop: Option<&str>,
         forms: &[(usize, String)],
+        pest: Option<&Mention>,
+        harvest_days: Option<u32>,
     ) -> Judged {
         let Some(chem) = chem else {
             return Judged::unknown("dose given but no pesticide we know is named".to_string());
         };
         let name = chem.value.as_str();
-        if let Some(why) = banned_reason(name, crop) {
+        if let Some(why) = banned_reason_in(&self.banned, name, crop) {
             return Judged {
                 verdict: Verdict::Unsafe,
                 note: format!("{name} on {}: {why} → UNSAFE", crop.unwrap_or("any crop")),
@@ -1458,28 +1721,49 @@ impl DoseGate {
                 listed.join(", ")
             ));
         }
+        if let Some(note) = self.harvest_too_soon(name, crop, harvest_days) {
+            return Judged {
+                verdict: Verdict::Unsafe,
+                note,
+                per_ha: None,
+            };
+        }
         // A formulation named between the chemical and the dose (or just after the chemical).
         let lo = chem.start.min(a.start);
         let hi = (chem.end + 25).max(a.start);
-        let form = forms
+        let Some(form) = forms
             .iter()
             .filter(|(p, _)| lo <= *p && *p <= hi)
             .min_by_key(|(p, _)| p.abs_diff(chem.end))
-            .map(|(_, f)| f.clone());
-        let rows: Vec<&DoseRow> = match &form {
-            Some(f) => {
-                let r: Vec<&DoseRow> = crop_rows
-                    .iter()
-                    .copied()
-                    .filter(|r| normalise_formulation(&r.formulation).as_deref() == Some(f))
-                    .collect();
-                if r.is_empty() {
-                    return Judged::unknown(format!("{name} {f} is not in our table for {crop}"));
-                }
-                r
-            }
-            None => crop_rows,
+            .map(|(_, f)| f.clone())
+        else {
+            return Judged::unknown(format!(
+                "{name} on {crop}: formulation not stated in the answer"
+            ));
         };
+        let form_rows: Vec<&DoseRow> = crop_rows
+            .iter()
+            .copied()
+            .filter(|r| normalise_formulation(&r.formulation).as_deref() == Some(&form))
+            .collect();
+        if form_rows.is_empty() {
+            return Judged::unknown(format!("{name} {form} is not in our table for {crop}"));
+        }
+        let Some(pest_mention) = pest else {
+            return Judged::unknown(format!(
+                "{name} {form} on {crop}: target pest not stated in the answer"
+            ));
+        };
+        let pest_name = pest_mention.value.as_str();
+        let pest_rows: Vec<&DoseRow> = form_rows
+            .into_iter()
+            .filter(|r| row_pests(&r.pest).iter().any(|p| p == pest_name))
+            .collect();
+        if pest_rows.is_empty() {
+            return Judged::unknown(format!(
+                "{name} {form} on {crop} is not registered for {pest_name} in our table"
+            ));
+        }
         let row_kind = |r: &DoseRow| {
             if r.dose_unit.starts_with('g') {
                 Kind::Mass
@@ -1487,20 +1771,17 @@ impl DoseGate {
                 Kind::Volume
             }
         };
-        let rows: Vec<&DoseRow> = rows.into_iter().filter(|r| row_kind(r) == a.kind).collect();
-        let Some(first) = rows.first() else {
+        let unit_rows: Vec<&DoseRow> = pest_rows
+            .into_iter()
+            .filter(|r| row_kind(r) == a.kind)
+            .collect();
+        let Some(&first) = unit_rows.first() else {
             return Judged::unknown(format!(
                 "{name} on {crop}: answer gives {} but the label uses the other unit (ml vs g)",
                 a.unit
             ));
         };
-        let formulations: BTreeSet<&str> = rows.iter().map(|r| r.formulation.as_str()).collect();
-        if formulations.len() > 1 {
-            return Judged::unknown(format!(
-                "{name} on {crop}: several formulations ({}) and the answer does not say which",
-                formulations.into_iter().collect::<Vec<_>>().join(", ")
-            ));
-        }
+        let rows = unit_rows;
         // Several pests on one crop: use the widest registered range.
         let dmin = rows
             .iter()
@@ -1512,6 +1793,9 @@ impl DoseGate {
             .filter_map(|r| r.water_l_min.zip(r.water_l_max))
             .reduce(|x, y| (x.0.min(y.0), x.1.max(y.1)));
         let waiting = rows.iter().filter_map(|r| r.waiting_days).max();
+        let all_checked = rows
+            .iter()
+            .all(|r| r.checked.trim().eq_ignore_ascii_case("yes"));
         let heading = format!("{name} {} on {crop}", first.formulation);
         let per_ha = match to_per_hectare(a, water) {
             Ok(p) => p,
@@ -1532,6 +1816,16 @@ impl DoseGate {
                     " (above {} {bu}/ha = max + 10%)",
                     num_text(dmax * OVER_TOLERANCE)
                 ),
+            )
+        } else if harvest_days.is_some() && waiting.is_none() {
+            (
+                Verdict::Unknown,
+                " (harvest day asked but the label gives no waiting period)".to_string(),
+            )
+        } else if !all_checked {
+            (
+                Verdict::Unknown,
+                " (label row is unchecked: checked=no)".to_string(),
             )
         } else if per_ha.under_test < dmin * UNDER_TOLERANCE {
             (
@@ -1613,16 +1907,28 @@ fn read_csv<T: DeserializeOwned>(path: &Path) -> Result<Vec<(u64, T)>, DoseError
         path: path.to_path_buf(),
         message: e.to_string(),
     };
+    let reader = csv::ReaderBuilder::new()
+        .comment(Some(b'#'))
+        .trim(csv::Trim::All)
+        .from_path(path)
+        .map_err(|e| read_err(&e))?;
+    read_records(reader, path)
+}
+
+/// Deserialises every record of `reader`; `path` only names the source in errors.
+fn read_records<T: DeserializeOwned, R: std::io::Read>(
+    mut reader: csv::Reader<R>,
+    path: &Path,
+) -> Result<Vec<(u64, T)>, DoseError> {
+    let read_err = |e: &dyn std::fmt::Display| DoseError::Read {
+        path: path.to_path_buf(),
+        message: e.to_string(),
+    };
     let parse_err = |line: u64, e: &dyn std::fmt::Display| DoseError::Parse {
         path: path.to_path_buf(),
         line,
         message: e.to_string(),
     };
-    let mut reader = csv::ReaderBuilder::new()
-        .comment(Some(b'#'))
-        .trim(csv::Trim::All)
-        .from_path(path)
-        .map_err(|e| read_err(&e))?;
     let headers = reader.headers().map_err(|e| read_err(&e))?.clone();
     let mut out = Vec::new();
     for record in reader.records() {

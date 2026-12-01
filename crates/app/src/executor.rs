@@ -657,8 +657,9 @@ async fn run_plan(
                 let s = Instant::now();
                 match &ctx.gate {
                     Some(g) => {
-                        let out = g.check(
+                        let out = g.check_with_question(
                             &answer,
+                            Some(question),
                             crop_in(question, g).as_deref(),
                             &ctx.settings.helpline_text,
                         );
@@ -697,8 +698,9 @@ async fn run_plan(
         && (kisanroute_core::dose::has_dose(&answer) || g.names_chemical(&answer))
     {
         let s = Instant::now();
-        let out = g.check(
+        let out = g.check_with_question(
             &answer,
+            Some(question),
             crop_in(question, g).as_deref(),
             &ctx.settings.helpline_text,
         );
@@ -913,8 +915,9 @@ pub async fn run_fixed(ctx: &Ctx, question: &str, tier: &str) -> anyhow::Result<
         "fixed pipeline".into(),
     );
     let gate = ctx.gate.as_ref().map(|g| {
-        g.check(
+        g.check_with_question(
             &answer,
+            Some(question),
             crop_in(question, g).as_deref(),
             &ctx.settings.helpline_text,
         )

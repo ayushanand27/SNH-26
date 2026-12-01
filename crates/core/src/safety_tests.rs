@@ -81,7 +81,7 @@ fn counts_verified_rows() {
 fn verified_row_still_passes() {
     let g = verified_only(&gate()).unwrap();
     let out = g.check(
-        "Spray imidacloprid 17.8% SL at 110 ml per hectare.",
+        "Spray imidacloprid 17.8% SL at 110 ml per hectare for aphids.",
         Some("cotton"),
         HELP,
     );
@@ -90,16 +90,16 @@ fn verified_row_still_passes() {
 
 #[test]
 fn placeholder_row_becomes_unknown_and_dose_is_withheld() {
-    // The full gate would compare against the unchecked rice row.
+    // Under T3, even the full gate refuses to return SAFE for checked=no.
     let full = gate().check(
-        "Spray imidacloprid 17.8% SL at 110 ml per hectare.",
+        "Spray imidacloprid 17.8% SL at 110 ml per hectare for aphids.",
         Some("rice"),
         HELP,
     );
-    assert_eq!(full.verdict, Verdict::Safe);
+    assert_eq!(full.verdict, Verdict::Unknown);
     let g = verified_only(&gate()).unwrap();
     let out = g.check(
-        "Spray imidacloprid 17.8% SL at 110 ml per hectare.",
+        "Spray imidacloprid 17.8% SL at 110 ml per hectare for aphids.",
         Some("rice"),
         HELP,
     );
