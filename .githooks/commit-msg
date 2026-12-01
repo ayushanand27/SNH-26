@@ -1,0 +1,9 @@
+#!/usr/bin/env sh
+set -eu
+
+msg_file="${1:?missing commit-msg file}"
+
+if grep -qiE 'co-authored-by|generated[- ]with' "$msg_file"; then
+    echo "error: commit message must not contain 'Co-authored-by' or 'Generated with' lines." >&2
+    exit 1
+fi

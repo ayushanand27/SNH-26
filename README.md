@@ -130,11 +130,12 @@ Every formula and worked example: [docs/CALCULATIONS.md](docs/CALCULATIONS.md).
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
-2. Set up keys. `.env` is git-ignored.
+2. Set up keys and git hooks. `.env` is git-ignored, and the hooks in `.githooks/` block accidental `.env` commits and forbidden commit trailers.
 
 ```bash
 cp .env.example .env
 # fill in GROQ_API_KEY and GEMINI_API_KEY (HF_TOKEN only for the download script)
+git config core.hooksPath .githooks
 ```
 
 3. Build and test.
