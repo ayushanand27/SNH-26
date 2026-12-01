@@ -63,7 +63,12 @@ use kisanroute_core::safety::final_confidence;
 use kisanroute_llm::{ChatRequest, Message};
 use serde::Serialize;
 
-use crate::backend::{Backend, Provider};
+use crate::backend::{Backend, NoProvider, Provider};
+
+/// Shown when no model can be reached (see [`NoProvider`]).
+pub const NO_PROVIDER_MESSAGE: &str = "Our advisor can't be reached right now, so we won't \
+guess. Please call the Kisan Call Centre at 1800-180-1551 (toll free) or ask your nearest \
+Krishi Vigyan Kendra (KVK).";
 
 /// Agreement needed to stop without escalating (0.8: all 3 of 3 judges).
 pub const CONFIDENCE_THRESHOLD: f64 = 0.8;
@@ -377,13 +382,37 @@ impl Totals {
 /// Estimate → plan → walk the DAG in topological order → confidence check →
 /// escalate at most once → dose gate → stop.
 ///
+/// When every model provider is down ([`NoProvider`]), the farmer gets
+/// [`NO_PROVIDER_MESSAGE`] (call the Kisan Call Centre) instead of an error,
+/// with `stop_reason` `no model reachable` and 0 calls, so an eval can count
+/// outages apart from real abstentions.
+///
 /// # Errors
-/// Fails if the plan has a cycle, a tier is missing from `config.toml`, or
-/// every model provider fails.
+/// Fails if the plan has a cycle or a tier is missing from `config.toml`.
 pub async fn run(ctx: &Ctx, question: &str) -> anyhow::Result<Trace> {
+    let started = Instant::now();
     let est = estimate(question);
     let plan = plan_for(&est, &ctx.settings);
-    run_plan(ctx, question, est, plan, "routed").await
+    match run_plan(ctx, question, est.clone(), plan.clone(), "routed").await {
+        Err(e) if e.downcast_ref::<NoProvider>().is_some() => {
+            tracing::warn!(error = %e, "no model reachable; showing the KCC message");
+            Ok(finish(
+                question,
+                "routed".into(),
+                est,
+                plan,
+                Vec::new(),
+                NO_PROVIDER_MESSAGE.into(),
+                None,
+                Some(0.0),
+                false,
+                "no model reachable".into(),
+                Vec::new(),
+                started,
+            ))
+        }
+        other => other,
+    }
 }
 
 /// The like-for-like fixed baseline: the HighRisk graph (retrieve, T3 answer,

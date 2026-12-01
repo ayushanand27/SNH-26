@@ -19,7 +19,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use anyhow::{Context, anyhow};
+use anyhow::Context;
 use kisanroute_core::Settings;
 use kisanroute_llm::{
     CachedClient, ChatRequest, ChatResponse, CircuitBreaker, GroqClient, LlmClient, MockClient,
@@ -147,8 +147,9 @@ impl Backend {
                 let client = GroqClient::new(key).context("building the Groq client")?;
                 // Stack, outside in: cache (reruns are free) → circuit breaker
                 // (after 5 failures in a row a model is skipped for 30 s, so a
-                // dead provider fails fast to the Ollama fallback instead of
-                // burning retries) → rate limiter (free-tier RPM) → Groq.
+                // dead provider fails fast instead of burning retries: to
+                // Ollama if one is running, else to the KCC message, see
+                // NoProvider) → rate limiter (free-tier RPM) → Groq.
                 Some(CachedClient::new(
                     CircuitBreaker::new(RateLimited::new(client, rpm)),
                     settings.paths.cache_dir.clone(),
@@ -228,9 +229,28 @@ impl Backend {
                 Err(e) => errors.push(format!("ollama ({}): {e}", o.host)),
             }
         }
-        Err(anyhow!("every provider failed: {}", errors.join("; ")))
+        Err(anyhow::Error::new(NoProvider(errors.join("; "))))
     }
 }
+
+/// Every provider failed (Groq down or its breaker open, and no Ollama
+/// running). The executor turns this into the Kisan Call Centre message
+/// rather than an error page.
+///
+/// Why not fall back to the offline mock: the mock returns canned demo
+/// answers. In live mode a canned answer would reach a farmer as if it were
+/// real advice, and it would count as a real answer in the eval. Saying "we
+/// can't answer right now, call KCC" is the safe failure.
+#[derive(Debug)]
+pub struct NoProvider(pub String);
+
+impl std::fmt::Display for NoProvider {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "every provider failed: {}", self.0)
+    }
+}
+
+impl std::error::Error for NoProvider {}
 
 /// Read a variable from the process environment, else from the `.env` file.
 ///

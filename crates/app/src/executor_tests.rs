@@ -189,3 +189,16 @@ async fn every_escalation_is_rechecked_and_a_failed_recheck_abstains() {
         assert!(t.calls <= 4);
     }
 }
+
+#[tokio::test]
+async fn no_reachable_model_gives_the_kcc_message_not_a_canned_answer() {
+    let mut ctx = offline_ctx();
+    // Live mode, no Groq key, Ollama pointed at a closed local port.
+    let env = |k: &str| (k == "OLLAMA_HOST").then(|| "http://127.0.0.1:9".to_string());
+    ctx.backend = Backend::new(Mode::Live, false, &ctx.settings, &env).unwrap();
+    let t = run(&ctx, DEMO_QUESTIONS[0]).await.unwrap();
+    assert_eq!(t.stop_reason, "no model reachable");
+    assert_eq!(t.answer, NO_PROVIDER_MESSAGE);
+    assert_eq!(t.calls, 0);
+    assert!(t.answer.contains("1800-180-1551"));
+}
