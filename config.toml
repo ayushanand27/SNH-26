@@ -1,0 +1,43 @@
+# KisanRoute config.
+# Prices are USD per 1M tokens, read from Groq's models page on 1 Dec 2026.
+# Limits are Groq free-tier limits per model, read the same day. Recheck before a big run.
+seed = 42
+usd_to_inr = 92.35            # Wise mid-market rate
+usd_to_inr_date = "2026-12-01"
+helpline_text = "No dose given. Please call the Kisan Call Centre at 1800-180-1551."
+
+[paths]
+data_dir = "data"
+raw_dir = "data/raw"
+splits_dir = "data/splits"
+results_dir = "results"
+cache_dir = "cache"
+calls_log = "results/calls.jsonl"
+
+[tiers.T1]
+provider = "groq"
+model = "openai/gpt-oss-20b"
+price_in_per_1m_usd = 0.075
+price_out_per_1m_usd = 0.30
+requests_per_min = 30
+tokens_per_min = 8000
+requests_per_day = 1000
+
+# Preview model: Groq may remove it at short notice, and it costs more than T3.
+[tiers.T2]
+provider = "groq"
+model = "qwen/qwen3.8-27b"
+price_in_per_1m_usd = 0.80
+price_out_per_1m_usd = 4.00
+requests_per_min = 30
+tokens_per_min = 8000
+requests_per_day = 1000
+
+[tiers.T3]
+provider = "groq"
+model = "openai/gpt-oss-120b"
+price_in_per_1m_usd = 0.15
+price_out_per_1m_usd = 0.60
+requests_per_min = 30
+tokens_per_min = 8000
+requests_per_day = 1000

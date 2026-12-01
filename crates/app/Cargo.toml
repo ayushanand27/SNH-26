@@ -1,0 +1,32 @@
+[package]
+name = "kisanroute"
+description = "KisanRoute CLI and web demo: runs the routed graph for a farmer question and reports cost, latency and accuracy."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "kisanroute"
+path = "src/main.rs"
+
+[dependencies]
+kisanroute-core = { workspace = true }
+kisanroute-llm = { workspace = true }
+anyhow = { workspace = true }
+axum = { workspace = true }
+clap = { workspace = true }
+futures = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tower-http = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

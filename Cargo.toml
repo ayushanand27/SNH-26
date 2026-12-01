@@ -1,0 +1,58 @@
+# KisanRoute workspace. Every crate takes its edition, lints and dependency
+# versions from here, so there is one place to change them.
+[workspace]
+resolver = "2"
+members = ["crates/core", "crates/llm", "crates/app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+rust-version = "1.85"
+
+[workspace.dependencies]
+kisanroute-core = { path = "crates/core" }
+kisanroute-llm = { path = "crates/llm" }
+anyhow = "1"
+axum = "0.8"
+clap = { version = "4", features = ["derive"] }
+csv = "1"
+futures = "0.3"
+hex = "0.4"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+sha2 = "0.10"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "sync", "fs", "signal"] }
+tower-http = { version = "0.6", features = ["cors"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+dotenvy = "0.15"
+secrecy = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+thiserror = "2"
+toml = "0.8"
+# dev-only
+approx = "0.5"
+pretty_assertions = "1"
+tempfile = "3"
+wiremock = "0.6"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+dbg_macro = "deny"
+todo = "deny"
+await_holding_lock = "deny"
+redundant_clone = "deny"
+needless_collect = "deny"
+uninlined_format_args = "deny"
+manual_range_contains = "deny"
+missing_panics_doc = "deny"
+float_cmp = "deny"
+
+[profile.dev]
+debug = "line-tables-only"

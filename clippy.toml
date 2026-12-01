@@ -1,0 +1,4 @@
+# Tests may unwrap: a panic there is the failure message we want.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+await-holding-invalid-types = ["tokio::sync::MutexGuard"]
