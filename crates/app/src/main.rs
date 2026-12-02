@@ -26,6 +26,7 @@ mod replay;
 mod report;
 mod server;
 mod split;
+mod tune;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -154,6 +155,33 @@ enum Cmd {
         #[arg(long, default_value_t = 0)]
         search: usize,
     },
+    /// Grid-search router knobs on dev_v1 from a replay (offline) and write config.tuned.toml.
+    Tune {
+        /// Dev split; test_v1 is refused.
+        #[arg(long, default_value = "data/splits/dev_v1.jsonl")]
+        split: PathBuf,
+        /// Replay JSONL recorded on that split.
+        #[arg(long, default_value = "results/replay_dev_v1.jsonl")]
+        replay: PathBuf,
+        /// Where to write the tuned config (config.toml is never touched).
+        #[arg(long, default_value = "config.tuned.toml")]
+        out: PathBuf,
+    },
+    /// Score a tuned config once on a held-out split from its replay (offline).
+    TuneEval {
+        /// Tuned config from `tune`.
+        #[arg(long, default_value = "config.tuned.toml")]
+        tuned: PathBuf,
+        /// Held-out split.
+        #[arg(long, default_value = "data/splits/test_v1.jsonl")]
+        split: PathBuf,
+        /// Replay JSONL recorded on that split.
+        #[arg(long, default_value = "results/replay_test_v1.jsonl")]
+        replay: PathBuf,
+        /// Report to write; refuses to overwrite.
+        #[arg(long, default_value = "results/tuned_test_v1.md")]
+        report: PathBuf,
+    },
     /// Ask every tier every question in a split and store the answers.
     RunTiers {
         /// `dev` or `test`.
@@ -232,6 +260,13 @@ async fn main() -> anyhow::Result<()> {
             replay,
             search,
         } => bakeoff::run(&ctx.settings, &split, &replay, search)?,
+        Cmd::Tune { split, replay, out } => tune::run(&ctx.settings, &split, &replay, &out)?,
+        Cmd::TuneEval {
+            tuned,
+            split,
+            replay,
+            report,
+        } => tune::run_eval(&ctx.settings, &tuned, &split, &replay, &report)?,
         Cmd::RunTiers { split, limit } => mcq::run_tiers(&ctx, &split, limit).await?,
     }
     Ok(())

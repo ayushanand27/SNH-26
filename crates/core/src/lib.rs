@@ -23,6 +23,7 @@
 
 pub mod bm25;
 pub mod budget;
+pub mod calibrate;
 pub mod confidence;
 pub mod config;
 pub mod cost;
