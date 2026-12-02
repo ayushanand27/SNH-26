@@ -4,7 +4,7 @@
 
 Built for SNH'26, AI track, problem SNH-AI-02 "NeuroRoute: Self-Optimizing AI Inference Architecture".
 
-> Status: under active development (1 to 6 Dec 2026). Results tables say "TBD after run" until the evaluation has been run. No number in the results section is filled in by hand.
+> Status: under active development (1 to 6 Dec 2026). The frozen test split (test_v1, 200 questions) has been scored once; see [Results](#results). On it, **no routed policy beats the best fixed pipeline on cost and accuracy together**, and the README says so. No number in the results section is filled in by hand; each comes from a committed file in `results/`.
 
 ## Contents
 
@@ -42,14 +42,14 @@ The full statement is in [docs/PROBLEM.md](docs/PROBLEM.md).
 
 | Requirement (from the problem statement) | Our component | File |
 |-------------------------------------------|---------------|------|
-| Complexity estimator | Rule-based features, score and route (Easy, Moderate, HighRisk) with reasons. Any dose or chemical mention forces HighRisk | `crates/core/src/estimator.rs` |
+| Complexity estimator | Rule-based features, score and route (Easy, Moderate, HighRisk) with reasons, after an alias normaliser (brand, Hinglish, Devanagari and misspelt pesticide names to the active ingredient; Devanagari digits to ASCII). Any dose or chemical mention forces HighRisk | `crates/core/src/estimator.rs` |
 | Model/tool graph generation | One of three DAG templates per route, with tiers from the price-sorted ladder and a rupee budget | `crates/core/src/plan.rs` |
 | Execution | Executor walks the DAG in topological order and records every node | `crates/app/src/executor.rs` |
 | Confidence check | Majority vote over sampled answers; agreement share is the confidence | `crates/core/src/confidence.rs` |
 | Escalation / termination | Escalate one step up the ladder when agreement is below threshold and budget remains; otherwise stop with a recorded `stop_reason` | `confidence.rs`, `plan.rs`, `executor.rs` |
 | Which model should run | Ladder T1 → T3, sorted by price | `plan.rs` (`escalation_ladder`) |
 | Whether retrieval is necessary | `Retrieve` node only in Moderate and HighRisk plans; BM25 over Kisan Call Centre answers | `plan.rs`, `crates/core/src/bm25.rs` |
-| Whether vision/audio is required | Text questions: decided "not needed" and recorded. No vision model is built. Hindi audio input is optional and on the cut list | `estimator.rs`, [docs/PLAN.md](docs/PLAN.md) |
+| Whether vision/audio is required | Every trace carries a `Needs` record (vision, audio, retrieval, tool, verify, budget, max steps). A photo or voice note (`ask --input image|voice`, or the page's input selector) needs a model we do not have, so it fails closed: zero model calls, KCC referral, reason in the trace | `needs.rs`, `executor.rs` |
 | Whether an external tool is invoked | Dose gate (label-table lookup with unit conversion) and BM25 retrieval. Weather tool is on the cut list | `crates/core/src/dose.rs`, `bm25.rs` |
 | Whether another model verifies | `Verify` node: a second model (T1) judges the T3 answer in HighRisk; on rejection T3 retries with the objection | `plan.rs`, `executor.rs` |
 | How much budget to allocate | `Plan.budget_inr` per route | `plan.rs` |
@@ -59,7 +59,7 @@ The full statement is in [docs/PROBLEM.md](docs/PROBLEM.md).
 | Confidence estimation | Vote agreement; calibration measured with ECE | `confidence.rs`, `crates/core/src/eval.rs` |
 | Cost/latency tracking | Every call logged with tokens (reasoning included), ms, USD, INR and the DAG node | `crates/core/src/cost.rs`, `results/calls.jsonl` |
 | Automatic escalation | One step up the ladder on low agreement (at the top, one retry with the judge's objection) | `confidence.rs`, `executor.rs` |
-| Measurable improvement over a fixed pipeline | Replay against always-T1, always-T3, cascade and oracle on a frozen test split with bootstrap CIs | `eval.rs` |
+| Measurable improvement over a fixed pipeline | Offline bakeoff and `tune` / `tune-eval` on recorded replies, frozen test split scored once, paired bootstrap CIs. Result: **not shown** on test (see Results) | `bakeoff.rs`, `tune.rs` |
 
 ## Architecture
 
@@ -263,13 +263,42 @@ Legs: `T1` or `T3` answers alone; `T3+verify` shows T3's answer only if the veri
 - routed T1 / T3 / T3+verify vs fixed T3+verify: cost -26.3%, mean latency -28.3%, p95 -6.0%, accuracy +9.8 pts, wrong answers +9.8 pts, abstentions -19.6 pts.
 - routed T3+verify / T3 / agree vs fixed T3+verify: cost -1.4%, mean latency -28.7%, p95 -16.9%, accuracy +5.9 pts, wrong answers +0.0 pts, abstentions -5.9 pts.
 
-On dev, the selection rule (stated in `bakeoff::pick` before test was scored: best `accuracy − 3 × wrong rate` among the 64 routed policies at or below the fixed safe pipeline's cost) picked **routed T3+verify / T3 / agree**. The estimator routes on risk (dose and chemical words), not on difficulty, so "easy" MCQs are not the easiest; that is why the pick verifies them.
+On dev, the selection rule (stated in `bakeoff::pick` before test was scored: best `accuracy − 3 × wrong rate` among the 64 routed policies at or below the fixed safe pipeline's cost) picked **routed T3+verify / T3 / agree**. On dev it matched the safe pipeline's wrong rate (9.8%). On test it did not (below).
 
-Read honestly: against the **fixed safe pipeline** (T3+verify on every question) both routers are faster and cheaper with more right answers; the tuned router does it with no rise in wrong answers. Against **one T3 call with no checks**, the routers cost more and answer fewer questions right, but let fewer wrong answers through. 51 graded questions give 95% intervals about ±14 pts, so these are directional.
+**Test split (test_v1, 200 questions, 101 graded MCQ; scored once, policies fixed beforehand)** — from [results/bakeoff_test_v1.md](results/bakeoff_test_v1.md):
 
-**Test split (test_v1, 200 questions):** TBD after the replay finishes (100 of 200 recorded; the rest waits for the Groq daily cap). The policies above are fixed; test is scored once.
+| policy | accuracy (95% CI) | wrong | abstain | INR / 1,000 q | mean ms | p95 ms |
+|---|---|---|---|---|---|---|
+| fixed T1 | 58.4% (48.5–67.3) | 41.6% | 0.0% | 7.70 | 626 | 932 |
+| fixed T3 | 61.4% (51.5–70.3) | 38.6% | 0.0% | 15.20 | 743 | 1110 |
+| fixed T3+verify (fixed safe) | 43.6% (33.7–53.5) | 19.8% | 36.6% | 19.98 | 1290 | 1893 |
+| fixed agree | 48.5% (38.6–58.4) | 18.8% | 32.7% | 22.90 | 796 | 1158 |
+| routed T1 / T3 / T3+verify (shipped) | 52.5% (43.6–62.4) | 35.6% | 11.9% | 14.68 | 931 | 1809 |
+| routed T3+verify / T3 / agree (dev pick) | 49.5% (39.6–58.4) | 31.7% | 18.8% | 19.46 | 927 | 1443 |
 
-If the router does not beat a fixed pipeline on some measure, this section will say so.
+Paired bootstrap against fixed T3 (2,000 resamples, seed 42; same questions drawn for both policies):
+
+| policy | cost ratio (95% CI) | verdict | accuracy delta, pts (95% CI) | verdict |
+|---|---|---|---|---|
+| routed T1 / T3 / T3+verify (shipped) | 0.966 (0.915–1.016) | no significant cost gain | −8.9 (−16.8 to −1.0) | significantly less accurate |
+| routed T3+verify / T3 / agree (dev pick) | 1.280 (1.244–1.313) | significantly dearer | −11.9 (−18.5 to −6.0) | significantly less accurate |
+| fixed T3+verify | 1.314 (1.299–1.333) | significantly dearer | −17.8 (−25.3 to −10.4) | significantly less accurate |
+
+**Threshold tuner (`tune` on dev, `tune-eval` once on test).** The dev pick above has a flaw: its Moderate leg never abstains, and on test it let through 11.9 pts more wrong answers than the safe pipeline. `kisanroute tune` replaces the leg search with tunable knobs (estimator cutoffs, an escalation threshold and an abstain threshold on Platt-calibrated confidence from T1/T3 agreement and the verifier), searched on dev_v1 only under two constraints: accuracy ≥ fixed T3 − 1 pt and wrong rate ≤ fixed T3+verify. **No config of 27,783 met both on dev**, so the file says `feasible = false` and keeps the most accurate config inside the wrong-rate cap ([results/tune_dev_v1.md](results/tune_dev_v1.md), [config.tuned.toml](config.tuned.toml)). Scored once on test ([results/tuned_test_v1.md](results/tuned_test_v1.md)):
+
+| policy (test_v1) | accuracy (95% CI) | wrong | abstain | INR / 1,000 q | mean ms |
+|---|---|---|---|---|---|
+| fixed T3+verify (fixed safe) | 43.6% (33.7–53.5) | 19.8% | 36.6% | 19.98 | 1290 |
+| tuned | 45.5% (35.6–55.4) | 19.8% | 34.7% | 27.32 | 1297 |
+
+The tuned router matches the safe pipeline's wrong rate with 1.9 pts more right answers, but costs 37% more per 1,000 questions; against fixed T3 its cost ratio is 1.797 (1.768–1.828) and accuracy −15.8 pts (−23.4 to −9.0). Platt scaling fitted on dev lowered calibration error on test (ECE 0.317 → 0.161 for the agreement signal, 0.198 → 0.144 after the verifier) but did not remove it: T3 was right less often on test than on dev at every raw confidence.
+
+**What this means, plainly.**
+- No routed policy beats the best fixed pipeline on cost and accuracy together. One T3 call with no checks is the most accurate (61.4%) and nearly the cheapest, but 38.6% of its answers are wrong and nothing stops them.
+- Every way we found to cut wrong answers (verifier, T1/T3 agreement, thresholds) also cuts right answers, because the verifier and the agreement signal reject many correct T3 answers.
+- The shipped router's cost difference from fixed T3 is not significant (interval crosses 1).
+- What the router does deliver is outside these MCQ numbers: the dose gate (0 of the 5 unverifiable doses shown on the 12-question live check above), Hindi and brand-name routing to HighRisk, a hard rupee budget per question, and a fail-closed path for photo and voice input.
+- 101 graded questions give intervals of about ±10 pts on accuracy; the paired intervals above are the ones to read.
 
 ## Limitations and honesty
 
@@ -280,7 +309,7 @@ If the router does not beat a fixed pipeline on some measure, this section will 
 - **Benchmark style.** BhashaBench-Krishi is exam-style multiple choice, not how farmers talk. Kisan Call Centre rows are used for the safety slice and the demo for that reason.
 - **Dose table.** Rows come from the CIB&RC list and stay marked unverified until hand-checked against the PDF. The source itself says it is **for guidance, not legal purposes**. KisanRoute is not a substitute for the label, a KVK or the Kisan Call Centre.
 - **Coverage of the gate.** Local units such as bigha are not converted. Any dose the gate cannot parse is blocked, which can block safe advice.
-- **Vision and audio.** No vision model. Audio input is optional and may be cut.
+- **Vision and audio.** No vision or speech model. Photo and voice inputs are recognised and sent to KCC with zero model calls; they are not answered.
 - **Two tiers.** With T2 dropped, the HighRisk verifier (T1 gpt-oss-20b) is the same model family as the answer (T3 gpt-oss-120b), so their errors may correlate. The dose gate runs after it regardless.
 - **Gate over-blocks.** In a live run a correct imidacloprid answer was blocked because its worked arithmetic had a bare "100 ml" with no per-hectare basis. The answer prompt now asks for a basis on every amount; the gate itself still blocks anything it cannot read.
 - **Prices change.** Prices and limits were read on 1 Dec 2026. Recheck before a large run.
@@ -339,6 +368,8 @@ Rules this repo follows: [docs/CODING_STANDARDS.md](docs/CODING_STANDARDS.md).
 | Kisan Call Centre helpline 1800-180-1551 | Hand-off for blocked doses | Government of India service |
 
 Design references: RouteLLM, FrugalGPT, AutoMix, Hybrid LLM, RouterBench, RouterEval, HybridFlow, Conformal Cascade, NeMo Guardrails; engineering practice from openai/codex (`codex-rs`) and TensorZero. Sources with links are in [docs/FAILURES.md](docs/FAILURES.md) and `docs/notes/research.md`.
+
+Related work. The routing ideas here are not ours: model cascades with a stop rule and a learned or scored threshold (FrugalGPT, Chen et al. 2023), self-verification before escalating (AutoMix, Madaan et al. 2023), and routers judged against fixed strong/weak baselines on cost vs quality (RouteLLM, Ong et al. 2024). Our tuner is a small instance of that cascade-threshold idea, and like many routers in those papers' baselines it did not beat the strong fixed model on our test split. Confidence calibration uses Platt scaling (Platt 1999).
 
 Ideas used, no code copied: the cheap-to-strong cascade with a stop rule (FrugalGPT, Chen et al. 2023), self-verification before escalating (AutoMix, Madaan et al. 2023), answer agreement between a small and a large model as the confidence signal (Yue et al. 2023, "LLM cascades with mixture of thoughts"), and router evaluation as cost vs quality against fixed baselines (RouteLLM, Ong et al. 2024, Apache-2.0). See [NOTICE](NOTICE).
 

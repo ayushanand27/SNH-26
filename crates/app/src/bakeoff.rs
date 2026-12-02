@@ -51,7 +51,7 @@ use kisanroute_core::Settings;
 use kisanroute_core::confidence::parse_letter;
 use kisanroute_core::cost::{cost_usd, percentile};
 use kisanroute_core::data::read_jsonl;
-use kisanroute_core::eval::bootstrap_ci;
+use kisanroute_core::eval::{SplitMix64, bootstrap_ci};
 use kisanroute_core::route_split::SplitRow;
 use serde::Serialize;
 
@@ -361,6 +361,187 @@ pub fn pick(items: &[Item], seed: u64) -> Option<Score> {
         .find(|s| s.inr_per_1000 <= cap)
 }
 
+/// Resamples for the paired bootstrap against fixed T3.
+pub const PAIRED_ITERS: usize = 2000;
+
+/// A policy against fixed T3 on the same questions, with 95 % paired
+/// bootstrap intervals.
+///
+/// ```text
+/// repeat iters times:
+///     draw n question indexes with replacement (the same draw for both policies)
+///     cost ratio = Σ INR(policy) / Σ INR(fixed T3)          over the draw
+///     acc delta  = (right(policy) − right(fixed T3)) / graded × 100   over the draw's MCQs
+/// interval = 2.5th and 97.5th percentiles of those values
+/// ```
+///
+/// Pairing (one draw for both) removes the question-to-question spread that
+/// both policies share, so the interval is about the *difference*. A draw
+/// with zero T3 cost or no graded question is skipped for that statistic.
+/// The point values are over all questions, not resampled.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PairedCi {
+    /// Policy name.
+    pub policy: String,
+    /// Σ INR(policy) / Σ INR(fixed T3) over all questions.
+    pub cost_ratio: f64,
+    /// 95 % interval of the cost ratio.
+    pub cost_ratio_ci: (f64, f64),
+    /// Accuracy minus fixed T3's, in points.
+    pub acc_delta_pts: f64,
+    /// 95 % interval of the accuracy delta, in points.
+    pub acc_delta_ci: (f64, f64),
+}
+
+impl PairedCi {
+    /// `significantly cheaper` if the whole cost interval is below 1,
+    /// `significantly dearer` if above 1, else `no significant cost gain`.
+    pub fn cost_verdict(&self) -> &'static str {
+        if self.cost_ratio_ci.1 < 1.0 {
+            "significantly cheaper"
+        } else if self.cost_ratio_ci.0 > 1.0 {
+            "significantly dearer"
+        } else {
+            "no significant cost gain"
+        }
+    }
+
+    /// `significantly more accurate` / `significantly less accurate` if the
+    /// delta interval excludes 0, else `no significant accuracy difference`.
+    pub fn accuracy_verdict(&self) -> &'static str {
+        if self.acc_delta_ci.0 > 0.0 {
+            "significantly more accurate"
+        } else if self.acc_delta_ci.1 < 0.0 {
+            "significantly less accurate"
+        } else {
+            "no significant accuracy difference"
+        }
+    }
+}
+
+/// What one policy did on one question, as the paired bootstrap needs it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Outcome {
+    /// INR spent on the question.
+    pub inr: f64,
+    /// `Some(true)` if a graded MCQ was answered right, `Some(false)` if
+    /// wrong or abstained, `None` for an ungraded (KCC) question.
+    pub right: Option<bool>,
+}
+
+/// The [`Outcome`] of `policy` on every item, in order.
+pub fn outcomes(policy: &Policy, items: &[Item]) -> Vec<Outcome> {
+    items
+        .iter()
+        .map(|it| {
+            let (shown, inr, _) = run_leg(policy.leg_for(&it.route), it);
+            Outcome {
+                inr,
+                right: it
+                    .gold
+                    .map(|g| matches!(shown, Shown::Answer(Some(l)) if l == g)),
+            }
+        })
+        .collect()
+}
+
+/// Paired bootstrap of `policy` against fixed T3 on `items`. See [`PairedCi`].
+pub fn paired_vs_t3(policy: &Policy, items: &[Item], iters: usize, seed: u64) -> PairedCi {
+    paired(
+        &policy.name(),
+        &outcomes(policy, items),
+        &outcomes(&Policy::fixed(Leg::T3), items),
+        iters,
+        seed,
+    )
+}
+
+/// Paired bootstrap of outcomes `p` against baseline outcomes `b` (same
+/// questions, same order). See [`PairedCi`]; `b` plays the part of fixed T3.
+pub fn paired(name: &str, p: &[Outcome], b: &[Outcome], iters: usize, seed: u64) -> PairedCi {
+    let stats = |idx: &mut dyn Iterator<Item = usize>| -> (Option<f64>, Option<f64>) {
+        let (mut cp, mut cb, mut graded, mut diff) = (0.0, 0.0, 0usize, 0i64);
+        for i in idx {
+            if let (Some(op), Some(ob)) = (p.get(i), b.get(i)) {
+                cp += op.inr;
+                cb += ob.inr;
+                if let (Some(rp), Some(rb)) = (op.right, ob.right) {
+                    graded += 1;
+                    diff += i64::from(rp) - i64::from(rb);
+                }
+            }
+        }
+        let ratio = (cb > 0.0).then(|| cp / cb);
+        let delta = (graded > 0).then(|| diff as f64 / graded as f64 * 100.0);
+        (ratio, delta)
+    };
+    let n = p.len().min(b.len());
+    let (ratio, delta) = stats(&mut (0..n));
+    let (mut ratios, mut deltas) = (Vec::new(), Vec::new());
+    if n > 0 {
+        let mut rng = SplitMix64::new(seed);
+        for _ in 0..iters {
+            let draw: Vec<usize> = (0..n).map(|_| rng.below(n)).collect();
+            let (r, d) = stats(&mut draw.into_iter());
+            ratios.extend(r);
+            deltas.extend(d);
+        }
+    }
+    let ci = |v: &[f64], point: f64| {
+        if v.is_empty() {
+            (point, point)
+        } else {
+            (percentile(v, 2.5), percentile(v, 97.5))
+        }
+    };
+    let cost_ratio = ratio.unwrap_or(1.0);
+    let acc_delta_pts = delta.unwrap_or(0.0);
+    PairedCi {
+        policy: name.to_string(),
+        cost_ratio,
+        cost_ratio_ci: ci(&ratios, cost_ratio),
+        acc_delta_pts,
+        acc_delta_ci: ci(&deltas, acc_delta_pts),
+    }
+}
+
+/// One markdown row for a [`PairedCi`] (the header is in [`paired_table`]).
+pub fn paired_row(c: &PairedCi) -> String {
+    format!(
+        "| {} | {:.3} ({:.3}–{:.3}) | {} | {:+.1} ({:+.1} to {:+.1}) | {} |",
+        c.policy,
+        c.cost_ratio,
+        c.cost_ratio_ci.0,
+        c.cost_ratio_ci.1,
+        c.cost_verdict(),
+        c.acc_delta_pts,
+        c.acc_delta_ci.0,
+        c.acc_delta_ci.1,
+        c.accuracy_verdict()
+    )
+}
+
+/// Header of the paired table.
+pub const PAIRED_HEADER: &str = "| policy | cost ratio (95% CI) | cost verdict | accuracy delta, pts (95% CI) | accuracy verdict |\n|---|---|---|---|---|\n";
+
+/// Markdown table of [`paired_vs_t3`] for every report policy except fixed T3.
+pub fn paired_table(items: &[Item], seed: u64) -> String {
+    let mut s = format!(
+        "### Paired bootstrap vs fixed T3 ({PAIRED_ITERS} resamples, seed {seed})\n\n{PAIRED_HEADER}"
+    );
+    for p in report_policies()
+        .iter()
+        .filter(|p| **p != Policy::fixed(Leg::T3))
+    {
+        let _ = writeln!(
+            s,
+            "{}",
+            paired_row(&paired_vs_t3(p, items, PAIRED_ITERS, seed))
+        );
+    }
+    s
+}
+
 fn pct_change(new: f64, old: f64) -> f64 {
     if old == 0.0 {
         0.0
@@ -426,6 +607,8 @@ pub fn report(items: &[Item], seed: u64, label: &str) -> String {
             );
         }
     }
+    s.push('\n');
+    s.push_str(&paired_table(items, seed));
     let _ = writeln!(s, "\n### By route\n");
     for route in ["easy", "moderate", "high_risk"] {
         let sub: Vec<Item> = items.iter().filter(|i| i.route == route).cloned().collect();

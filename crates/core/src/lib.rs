@@ -23,6 +23,7 @@
 
 pub mod bm25;
 pub mod budget;
+pub mod calibrate;
 pub mod confidence;
 pub mod config;
 pub mod cost;
@@ -32,6 +33,8 @@ pub mod estimator;
 pub mod eval;
 pub mod evidence;
 pub mod guard;
+pub mod needs;
+pub mod normalize;
 pub mod plan;
 pub mod route_split;
 pub mod safety;

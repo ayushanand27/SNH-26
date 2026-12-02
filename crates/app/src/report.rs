@@ -6,9 +6,13 @@ use kisanroute_core::Settings;
 
 use crate::executor::Trace;
 
+fn yn(b: bool) -> &'static str {
+    if b { "yes" } else { "no" }
+}
+
 /// The full trace of one question as a readable report.
 ///
-/// Shows the estimate (score, route, reasons), the plan and its budget, one
+/// Shows the estimate (score, route, reasons), what the question needs, the plan and its budget, one
 /// line per executed step with tier, provider, tokens, ms and INR, the dose
 /// gate verdict, the stop reason and the answer shown to the farmer.
 pub fn trace_text(t: &Trace, settings: &Settings) -> String {
@@ -23,6 +27,19 @@ pub fn trace_text(t: &Trace, settings: &Settings) -> String {
     for r in &t.estimate.reasons {
         let _ = writeln!(s, "           - {r}");
     }
+    let n = &t.needs;
+    let _ = writeln!(
+        s,
+        "Needs    : input {}, vision {}, audio {}, retrieval {}, tool {}, verify {}, budget ₹{:.2}, max steps {}",
+        t.input.as_str(),
+        yn(n.vision),
+        yn(n.audio),
+        yn(n.retrieval),
+        yn(n.tool),
+        yn(n.verify),
+        n.budget_inr,
+        n.max_steps
+    );
     let plan: Vec<String> = t.plan.nodes.iter().map(|n| n.kind.label()).collect();
     let _ = writeln!(
         s,

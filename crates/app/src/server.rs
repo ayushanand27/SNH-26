@@ -14,6 +14,7 @@ use axum::http::StatusCode;
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use kisanroute_core::needs::InputKind;
 use serde::Deserialize;
 
 use crate::executor::{self, Ctx};
@@ -21,8 +22,12 @@ use crate::executor::{self, Ctx};
 /// Body of `POST /ask`.
 #[derive(Debug, Deserialize)]
 pub struct AskBody {
-    /// The farmer's question.
+    /// The farmer's question (may be empty for a photo or voice note).
+    #[serde(default)]
     pub question: String,
+    /// `text` (default), `image` or `voice`.
+    #[serde(default)]
+    pub input: InputKind,
 }
 
 /// An error turned into `(status, {"error": "..."})`.
@@ -53,13 +58,14 @@ async fn ask(
     Json(body): Json<AskBody>,
 ) -> Result<Json<executor::Trace>, AppError> {
     let q = body.question.trim();
-    if q.is_empty() || q.chars().count() > 1000 {
+    let empty_ok = body.input != InputKind::Text;
+    if (q.is_empty() && !empty_ok) || q.chars().count() > 1000 {
         return Err(AppError {
             status: StatusCode::BAD_REQUEST,
             message: "question must be 1 to 1000 characters".into(),
         });
     }
-    executor::run(&ctx, q)
+    executor::run_input(&ctx, q, body.input)
         .await
         .map(Json)
         .map_err(|e| AppError {

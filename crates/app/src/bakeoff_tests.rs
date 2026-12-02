@@ -99,3 +99,65 @@ fn pick_never_costs_more_than_the_fixed_safe_pipeline() {
     let p = pick(&items, 1).expect("fixed T3+verify itself is within the cap");
     assert!(p.inr_per_1000 <= cap);
 }
+
+/// Two items where a policy is cheaper than fixed T3 on both.
+fn cheap_items() -> Vec<Item> {
+    (0..20)
+        .map(|i| Item {
+            id: format!("q{i}"),
+            route: "easy".into(),
+            gold: Some('B'),
+            t1: c('B', 0.001, 100.0),
+            t3: c('B', 0.010, 200.0),
+            verify: c('A', 0.002, 100.0),
+        })
+        .collect()
+}
+
+#[test]
+fn paired_ci_of_a_policy_against_itself_is_one_and_zero() {
+    let items = cheap_items();
+    let p = Policy::fixed(Leg::T3);
+    let ci = paired_vs_t3(&p, &items, PAIRED_ITERS, 42);
+    assert!((ci.cost_ratio - 1.0).abs() < 1e-12);
+    assert!((ci.cost_ratio_ci.0 - 1.0).abs() < 1e-12 && (ci.cost_ratio_ci.1 - 1.0).abs() < 1e-12);
+    assert!(ci.acc_delta_pts.abs() < 1e-12);
+    assert_eq!(ci.cost_verdict(), "no significant cost gain");
+}
+
+#[test]
+fn paired_ci_flags_a_clearly_cheaper_policy() {
+    let items = cheap_items();
+    let ci = paired_vs_t3(&Policy::fixed(Leg::T1), &items, PAIRED_ITERS, 42);
+    assert!((ci.cost_ratio - 0.1).abs() < 1e-9);
+    assert!(ci.cost_ratio_ci.1 < 1.0);
+    assert_eq!(ci.cost_verdict(), "significantly cheaper");
+}
+
+#[test]
+fn paired_ci_is_fixed_by_the_seed() {
+    let mut items = cheap_items();
+    // Make T1 wrong on some, so the accuracy delta has spread.
+    for it in items.iter_mut().step_by(3) {
+        it.t1.letter = Some('C');
+        it.t1.inr = 0.02;
+    }
+    let p = Policy::fixed(Leg::T1);
+    let a = paired_vs_t3(&p, &items, PAIRED_ITERS, 7);
+    let b = paired_vs_t3(&p, &items, PAIRED_ITERS, 7);
+    assert_eq!(a, b);
+    assert!(a.acc_delta_ci.0 < a.acc_delta_pts && a.acc_delta_pts < 0.0);
+}
+
+#[test]
+fn cost_ci_crossing_one_says_no_significant_gain() {
+    let ci = PairedCi {
+        policy: "x".into(),
+        cost_ratio: 0.9,
+        cost_ratio_ci: (0.7, 1.1),
+        acc_delta_pts: 0.0,
+        acc_delta_ci: (-1.0, 1.0),
+    };
+    assert_eq!(ci.cost_verdict(), "no significant cost gain");
+    assert_eq!(ci.accuracy_verdict(), "no significant accuracy difference");
+}
