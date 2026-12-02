@@ -564,16 +564,19 @@ fn share(correct: &[bool]) -> f64 {
 /// Each call adds a fixed odd constant to the state and scrambles it with two
 /// multiply-xorshift rounds. Good enough for bootstrap resampling, and it
 /// means the CI never changes between runs with the same seed.
-struct SplitMix64 {
+#[derive(Debug, Clone)]
+pub struct SplitMix64 {
     state: u64,
 }
 
 impl SplitMix64 {
-    fn new(seed: u64) -> Self {
+    /// A generator that starts from `seed`; the same seed gives the same stream.
+    pub fn new(seed: u64) -> Self {
         Self { state: seed }
     }
 
-    fn next_u64(&mut self) -> u64 {
+    /// The next 64 random bits.
+    pub fn next_u64(&mut self) -> u64 {
         self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.state;
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -583,7 +586,7 @@ impl SplitMix64 {
 
     /// A number in `0..n` (n > 0): the high 64 bits of `random × n`.
     /// The bias is below n / 2^64, which is nothing at our sizes.
-    fn below(&mut self, n: usize) -> usize {
+    pub fn below(&mut self, n: usize) -> usize {
         ((u128::from(self.next_u64()) * n as u128) >> 64) as usize
     }
 }
