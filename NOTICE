@@ -1,0 +1,37 @@
+KisanRoute
+Copyright (c) 2026 ayushanand27. Licensed under the MIT licence (see Cargo.toml).
+
+Third-party work this project builds on
+---------------------------------------
+
+No source code from the projects below is included. Their published ideas
+shaped the routing and evaluation design, and are credited here.
+
+- RouteLLM (lm-sys/RouteLLM), Apache License 2.0. Ong et al., "RouteLLM:
+  Learning to Route LLMs with Preference Data", 2024. Idea used: judge a
+  router by cost vs quality against fixed strong-only and weak-only baselines.
+- FrugalGPT. Chen, Zaharia, Zou, "FrugalGPT: How to Use Large Language
+  Models While Reducing Cost and Improving Performance", 2023. Idea used:
+  a cascade from cheap to strong models with a stop rule.
+- AutoMix. Madaan et al., "AutoMix: Automatically Mixing Language Models",
+  2023. Idea used: a verification step decides whether to accept or escalate.
+- Yue et al., "Large Language Model Cascades with Mixture of Thoughts
+  Representations for Cost-efficient Reasoning", 2023. Idea used: agreement
+  between answers as the escalation signal.
+
+Original to KisanRoute: the risk estimator (dose and chemical words, Hindi
+and Hinglish handling), the unit-aware pesticide dose gate that escalation
+cannot override, the per-question rupee budget, and referral to the Kisan
+Call Centre instead of an unchecked answer.
+
+Data and models
+---------------
+
+- BhashaBench-Krishi (bharatgenai/BhashaBench-Krishi), CC BY 4.0.
+- Kisan Call Centre Q&A (mr-oogway/kccdata on Hugging Face); KCC data is
+  from the Government of India.
+- CIB&RC "Major Uses of Pesticides" and PPQS lists (Government of India),
+  for guidance, not legal purposes.
+- openai/gpt-oss-20b and openai/gpt-oss-120b (Apache-2.0 open weights),
+  served by Groq.
+- DeepSeek via the Velona OpenAI-compatible gateway (optional client).

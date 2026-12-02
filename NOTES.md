@@ -7,12 +7,11 @@
 | Confidence estimation | Done: vote agreement + evidence support | `core/confidence.rs`, `core/evidence.rs` |
 | Cost and latency tracking | Done: per-call tokens, USD and INR, ms | `core/cost.rs`, app trace |
 | Automatic escalation | Done: price-sorted ladder, escalate on disagreement / low confidence | `core/plan.rs`, `app/executor.rs` |
-| Measurable improvement over a fixed pipeline | Partly: eval code done; live numbers so far show routed is dearer (28.7% live on the PC run), driven by high-risk verification | `core/eval.rs` |
+| Measurable improvement over a fixed pipeline | Dev scored with `bakeoff` (README Results); test pending. Earlier: eval code done; live numbers so far show routed is dearer (28.7% live on the PC run), driven by high-risk verification | `core/eval.rs` |
 
 ## Not done / known issues
 
-- Confidence stays 1.00 when the dose gate says UNKNOWN; it should drop or abstain.
-- Hindi imidacloprid question routes "easy" in the estimator.
+- Fixed: gate UNKNOWN caps final confidence at 0.40; Hindi/Hinglish pesticide questions route high_risk (tests in safety_tests.rs, estimator_tests.rs).
 - Dose parser misses "1e9 ml" and Devanagari digits (ignored tests).
 - Config validation accepts NaN and infinity (ignored test).
 - Percentile breaks at extreme values; CachedClient has no single-flight; Groq response body has no size limit.

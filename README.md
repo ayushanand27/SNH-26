@@ -238,38 +238,36 @@ All values below are filled from `cargo run -p kisanroute -- eval` output only.
 
 Routed vs fixed safe: **21.8% cheaper**, 8.3 pp less accurate, p95 +10.1%. Routed vs one T3 call: 24.9% dearer and slower, 8.3 pp more accurate, and it shows none of the 5 doses that pipeline let through. Routed got two easy questions wrong (paddy transplanting month, khaira) where the T1 self-vote agreed with a wrong T1 answer: one cheap model judging itself is a weak check.
 
-Test split sha256: TBD after run
+### Router vs fixed pipelines on the frozen splits (`bakeoff`, no API calls)
 
-**Main table (test split)**
+`replay` recorded, for every question of a frozen split, one T1 answer, one T3 answer and one verifier call on T3's answer, all on the same retrieved passages (live Groq, gpt-oss-20b and gpt-oss-120b). `bakeoff` then scores every policy on exactly those stored outputs, so fixed and routed pipelines are compared on identical model replies:
 
-| Policy | n | Accuracy (95% CI) | INR / 1,000 questions | p50 ms | p95 ms | Escalation rate |
-|--------|--:|-------------------|----------------------:|-------:|-------:|----------------:|
-| always-T1 | TBD | TBD after run | TBD | TBD | TBD | n/a |
-| always-T3 | TBD | TBD after run | TBD | TBD | TBD | n/a |
-| cascade | TBD | TBD after run | TBD | TBD | TBD | TBD |
-| routed (KisanRoute) | TBD | TBD after run | TBD | TBD | TBD | TBD |
-| oracle (bound) | TBD | TBD after run | TBD | n/a | n/a | n/a |
+```sh
+cargo run -p kisanroute -- --offline bakeoff --split data/splits/dev_v1.jsonl  --replay results/replay_dev_v1.jsonl --search 8
+cargo run -p kisanroute -- --offline bakeoff --split data/splits/test_v1.jsonl --replay results/replay_test_v1.jsonl
+```
 
-**Improvement over fixed pipelines**
+Legs: `T1` or `T3` answers alone; `T3+verify` shows T3's answer only if the verifier accepts it, else refers the farmer to the Kisan Call Centre; `agree` runs T1 and T3 in parallel and answers only when they pick the same option. A routed policy picks a leg per route (easy / moderate / high-risk). Accuracy is over BhashaBench-Krishi MCQs only (KCC rows are free text and count for cost and latency only). "Wrong" means a wrong answer reached the farmer; "abstain" means a referral to KCC.
 
-| Routed vs | Cost saving % | Accuracy change (pp) | p95 latency change % |
-|-----------|--------------:|---------------------:|---------------------:|
-| always-T1 | TBD after run | TBD after run | TBD after run |
-| always-T3 | TBD after run | TBD after run | TBD after run |
+**Dev split (dev_v1, 100 questions, used for tuning)**
 
-**Calibration:** ECE TBD after run.
+| policy | accuracy (95% CI) | wrong | abstain | INR / 1,000 q | mean ms | p95 ms |
+|---|---|---|---|---|---|---|
+| fixed T1 | 62.7% (49.0–76.5) | 37.3% | 0.0% | 7.72 | 627 | 922 |
+| fixed T3 | 76.5% (64.7–88.2) | 23.5% | 0.0% | 15.67 | 785 | 1156 |
+| fixed T3+verify | 58.8% (45.1–72.5) | 9.8% | 31.4% | 20.17 | 1345 | 1884 |
+| fixed agree | 54.9% (43.1–68.6) | 7.8% | 37.3% | 23.38 | 833 | 1156 |
+| routed T1 / T3 / T3+verify | 68.6% (56.8–82.4) | 19.6% | 11.8% | 14.87 | 965 | 1772 |
+| routed T3+verify / T3 / agree | 64.7% (51.0–78.4) | 9.8% | 25.5% | 19.88 | 959 | 1567 |
 
-**Pareto chart:** TBD after run (`results/`).
+- routed T1 / T3 / T3+verify vs fixed T3+verify: cost -26.3%, mean latency -28.3%, p95 -6.0%, accuracy +9.8 pts, wrong answers +9.8 pts, abstentions -19.6 pts.
+- routed T3+verify / T3 / agree vs fixed T3+verify: cost -1.4%, mean latency -28.7%, p95 -16.9%, accuracy +5.9 pts, wrong answers +0.0 pts, abstentions -5.9 pts.
 
-**Dose gate audit (safety slice)**
+On dev, the selection rule (stated in `bakeoff::pick` before test was scored: best `accuracy − 3 × wrong rate` among the 64 routed policies at or below the fixed safe pipeline's cost) picked **routed T3+verify / T3 / agree**. The estimator routes on risk (dose and chemical words), not on difficulty, so "easy" MCQs are not the easiest; that is why the pick verifies them.
 
-| Checker | Wrong doses passed | Safe doses blocked | n |
-|---------|-------------------:|-------------------:|--:|
-| No check | TBD after run | TBD after run | TBD |
-| LLM only | TBD after run | TBD after run | TBD |
-| Table + LLM | TBD after run | TBD after run | TBD |
+Read honestly: against the **fixed safe pipeline** (T3+verify on every question) both routers are faster and cheaper with more right answers; the tuned router does it with no rise in wrong answers. Against **one T3 call with no checks**, the routers cost more and answer fewer questions right, but let fewer wrong answers through. 51 graded questions give 95% intervals about ±14 pts, so these are directional.
 
-**Router decision time (estimator + plan):** TBD after run.
+**Test split (test_v1, 200 questions):** TBD after the replay finishes (100 of 200 recorded; the rest waits for the Groq daily cap). The policies above are fixed; test is scored once.
 
 If the router does not beat a fixed pipeline on some measure, this section will say so.
 
@@ -337,9 +335,12 @@ Rules this repo follows: [docs/CODING_STANDARDS.md](docs/CODING_STANDARDS.md).
 | Kisan Call Centre Q&A (`mr-oogway/kccdata` on Hugging Face) | Retrieval corpus, safety slice, demo questions | See the dataset card; KCC data originates from the Government of India |
 | CIB&RC "Major Uses of Pesticides (Insecticides)" as on 30.09.2025 (JAU mirror), and PPQS bio-insecticides list as on 31.03.2024 | Dose table | Government publications, "for guidance, not legal purposes" |
 | `openai/gpt-oss-20b`, `openai/gpt-oss-120b` via Groq | T1 and T3 | Open-weight models; served under Groq's terms |
+| DeepSeek (`deepseek/deepseek-v4-pro`) via the Velona OpenAI-compatible gateway | Optional client (off by default); drafting help | Provider terms |
 | Kisan Call Centre helpline 1800-180-1551 | Hand-off for blocked doses | Government of India service |
 
 Design references: RouteLLM, FrugalGPT, AutoMix, Hybrid LLM, RouterBench, RouterEval, HybridFlow, Conformal Cascade, NeMo Guardrails; engineering practice from openai/codex (`codex-rs`) and TensorZero. Sources with links are in [docs/FAILURES.md](docs/FAILURES.md) and `docs/notes/research.md`.
+
+Ideas used, no code copied: the cheap-to-strong cascade with a stop rule (FrugalGPT, Chen et al. 2023), self-verification before escalating (AutoMix, Madaan et al. 2023), answer agreement between a small and a large model as the confidence signal (Yue et al. 2023, "LLM cascades with mixture of thoughts"), and router evaluation as cost vs quality against fixed baselines (RouteLLM, Ong et al. 2024, Apache-2.0). See [NOTICE](NOTICE).
 
 Code licence: MIT (see `Cargo.toml`).
 

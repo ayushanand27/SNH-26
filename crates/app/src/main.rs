@@ -17,6 +17,7 @@
 //! Keys are read from the environment or `.env` and are never printed.
 
 mod backend;
+mod bakeoff;
 mod demo;
 mod executor;
 mod freeform;
@@ -141,6 +142,18 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Score fixed pipelines against the router from a replay file (no API calls).
+    Bakeoff {
+        /// Split file the replay was recorded on.
+        #[arg(long)]
+        split: PathBuf,
+        /// Replay JSONL from `replay`.
+        #[arg(long)]
+        replay: PathBuf,
+        /// Also print the top N of all 64 routed policies (use on dev only).
+        #[arg(long, default_value_t = 0)]
+        search: usize,
+    },
     /// Ask every tier every question in a split and store the answers.
     RunTiers {
         /// `dev` or `test`.
@@ -214,6 +227,11 @@ async fn main() -> anyhow::Result<()> {
             force,
         )?,
         Cmd::Replay { split, out } => run_replay(&ctx, &split, &out).await?,
+        Cmd::Bakeoff {
+            split,
+            replay,
+            search,
+        } => bakeoff::run(&ctx.settings, &split, &replay, search)?,
         Cmd::RunTiers { split, limit } => mcq::run_tiers(&ctx, &split, limit).await?,
     }
     Ok(())
