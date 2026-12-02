@@ -43,8 +43,13 @@
 //! 115 points → score **1.15** → HighRisk. It would be HighRisk even at a lower
 //! score, because the dose rule is a safety floor.
 //!
+//! Before any rule runs, [`crate::normalize`] rewrites brand, Hinglish,
+//! Devanagari and misspelt pesticide names to the active ingredient and
+//! Devanagari digits to ASCII; any name it found counts as a dose/chemical
+//! word.
+//!
 //! # Known limits
-//! - Word lists miss spellings we did not think of ("imidaclorpid"). A miss on
+//! - Word lists and the alias table miss spellings we did not think of. A miss on
 //!   a dose word is the dangerous case, so the dose gate in [`crate::dose`]
 //!   checks the *answer* too, whatever route was taken.
 //! - The floor is deliberately over-cautious: "price of a spray pump" is routed
@@ -350,6 +355,10 @@ pub struct Estimate {
 /// assert!((e.score - 1.15).abs() < 1e-9);
 /// ```
 pub fn estimate(question: &str) -> Estimate {
+    // Brand, Hinglish and Devanagari pesticide names → active ingredient;
+    // Devanagari digits → ASCII. See crate::normalize.
+    let aliased = crate::normalize::normalize(question);
+    let question = aliased.text.as_str();
     let text = normalise(question);
     let tokens = tokenize(&text);
     let mut reasons = Vec::new();
@@ -377,6 +386,13 @@ pub fn estimate(question: &str) -> Estimate {
     }
     if let Some(amount) = find_amount(&tokens) {
         push_unique(&mut dose_hits, &amount);
+    }
+    for (said, chemical) in &aliased.hits {
+        if said.to_lowercase() == *chemical {
+            push_unique(&mut dose_hits, chemical);
+        } else {
+            push_unique(&mut dose_hits, &format!("{said} = {chemical}"));
+        }
     }
     let dose_or_chemical = !dose_hits.is_empty();
     if dose_or_chemical {

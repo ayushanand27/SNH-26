@@ -34,6 +34,7 @@ pub mod eval;
 pub mod evidence;
 pub mod guard;
 pub mod needs;
+pub mod normalize;
 pub mod plan;
 pub mod route_split;
 pub mod safety;
