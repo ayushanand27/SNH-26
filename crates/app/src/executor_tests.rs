@@ -633,3 +633,37 @@ async fn deepseek_tier_uses_its_configured_base_url() {
     assert_eq!(served.resp.content, "Answer: B");
     assert_eq!((served.resp.tokens_in, served.resp.tokens_out), (12, 34));
 }
+
+#[tokio::test]
+async fn photo_and_voice_abstain_to_kcc_with_zero_calls() {
+    let ctx = offline_ctx();
+    for kind in [InputKind::Image, InputKind::Voice] {
+        let t = run_input(&ctx, "what is wrong with my cotton leaf?", kind)
+            .await
+            .unwrap();
+        assert_eq!(t.calls, 0);
+        assert!(t.events.is_empty());
+        assert!(t.total_inr.abs() < 1e-12);
+        assert_eq!(t.input, kind);
+        assert!(t.needs.vision || t.needs.audio);
+        let a = t.abstention.as_ref().unwrap();
+        assert_eq!(a.reason, AbstainReason::UnsupportedInput);
+        assert!(t.answer.contains("1800-180-1551"));
+        assert!(t.stop_reason.starts_with("abstained:"));
+    }
+}
+
+#[tokio::test]
+async fn text_trace_carries_its_needs() {
+    let ctx = offline_ctx();
+    let t = run(
+        &ctx,
+        "How many ml of imidacloprid per litre for cotton whitefly?",
+    )
+    .await
+    .unwrap();
+    assert_eq!(t.input, InputKind::Text);
+    assert!(t.needs.verify && t.needs.tool && t.needs.retrieval);
+    assert!(!t.needs.vision && !t.needs.audio);
+    assert!((t.needs.budget_inr - ctx.settings.budget.max_inr_per_question).abs() < 1e-12);
+}

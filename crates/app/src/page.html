@@ -45,7 +45,7 @@ tr.esc td{background:rgba(183,121,31,.12)}
 <p class="sub">A self-optimising router for farm questions: it estimates risk, builds a model graph, checks confidence, escalates when unsure and blocks any pesticide dose it cannot verify.</p>
 <div class="card">
 <textarea id="q" aria-label="Question">How many ml of imidacloprid per litre for cotton whitefly?</textarea>
-<div><button id="go">Ask</button></div>
+<div><label class="mute">Input <select id="kind" aria-label="Input kind"><option value="text">text</option><option value="image">photo</option><option value="voice">voice note</option></select></label> <button id="go">Ask</button></div>
 <div id="ex"></div>
 </div>
 <div id="out"></div>
@@ -59,6 +59,7 @@ const EX=[
  ["Hinglish brand","Confidor kitna ml per litre dalna hai dhan me"]];
 const ex=document.getElementById('ex');
 EX.forEach(([l,q])=>{const b=document.createElement('button');b.className='chip';b.textContent=l;b.onclick=()=>{document.getElementById('q').value=q;run();};ex.appendChild(b);});
+function needsLine(t){const n=t.needs||{};const f=[['vision',n.vision],['audio',n.audio],['retrieval',n.retrieval],['tool',n.tool],['verify',n.verify]].map(([k,v])=>k+' '+(v?'yes':'no')).join(' · ');return esc('input '+(t.input||'text')+' · '+f+' · budget ₹'+(n.budget_inr??0).toFixed(2)+' · max steps '+(n.max_steps??0));}
 function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 function kindLabel(k){if(!k)return'?';const t=k.type||'';return t.replace('_',' ')+(k.tier?' '+k.tier:'')+(k.k?' k='+k.k:'');}
 function pctBar(v,color){v=Math.max(0,Math.min(1,v||0));return '<div class="bar"><i style="width:'+(v*100).toFixed(0)+'%;background:'+color+'"></i></div>';}
@@ -68,7 +69,7 @@ async function run(){
   const o=document.getElementById('out');o.innerHTML='<div class="card mute">Routing…</div>';
   let t;
   try{
-    const r=await fetch('/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:document.getElementById('q').value})});
+    const r=await fetch('/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:document.getElementById('q').value,input:document.getElementById('kind').value})});
     t=await r.json();
     if(!r.ok){o.innerHTML='<div class="card">'+esc(t.error)+'</div>';return;}
   }catch(e){o.innerHTML='<div class="card">'+esc(e)+'</div>';return;}
@@ -94,7 +95,7 @@ async function run(){
    '<div class="card stat"><span>Cost vs budget</span><b>₹'+t.total_inr.toFixed(4)+'</b>'+pctBar(t.total_inr/t.budget_limit_inr,'var(--acc)')+'<div class="mute">limit ₹'+t.budget_limit_inr.toFixed(2)+' per question</div></div>'+
    '<div class="card stat"><span>Latency</span><b>'+Math.round(t.wall_ms)+' ms</b><div class="mute">'+t.calls+' model calls'+(t.escalated?' · escalated':' · no escalation')+'</div></div>'+
    '</div>'+
-   '<div class="card"><div class="mute">Dose gate: '+gate+'</div><div class="mute">Stop: '+esc(t.stop_reason)+(t.input_refused?' · input refused: '+esc(t.input_refused):'')+'</div>'+
+   '<div class="card"><div class="mute">Needs: '+needsLine(t)+'</div><div class="mute">Dose gate: '+gate+'</div><div class="mute">Stop: '+esc(t.stop_reason)+(t.input_refused?' · input refused: '+esc(t.input_refused):'')+'</div>'+
    '<h3>Answer shown to the farmer</h3><div class="answer"></div></div>'+
    '<div class="card tablewrap"><table><tr><th>step</th><th>tier</th><th>model</th><th>tokens in/out</th><th>ms</th><th>₹</th><th>note</th></tr>'+rows+'</table></div>';
   o.querySelector('.answer').textContent=t.answer;

@@ -70,6 +70,7 @@ use kisanroute_core::guard::{
     ABSTAIN_MESSAGE, AbstainReason, Abstention, InputVerdict, OutputAction, check_input,
     check_output, decide_abstain, issue_name,
 };
+use kisanroute_core::needs::{InputKind, Needs};
 use kisanroute_core::plan::{
     ESCALATION_RESERVE_CALLS, NodeKind, Plan, escalation_ladder, plan_for,
 };
@@ -198,6 +199,10 @@ pub struct Trace {
     pub stop_reason: String,
     /// Tiers that produced answers, in order, e.g. `["T1", "T3"]`.
     pub path: Vec<String>,
+    /// How the question arrived.
+    pub input: InputKind,
+    /// What the question needs: vision/audio, retrieval, tool, verifier, budget, steps.
+    pub needs: Needs,
 }
 
 impl Trace {
@@ -438,10 +443,48 @@ impl Totals {
 /// # Errors
 /// Fails if the plan has a cycle or a tier is missing from `config.toml`.
 pub async fn run(ctx: &Ctx, question: &str) -> anyhow::Result<Trace> {
+    run_input(ctx, question, InputKind::Text).await
+}
+
+/// [`run`] for an input of `kind`. A photo or voice note needs a model
+/// KisanRoute does not have, so it fails closed: zero model calls, the KCC
+/// helpline message, and the reason in `abstention` and `stop_reason`.
+///
+/// # Errors
+/// As [`run`].
+pub async fn run_input(ctx: &Ctx, question: &str, kind: InputKind) -> anyhow::Result<Trace> {
     let started = Instant::now();
+    if kind != InputKind::Text {
+        let est = estimate(question);
+        let plan = plan_for(&est, &ctx.settings);
+        let needs = Needs::for_plan(kind, &plan, ctx.settings.budget.max_inr_per_question);
+        let why = needs.unsupported().unwrap_or("unsupported input");
+        let mut t = finish(
+            question,
+            "routed".into(),
+            est,
+            plan,
+            Vec::new(),
+            ctx.settings.helpline_text.clone(),
+            None,
+            Some(0.0),
+            false,
+            format!("abstained: {why}"),
+            Vec::new(),
+            started,
+        );
+        t.abstention = Some(Abstention {
+            reason: AbstainReason::UnsupportedInput,
+            message: ctx.settings.helpline_text.clone(),
+            detail: why.to_string(),
+        });
+        t.input = kind;
+        t.needs = needs;
+        return Ok(t);
+    }
     let est = estimate(question);
     let plan = plan_for(&est, &ctx.settings);
-    match run_plan(ctx, question, est.clone(), plan.clone(), "routed").await {
+    let res = match run_plan(ctx, question, est.clone(), plan.clone(), "routed").await {
         Err(e) if e.downcast_ref::<NoProvider>().is_some() => {
             tracing::warn!(error = %e, "no model reachable; showing the KCC message");
             Ok(finish(
@@ -460,7 +503,8 @@ pub async fn run(ctx: &Ctx, question: &str) -> anyhow::Result<Trace> {
             ))
         }
         other => other,
-    }
+    };
+    res.map(|t| with_budget(t, &ctx.settings))
 }
 
 /// The like-for-like fixed baseline: the HighRisk graph (retrieve, T3 answer,
@@ -475,7 +519,9 @@ pub async fn run_fixed_safe(ctx: &Ctx, question: &str) -> anyhow::Result<Trace> 
     let mut est = estimate(question);
     est.route = kisanroute_core::estimator::Route::HighRisk;
     let plan = plan_for(&est, &ctx.settings);
-    run_plan(ctx, question, est, plan, "fixed:safe").await
+    run_plan(ctx, question, est, plan, "fixed:safe")
+        .await
+        .map(|t| with_budget(t, &ctx.settings))
 }
 
 /// Walk `plan` for `question` and record the trace under `policy`.
@@ -966,6 +1012,12 @@ async fn escalate(
 /// # Errors
 /// Fails if `tier` is not in `config.toml` or every provider fails.
 pub async fn run_fixed(ctx: &Ctx, question: &str, tier: &str) -> anyhow::Result<Trace> {
+    run_fixed_inner(ctx, question, tier)
+        .await
+        .map(|t| with_budget(t, &ctx.settings))
+}
+
+async fn run_fixed_inner(ctx: &Ctx, question: &str, tier: &str) -> anyhow::Result<Trace> {
     let started = Instant::now();
     let qid = qid_for(question);
     let est = estimate(question);
@@ -1077,6 +1129,7 @@ fn finish(
     path: Vec<String>,
     started: Instant,
 ) -> Trace {
+    let needs = Needs::for_plan(InputKind::Text, &plan, 0.0);
     let total_inr = events.iter().map(|e| e.inr).sum();
     let calls = events.iter().map(|e| e.calls).sum();
     let total_ms = events.iter().map(|e| e.ms).sum();
@@ -1105,7 +1158,17 @@ fn finish(
         escalated,
         stop_reason,
         path,
+        input: InputKind::Text,
+        // The hard limit is filled in by the caller once known; the plan's
+        // planned spend is the floor here.
+        needs,
     }
+}
+
+/// Set `needs.budget_inr` to the hard per-question limit (finish() has no settings).
+fn with_budget(mut t: Trace, settings: &Settings) -> Trace {
+    t.needs.budget_inr = settings.budget.max_inr_per_question;
+    t
 }
 
 fn elapsed_ms(s: Instant) -> f64 {

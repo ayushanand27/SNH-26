@@ -73,6 +73,10 @@ enum Cmd {
         /// Print the full trace as JSON instead of the table.
         #[arg(long)]
         json: bool,
+        /// How the question arrived: text, image or voice. Image and voice
+        /// abstain to KCC (no vision or speech model is configured).
+        #[arg(long, default_value = "text")]
+        input: kisanroute_core::needs::InputKind,
     },
     /// Run the easy / moderate / high-risk demo against a fixed pipeline.
     Demo {
@@ -214,8 +218,12 @@ async fn main() -> anyhow::Result<()> {
     eprintln!("providers: {}", ctx.backend.describe());
 
     match cli.cmd {
-        Cmd::Ask { question, json } => {
-            let trace = executor::run(&ctx, &question).await?;
+        Cmd::Ask {
+            question,
+            json,
+            input,
+        } => {
+            let trace = executor::run_input(&ctx, &question, input).await?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&trace)?);
             } else {
