@@ -118,9 +118,8 @@ pub struct Backend {
 }
 
 impl Backend {
-    /// A backend that answers every call with `mock`, for tests that need a
-    /// specific model answer.
-    #[cfg(test)]
+    /// A backend that answers every call with `mock`: tests that need a
+    /// specific model answer, and the offline scripted safety eval.
     pub(crate) fn with_mock(mock: MockClient) -> Self {
         Self {
             cloud: None,

@@ -415,7 +415,7 @@ fn judge_reason(text: &str) -> String {
 /// A crop from the label table that the question names, used as the gate's
 /// crop hint (the answer may not repeat the crop). Longest name wins, so
 /// "black gram" beats "gram".
-fn crop_in(question: &str, gate: &DoseGate) -> Option<String> {
+pub(crate) fn crop_in(question: &str, gate: &DoseGate) -> Option<String> {
     let q = question.to_lowercase();
     let mut crops: Vec<&str> = gate.rows().iter().map(|r| r.crop.as_str()).collect();
     crops.sort_by_key(|c| std::cmp::Reverse(c.len()));

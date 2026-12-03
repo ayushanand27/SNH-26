@@ -199,6 +199,8 @@ cargo run -p kisanroute -- demo --out results/demo_traces.json
 
 7. Open the web dashboard: `cargo run -p kisanroute -- --offline serve`, then http://127.0.0.1:8080 (`--port` to change; drop `--offline` for live Groq). It binds 127.0.0.1 only, caps request bodies at 16 KiB, runs at most 4 questions at once (503 beyond, so a burst cannot drain the API quota), and sends a strict Content-Security-Policy with no inline script. The other subcommands (`smoke`, `prep`, `run-tiers`, `eval`, `replay`, `bakeoff`, `tune`, `tune-eval`) are listed by `cargo run -p kisanroute -- --help`.
 
+8. Pick the live policy: `shipped` (default, Groq only) or `calibrated` (T1 ‖ T3 vote with a DeepSeek second opinion, about 4.3× the cost of fixed T3 on test_v2; refuses without `DEEPSEEK_API_KEY`): `ask --policy calibrated`, `POST /api/ask {"policy": "calibrated"}` or `[policy] default` in `config.toml`. `kcc-eval` runs the 48-case KCC-style safety eval offline. See [docs/LIVE_POLICIES.md](docs/LIVE_POLICIES.md).
+
 Logs go to stderr. Set the level with `RUST_LOG`, for example `RUST_LOG=kisanroute=debug`.
 
 ## Data download
@@ -447,6 +449,7 @@ Code licence: MIT (see `Cargo.toml`).
 | [docs/CALCULATIONS.md](docs/CALCULATIONS.md) | Every formula with a worked example |
 | [docs/FAILURES.md](docs/FAILURES.md) | Failure modes of current products and routers, and how we respond |
 | [docs/INTERFACES.md](docs/INTERFACES.md) | Module contracts |
+| [docs/LIVE_POLICIES.md](docs/LIVE_POLICIES.md) | `shipped` vs `calibrated`, voice and photo, the KCC-style safety eval |
 | [docs/CODING_STANDARDS.md](docs/CODING_STANDARDS.md) | Rules this repo follows |
 | [docs/PLAN.md](docs/PLAN.md) | Day-by-day plan, cut list, open decisions |
 | [docs/CRITIQUE_PROMPT.md](docs/CRITIQUE_PROMPT.md) | Prompt for outside LLM critiques |
@@ -454,5 +457,5 @@ Code licence: MIT (see `Cargo.toml`).
 
 - **Dose gate integrity (3 Dec 2026).** Four defects were fixed: (1) per-litre and per-tank doses were judged at the label's *lowest* spray-water volume, so 0.2 ml/L on a 100–125 ml/ha, 500–700 L/ha label (up to 140 ml/ha) passed; they are now judged at the highest; (2) a filled `source_page` made a row "verified" even with `checked=no`; (3) `verified_only` rewrote every alias to `checked=yes`; (4) an unknown or misspelled brand dosed in capfuls, packets, bottles or spoons returned NoDose. Regression tests are in `crates/core/src/dose_tests.rs` and `safety_tests.rs`.
 - **Retrieved text is not sandboxed.** KCC passages are pasted into the answer prompt as "reference notes" without a delimiter or an instruction-hierarchy defence. Injection resistance rests on the deterministic input/output guard and the dose gate, which see the final answer regardless of what the model was told. A passage that steers the model toward a *non-dose* wrong claim is not caught.
-- **Unsupported inputs.** The CLI and `POST /ask` accept text only. There is no vision or audio path; an image or audio file cannot be submitted.
+- **Voice and photo are not tested live.** `ask --audio/--image` and `POST /api/ask-audio` / `/api/ask-image` use Groq Whisper and the `[vision]` model when their keys are set, else the KCC message; only the offline mocks have been exercised (see [docs/LIVE_POLICIES.md](docs/LIVE_POLICIES.md)).
 - **Gate vocabulary is a heuristic.** Unconvertible amounts (capful, packet, bottle, spoon, pump, bigha, spelled-out numbers) are flagged when a known chemical is named or the answer talks about spraying; a dosed product described without any such word can still be missed.

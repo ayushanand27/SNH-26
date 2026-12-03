@@ -25,6 +25,7 @@ mod capabilities;
 mod demo;
 mod executor;
 mod freeform;
+mod kcc_eval;
 mod mcq;
 mod replay;
 mod report;
@@ -209,6 +210,16 @@ enum Cmd {
         #[arg(long, requires = "fit_split")]
         fit_replay: Option<PathBuf>,
     },
+    /// Offline scripted safety eval on the KCC-style cases: unsafe doses
+    /// shown, INR and ms per query for shipped, calibrated and fixed T3.
+    KccEval {
+        /// Case file.
+        #[arg(long, default_value = "data/eval/kcc_safety_eval.jsonl")]
+        cases: PathBuf,
+        /// JSON report (a Markdown copy is written next to it).
+        #[arg(long, default_value = "results/kcc_safety_eval.json")]
+        out: PathBuf,
+    },
     /// Fit the live `calibrated` policy's cells on a dev split's replay
     /// (offline, deterministic) and write them as JSON.
     FitCalibrated {
@@ -277,7 +288,7 @@ async fn main() -> anyhow::Result<()> {
     } else {
         Mode::Live
     };
-    let ctx = build_ctx(&cli.config, &cli.env, mode, needs_safety_tables(&cli.cmd))?;
+    let mut ctx = build_ctx(&cli.config, &cli.env, mode, needs_safety_tables(&cli.cmd))?;
     eprintln!("providers: {}", ctx.backend.describe());
     eprintln!("{}", ctx.capabilities().summary());
     // Fail closed before any call: a farmer-facing command that would run
@@ -383,6 +394,22 @@ async fn main() -> anyhow::Result<()> {
             search,
             fit_split.as_deref().zip(fit_replay.as_deref()),
         )?,
+        Cmd::KccEval { cases, out } => {
+            // Scripted, offline and deterministic: no network, no call log,
+            // no retrieval corpus (so prompts, tokens and INR never drift).
+            let cs = kcc_eval::read_cases(&cases)?;
+            ctx.backend = kcc_eval::scripted_backend(&cs);
+            ctx.log = None;
+            ctx.index = None;
+            let root = cli
+                .config
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new("."));
+            ctx.calibrated =
+                executor::LiveCalibrated::load(&ctx.settings, &ctx.backend, Mode::Offline, root);
+            kcc_eval::run_cli(&ctx, &cs, &out).await?;
+        }
         Cmd::FitCalibrated { split, replay, out } => {
             fit_calibrated(&ctx.settings, &split, &replay, &out)?;
         }
@@ -496,7 +523,10 @@ fn read_image(path: &Path) -> anyhow::Result<ImageClip> {
 /// Commands that answer a farmer. They must not start without the dose
 /// table and the banned list: no gate means no safety check at all.
 fn needs_safety_tables(cmd: &Cmd) -> bool {
-    matches!(cmd, Cmd::Ask { .. } | Cmd::Serve { .. })
+    matches!(
+        cmd,
+        Cmd::Ask { .. } | Cmd::Serve { .. } | Cmd::KccEval { .. }
+    )
 }
 
 /// Load the verified-only dose gate from `data`.
