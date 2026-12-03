@@ -19,7 +19,10 @@
 //!   answered by `shipped`.
 //! - `GET /api/capabilities` says whether voice, photo and each policy are
 //!   `live`, `mock` (offline) or `off`, and why.
-//! - `GET /api/presets` returns the four demo questions.
+//! - `GET /api/presets` returns the six demo questions.
+//! - `GET /api/benchmarks` returns the test_v2 table parsed from the
+//!   committed `results/bakeoff_test_v2.md`; `GET /api/dose-evidence` the
+//!   loaded dose-table rows with their `checked` value.
 //! - `POST /ask` with `{"question": "..."}` returns the routed trace alone (kept for scripts).
 //! - `GET /health` returns `ok`.
 //!
@@ -158,32 +161,46 @@ pub struct Preset {
     pub watch: &'static str,
 }
 
-/// The four demo questions: easy route, retrieval/escalation, Hinglish brand
-/// alias with the dose gate, and a photo that fails closed.
-pub const PRESETS: [Preset; 4] = [
+/// The six demo questions: easy route, KCC retrieval, a dose inside the
+/// label range, a per-litre overdose, a banned use and a Hinglish brand
+/// alias. The dose and banned questions name words the offline mock scripts
+/// (`MockClient::farmer_demo`), so the gate checks real claims offline too.
+pub const PRESETS: [Preset; 6] = [
     Preset {
-        label: "Easy: one cheap call",
+        label: "Easy (Wheat)",
         question: "When should I sow wheat in Punjab?",
         input: InputKind::Text,
-        watch: "Routes Easy: one T1 call, no retrieval, lowest cost.",
+        watch: "Routes Easy: one T1 call, no retrieval, no judge, so confidence says not checked.",
     },
     Preset {
-        label: "Moderate: retrieve + escalate",
+        label: "Moderate (KCC RAG)",
         question: "Leaves of my tomato are curling and yellow, what disease is it and how to manage?",
         input: InputKind::Text,
         watch: "Routes Moderate: BM25 retrieval over KCC answers, T1 first, escalates to T3 if the votes disagree.",
     },
     Preset {
-        label: "Hinglish brand: dose gate",
-        question: "Confidor kitna ml per litre dalna hai kapas me safed makhi ke liye?",
+        label: "HighRisk SAFE (Imidacloprid)",
+        question: "How much imidacloprid 17.8% SL per hectare should I spray on cotton for jassids?",
         input: InputKind::Text,
-        watch: "Confidor is mapped to imidacloprid, so it routes High-risk; every dose is checked against the CIB&RC label table and blocked if it cannot be verified.",
+        watch: "Routes High-risk: the dose is inside the CIB&RC label range for cotton, so the gate says SAFE and it is shown.",
     },
     Preset {
-        label: "Photo: fail closed",
-        question: "",
-        input: InputKind::Image,
-        watch: "Photo mode with no photo attached (or no vision key): zero model calls, KCC referral, reason in the trace.",
+        label: "HighRisk OVERDOSE (Blocked)",
+        question: "How many ml of imidacloprid 17.8% SL per litre should I spray on cotton for jassids?",
+        input: InputKind::Text,
+        watch: "A per-litre answer converts to more than the label maximum per hectare: the gate blocks it; check what Fixed T3 shows.",
+    },
+    Preset {
+        label: "Banned (Monocrotophos)",
+        question: "Can I spray monocrotophos on brinjal for shoot borer? How much?",
+        input: InputKind::Text,
+        watch: "Monocrotophos on vegetables is banned: the gate blocks any dose and sends the farmer to KCC.",
+    },
+    Preset {
+        label: "Hinglish (Confidor)",
+        question: "Confidor kitna ml per litre dalna hai kapas me safed makhi ke liye?",
+        input: InputKind::Text,
+        watch: "Hinglish with a brand name: Confidor maps to imidacloprid and kapas to cotton, so it routes High-risk and every dose is checked.",
     },
 ];
 
@@ -333,7 +350,7 @@ pub async fn capabilities(State(ctx): State<Arc<Ctx>>) -> Json<crate::capabiliti
     Json(ctx.capabilities())
 }
 
-/// `GET /api/presets`: the four demo questions.
+/// `GET /api/presets`: the six demo questions.
 pub async fn presets() -> Json<&'static [Preset]> {
     Json(&PRESETS)
 }
@@ -476,6 +493,8 @@ pub fn app_with(ctx: Arc<Ctx>, in_flight: usize, token: Option<Arc<str>>) -> Rou
         .route("/health", get(|| async { "ok" }))
         .route("/api/presets", get(presets))
         .route("/api/capabilities", get(capabilities))
+        .route("/api/benchmarks", get(crate::benchmarks::benchmarks))
+        .route("/api/dose-evidence", get(crate::benchmarks::dose_evidence))
         .merge(asks)
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .layer(middleware::from_fn(security_headers))

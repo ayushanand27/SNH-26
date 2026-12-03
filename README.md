@@ -26,7 +26,7 @@ cargo run -p kisanroute -- --offline serve   # open http://127.0.0.1:8080
 cargo run -p kisanroute -- serve             # live Groq (needs GROQ_API_KEY in .env)
 ```
 
-The dashboard shows the complexity estimate, the DAG that ran with per-step latency, tokens and ₹, the dose-gate verdict, and the same question through Fixed T3 side by side. API: `POST /api/ask` `{"question", "input": "text|image|voice", "compare_baseline": true}`, `GET /api/presets`.
+The dashboard shows the complexity estimate, the DAG that ran with per-step latency, tokens and ₹, the dose-gate verdict, and the same question through Fixed T3 side by side. API: `POST /api/ask` `{"question", "input": "text|image|voice", "compare_baseline": true}`, `GET /api/presets`. A second tab, Benchmarks & Proofs, plots the test_v2 cost-vs-accuracy table parsed at build time from `results/bakeoff_test_v2.md` (`GET /api/benchmarks`) and lists the dose-table rows with their `checked` status (`GET /api/dose-evidence`). Offline, the SAFE / overdose / banned presets use scripted mock answers (see `MockClient::farmer_demo`), and the page says Offline Deterministic.
 
 Built for SNH'26, AI track, problem SNH-AI-02 "NeuroRoute: Self-Optimizing AI Inference Architecture".
 
@@ -171,7 +171,7 @@ cargo test --workspace
 cargo run -p kisanroute -- --offline smoke   # 32 deterministic end-to-end checks, no key
 ```
 
-`smoke --offline` runs the four dashboard presets and fixed T3 through the mock backend and checks the route, the rupee ledger (total = sum of steps), call counts, the budget, the confidence range, the 0.40 confidence cap and hidden dose when the gate blocks, the zero-call photo abstain, and two fixed dose-gate verdicts. `smoke` without `--offline` instead makes one short live call per tier to check keys and model ids.
+`smoke --offline` runs the six dashboard presets and fixed T3 through the mock backend and checks the route, the rupee ledger (total = sum of steps), call counts, the budget, the confidence range, the 0.40 confidence cap and hidden dose when the gate blocks, the zero-call photo abstain, and two fixed dose-gate verdicts. `smoke` without `--offline` instead makes one short live call per tier to check keys and model ids.
 
 4. Ask one question without any API key (offline mock answers):
 

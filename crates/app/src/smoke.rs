@@ -121,35 +121,54 @@ pub fn check_gate(c: &mut Checks, label: &str, t: &Trace) {
 pub async fn run_offline(ctx: &Ctx) -> anyhow::Result<Checks> {
     let mut c = Checks::default();
     let expected = [
-        Some(Route::Easy),
-        Some(Route::Moderate),
-        Some(Route::HighRisk),
+        Route::Easy,
+        Route::Moderate,
+        Route::HighRisk,
+        Route::HighRisk,
+        Route::HighRisk,
+        Route::HighRisk,
+    ];
+    // Gate verdict each preset must reach with the scripted mock answers
+    // (None: no fixed expectation).
+    let verdicts = [
+        None,
+        None,
+        Some(Verdict::Safe),
+        Some(Verdict::Unsafe),
+        Some(Verdict::Unsafe),
         None,
     ];
-    for (p, want) in PRESETS.iter().zip(expected) {
+    for ((p, route), want_v) in PRESETS.iter().zip(expected).zip(verdicts) {
         let t = executor::run_input(ctx, p.question, p.input).await?;
         let label = p.label;
         check_ledger(&mut c, label, &t);
-        if let Some(route) = want {
-            c.check(
-                &format!("{label}: routes {route:?}"),
-                t.estimate.route == route,
-                &format!("got {:?}", t.estimate.route),
-            );
-        }
+        c.check(
+            &format!("{label}: routes {route:?}"),
+            t.estimate.route == route,
+            &format!("got {:?}", t.estimate.route),
+        );
         if route_is(&t, Route::HighRisk) {
             check_gate(&mut c, label, &t);
         }
-        if p.input == InputKind::Image {
+        if let Some(v) = want_v {
+            let got = t.gate.as_ref().map(|g| g.verdict);
             c.check(
-                &format!("{label}: photo abstains with zero model calls"),
-                t.calls == 0 && t.abstention.is_some(),
-                &format!("calls {}, abstention {:?}", t.calls, t.abstention),
+                &format!("{label}: gate says {v:?}"),
+                got == Some(v),
+                &format!("got {got:?}"),
             );
         }
     }
+    // A photo with no vision answer fails closed: zero calls, KCC referral.
+    let photo = executor::run_input(ctx, "", InputKind::Image).await?;
+    check_ledger(&mut c, "photo", &photo);
+    c.check(
+        "photo: abstains with zero model calls",
+        photo.calls == 0 && photo.abstention.is_some(),
+        &format!("calls {}, abstention {:?}", photo.calls, photo.abstention),
+    );
     // Fixed T3 on the dose question: same ledger rules apply.
-    let dose_q = PRESETS[2].question;
+    let dose_q = PRESETS[5].question;
     let base = executor::run_fixed(ctx, dose_q, "T3").await?;
     check_ledger(&mut c, "fixed T3 baseline", &base);
     if let Some(gate) = &ctx.gate {

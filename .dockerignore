@@ -4,7 +4,8 @@ target
 .env.*
 data/raw
 cache
-results
+results/*
+!results/bakeoff_test_v2.md
 mutants.out
 mutants.out.old
 **/*.pdf

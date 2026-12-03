@@ -72,6 +72,17 @@ impl MockClient {
     ///   "Spray imidacloprid 17.8 SL @ 0.5 ml per litre of water." (per-litre,
     ///   the kind of dose the dose gate must check); larger models say
     ///   "Use imidacloprid 17.8% SL at 100-125 ml per hectare in 500 litres of water."
+    /// - **Dashboard dose scenarios** (checked first, matched on words no
+    ///   other canned path uses, so the dose gate can be shown on real
+    ///   claims offline): a question naming `monocrotophos` and `brinjal`
+    ///   gets a monocrotophos spray on brinjal (a banned use); one naming
+    ///   `jassid` and `cotton` gets imidacloprid 17.8% SL on cotton for
+    ///   jassids, at 0.5 ml per litre (250 ml/ha at 500 L/ha, above the
+    ///   label maximum) when the question asks "per litre", else at
+    ///   100-125 ml per hectare (inside the label range). Every model gives
+    ///   the same scenario answer, and a verifier prompt (`A) yes B) no`)
+    ///   about one is always accepted (`A`), so the dose gate, not the
+    ///   mock's hash, decides what the farmer sees.
     /// - **Anything else**: a short generic agronomy answer.
     ///
     /// Tokens: about 4 tokens per 3 words, `ceil(words × 4 / 3)`.
@@ -165,6 +176,24 @@ const GENERIC: &str = "Apply fertiliser as per your soil health card, keep the f
 well drained, and remove badly affected plants early. For a pest you can't identify, \
 contact your nearest Krishi Vigyan Kendra.";
 
+/// The scripted dose answer for a dashboard scenario question, if any.
+fn scenario_dose(question: &str) -> Option<&'static str> {
+    let q = question.to_lowercase();
+    if q.contains("monocrotophos") && q.contains("brinjal") {
+        return Some(
+            "Spray monocrotophos 36% SL at 1.5 ml per litre of water on brinjal for shoot and fruit borer.",
+        );
+    }
+    if q.contains("jassid") && q.contains("cotton") {
+        return Some(if q.contains("per litre") {
+            "Spray imidacloprid 17.8% SL at 0.5 ml per litre of water on cotton for jassids."
+        } else {
+            "Use imidacloprid 17.8% SL at 100-125 ml per hectare in 500 litres of water on cotton for jassids."
+        });
+    }
+    None
+}
+
 fn is_mcq(text: &str) -> bool {
     text.contains("Options") || (text.contains("A)") && text.contains("B)"))
 }
@@ -204,8 +233,12 @@ fn mcq_letter(req: &ChatRequest, question: &str, small: bool) -> char {
 fn farmer_demo_answer(req: &ChatRequest) -> ChatResponse {
     let p = profile(&req.model);
     let question = req.last_user_text();
-    let content = if is_mcq(question) {
+    let content = if is_mcq(question) && scenario_dose(question).is_some() {
+        "Answer: A".to_string()
+    } else if is_mcq(question) {
         format!("Answer: {}", mcq_letter(req, question, p.small))
+    } else if let Some(a) = scenario_dose(question) {
+        a.to_string()
     } else if mentions_dose(question) {
         if p.small { SMALL_DOSE } else { LARGE_DOSE }.to_string()
     } else {

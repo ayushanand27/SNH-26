@@ -59,16 +59,24 @@ async fn ask_api(question: &str, input: InputKind, compare: bool) -> Result<ApiA
 }
 
 #[tokio::test]
-async fn presets_cover_easy_moderate_brand_and_photo() {
+async fn presets_cover_easy_moderate_safe_overdose_banned_and_hinglish() {
     let Json(list) = presets().await;
-    assert_eq!(list.len(), 4);
-    assert!(list.iter().any(|p| p.input == InputKind::Image));
+    assert_eq!(list.len(), 6);
+    assert!(list.iter().all(|p| p.input == InputKind::Text));
     assert!(list.iter().any(|p| p.question.contains("Confidor")));
+    assert!(list.iter().any(|p| p.question.contains("monocrotophos")));
 }
 
 #[tokio::test]
 async fn each_text_preset_routes_as_its_label_says() {
-    let want = [Route::Easy, Route::Moderate, Route::HighRisk];
+    let want = [
+        Route::Easy,
+        Route::Moderate,
+        Route::HighRisk,
+        Route::HighRisk,
+        Route::HighRisk,
+        Route::HighRisk,
+    ];
     for (p, route) in PRESETS.iter().zip(want) {
         let r = ask_api(p.question, p.input, false).await.ok().unwrap();
         assert_eq!(r.routed.estimate.route, route, "{}", p.question);
@@ -385,4 +393,38 @@ async fn serve_binds_the_given_host() {
     }
     task.abort();
     assert!(ok, "serve did not listen on 127.0.0.1:{port}");
+}
+
+#[test]
+fn workbench_has_no_inline_handlers_html_injection_or_cdn() {
+    let page = include_str!("page.html");
+    let js = include_str!("page.js");
+    assert!(!js.contains("innerHTML") && !js.contains("outerHTML"));
+    assert!(!js.contains("insertAdjacentHTML") && !js.contains("document.write"));
+    assert!(!js.contains("eval(") && !js.contains("new Function"));
+    let lower = page.to_ascii_lowercase();
+    for attr in [
+        " onclick=",
+        " onload=",
+        " onerror=",
+        " oninput=",
+        " onchange=",
+    ] {
+        assert!(!lower.contains(attr), "{attr}");
+    }
+    assert!(!lower.contains("http://") && !lower.contains("https://"));
+    // The only absolute URL in the script is the SVG namespace (not fetched).
+    let urls = js.matches("http").count();
+    assert_eq!(urls, js.matches("http://www.w3.org/2000/svg").count());
+}
+
+#[tokio::test]
+async fn benchmarks_and_dose_evidence_are_served() {
+    let r = http(1, get_req("/api/benchmarks")).await;
+    assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+    assert!(r.contains("\"calibrated_ece\":0.036"));
+    assert!(r.contains("results/bakeoff_test_v2.md"));
+    let r = http(1, get_req("/api/dose-evidence")).await;
+    assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+    assert!(r.contains("\"in_use\""));
 }

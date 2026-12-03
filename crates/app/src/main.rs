@@ -20,6 +20,7 @@
 
 mod backend;
 mod bakeoff;
+mod benchmarks;
 mod calibrated;
 mod capabilities;
 mod demo;
