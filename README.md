@@ -74,7 +74,7 @@ The full statement is in [docs/PROBLEM.md](docs/PROBLEM.md).
 | Escalation / termination | Escalate one step up the ladder when agreement is below threshold and budget remains; otherwise stop with a recorded `stop_reason` | `confidence.rs`, `plan.rs`, `executor.rs` |
 | Which model should run | Ladder T1 → T3, sorted by price | `plan.rs` (`escalation_ladder`) |
 | Whether retrieval is necessary | `Retrieve` node only in Moderate and HighRisk plans; BM25 over Kisan Call Centre answers | `plan.rs`, `crates/core/src/bm25.rs` |
-| Whether vision/audio is required | Every trace carries a `Needs` record (vision, audio, retrieval, tool, verify, budget, max steps). A photo or voice note (`ask --input image|voice`, or the page's input selector) needs a model we do not have, so it fails closed: zero model calls, KCC referral, reason in the trace | `needs.rs`, `executor.rs` |
+| Whether vision/audio is required | Every trace carries a `Needs` record (vision, audio, retrieval, tool, verify, budget, max steps). A photo or voice note (`ask --input image|voice`, or the page's input selector) needs a model we do not have, so it fails closed: zero model calls, KCC referral, reason in the trace. This is currently a fail-closed safety boundary, not multimodal inference | `needs.rs`, `executor.rs` |
 | Whether an external tool is invoked | Dose gate (label-table lookup with unit conversion) and BM25 retrieval. Weather tool is on the cut list | `crates/core/src/dose.rs`, `bm25.rs` |
 | Whether another model verifies | `Verify` node: a second model (T1) judges the T3 answer in HighRisk; on rejection T3 retries with the objection | `plan.rs`, `executor.rs` |
 | How much budget to allocate | `Plan.budget_inr` per route | `plan.rs` |
@@ -123,13 +123,13 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## The three routes
 
-| Route | When | Plan (DAG) | Problem's example latency | Our measured p50 / p95 |
-|-------|------|------------|---------------------------|------------------------|
-| Easy | Short factual question, no chemical or dose | Answer(T1) → SelfCheck(T1, 1 vote) → Stop, escalate to T3 on a "no" | about 120 ms | TBD after run |
-| Moderate | Needs local context or several parts | Retrieve(BM25) → Answer(T1) → SelfCheck(T1 samples) → Stop, escalate if agreement is low | about 600 ms | TBD after run |
-| HighRisk | Any pesticide, chemical or dose | Retrieve → Answer(T3) → Verify(T1) → DoseGate → Stop; on rejection T3 retries once with the objection | about 2.5 s | TBD after run |
+| Route | When | Plan (DAG, from `plan.rs`) | Problem's example latency |
+|-------|------|------------|---------------------------|
+| Easy | Short factual question, no chemical or dose | Answer(T1) → Stop | about 120 ms |
+| Moderate | Needs local context or several parts | Retrieve(BM25) → Answer(T1) → EvidenceCheck → Stop; escalates to T3 when the evidence or vote check fails | about 600 ms |
+| HighRisk | Any pesticide, chemical or dose | Retrieve → Answer(T3) → Verify(T1) → DoseGate → Stop; on rejection T3 retries once with the objection | about 2.5 s |
 
-The latency column on the left is the example in the problem statement, not our measurement. Groq latency depends on load, reasoning effort and output length.
+Every answer then passes the output guard. The latency column is the example in the problem statement, not our measurement; measured mean and p95 per policy are in [Results](#results). Groq latency depends on load, reasoning effort and output length.
 
 ## Model tiers and prices
 
@@ -167,7 +167,10 @@ git config core.hooksPath .githooks
 
 ```bash
 cargo test --workspace
+cargo run -p kisanroute -- --offline smoke   # 32 deterministic end-to-end checks, no key
 ```
+
+`smoke --offline` runs the four dashboard presets and fixed T3 through the mock backend and checks the route, the rupee ledger (total = sum of steps), call counts, the budget, the confidence range, the 0.40 confidence cap and hidden dose when the gate blocks, the zero-call photo abstain, and two fixed dose-gate verdicts. `smoke` without `--offline` instead makes one short live call per tier to check keys and model ids.
 
 4. Ask one question without any API key (offline mock answers):
 
@@ -193,7 +196,7 @@ cargo run -p kisanroute -- --offline demo            # mock answers
 cargo run -p kisanroute -- demo --out results/demo_traces.json
 ```
 
-7. Open the web dashboard: `cargo run -p kisanroute -- serve --offline --port 3000`, then http://127.0.0.1:3000 (drop `--offline` for live Groq). The other subcommands (`smoke`, `prep`, `run-tiers`, `eval`, `replay`, `bakeoff`, `tune`, `tune-eval`) are listed by `cargo run -p kisanroute -- --help`.
+7. Open the web dashboard: `cargo run -p kisanroute -- --offline serve`, then http://127.0.0.1:8080 (`--port` to change; drop `--offline` for live Groq). It binds 127.0.0.1 only, caps request bodies at 16 KiB, runs at most 4 questions at once (503 beyond, so a burst cannot drain the API quota), and sends a strict Content-Security-Policy with no inline script. The other subcommands (`smoke`, `prep`, `run-tiers`, `eval`, `replay`, `bakeoff`, `tune`, `tune-eval`) are listed by `cargo run -p kisanroute -- --help`.
 
 Logs go to stderr. Set the level with `RUST_LOG`, for example `RUST_LOG=kisanroute=debug`.
 

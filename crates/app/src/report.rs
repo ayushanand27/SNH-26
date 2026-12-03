@@ -6,6 +6,7 @@ use kisanroute_core::Settings;
 
 use crate::executor::Trace;
 
+/// `yes` / `no` for report tables.
 fn yn(b: bool) -> &'static str {
     if b { "yes" } else { "no" }
 }

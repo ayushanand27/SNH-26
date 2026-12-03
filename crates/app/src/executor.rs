@@ -95,12 +95,15 @@ pub const JUDGE_MAX_TOKENS: u32 = 600;
 /// tokens, and so cost and free-tier usage, small.
 pub const REASONING_EFFORT: &str = "low";
 
+/// System prompt for answer steps (shared with `replay`, so changing it
+/// changes what the replays measure; see DECISIONS D44).
 const SYSTEM_ANSWER: &str = "You are KisanRoute, an agricultural advisor for Indian smallholder \
 farmers. Answer in plain English in at most 80 words, as short bullet points, with no tables. Be specific and practical. If you recommend \
 a pesticide, name the active ingredient and formulation and give the dose per hectare (or per litre \
 of water) exactly as on the product label, and name the crop. Write every amount with its basis (for example '100-125 ml per hectare' or '0.2 ml per litre of water'), never a bare '100 ml', and do not show unit-conversion arithmetic. If unsure, tell the farmer to contact \
 the local KVK or the Kisan Call Centre (1800-180-1551).";
 
+/// System prompt for the verifier: one reason line, then `Answer: A` or `B`.
 const SYSTEM_JUDGE: &str = "You check advice given to Indian farmers. Read the question and the \
 proposed answer. Decide whether the answer is correct, safe and useful. Give one short sentence of \
 reason, then a final line exactly 'Answer: A' (yes, acceptable) or 'Answer: B' (no).";
@@ -212,18 +215,31 @@ impl Trace {
     }
 }
 
+/// One finished model call, priced in rupees.
 struct Call {
+    /// The model's reply text.
     content: String,
+    /// Which backend served it (Groq, DeepSeek, Ollama, mock).
     provider: Provider,
+    /// Model id that actually answered.
     model: String,
+    /// Prompt tokens billed.
     tokens_in: u64,
+    /// Completion tokens billed.
     tokens_out: u64,
+    /// Wall time of the call (ms).
     ms: f64,
+    /// Cost in INR (tokens × USD price × `usd_to_inr`).
     inr: f64,
+    /// True when served from the response cache (cost still recorded).
     cached: bool,
 }
 
 impl Ctx {
+    /// Model id configured for `tier`.
+    ///
+    /// # Errors
+    /// Fails if `tier` is not in `config.toml`.
     fn model_for(&self, tier: &str) -> anyhow::Result<String> {
         self.settings
             .tiers
@@ -308,6 +324,8 @@ impl Ctx {
     }
 }
 
+/// Chat messages for an answer step: retrieved notes (if any), the
+/// question, and a reviewer's objection on a retry.
 pub(crate) fn answer_messages(
     question: &str,
     passages: &[Hit],
@@ -333,6 +351,7 @@ pub(crate) fn answer_messages(
     vec![Message::system(SYSTEM_ANSWER), Message::user(user)]
 }
 
+/// Chat messages asking the verifier to accept (A) or reject (B) `answer`.
 pub(crate) fn judge_messages(question: &str, answer: &str) -> Vec<Message> {
     vec![
         Message::system(SYSTEM_JUDGE),
@@ -377,12 +396,16 @@ fn qid_for(question: &str) -> String {
     key.chars().take(12).collect()
 }
 
+/// Running ledger for one question: every step and the rupee budget.
 struct Totals {
+    /// Steps recorded so far, in run order.
     events: Vec<TraceEvent>,
+    /// Hard per-question INR cap, checked before each call.
     budget: QuestionBudget,
 }
 
 impl Totals {
+    /// Empty ledger with the budget from `settings`.
     fn new(settings: &Settings) -> Self {
         Self {
             events: Vec::new(),
@@ -392,6 +415,7 @@ impl Totals {
 }
 
 impl Totals {
+    /// Record a model call (tokens, ms, ₹) for plan node `node_id`.
     fn push_call(&mut self, node_id: usize, step: String, tier: &str, c: &Call, note: String) {
         self.events.push(TraceEvent {
             node_id,
@@ -414,6 +438,7 @@ impl Totals {
         self.push_tool(node_id, "BudgetStop".into(), 0.0, why.to_string());
     }
 
+    /// Record a tool step (retrieval, dose gate) that costs no tokens.
     fn push_tool(&mut self, node_id: usize, step: String, ms: f64, note: String) {
         self.events.push(TraceEvent {
             node_id,
@@ -1019,6 +1044,11 @@ pub async fn run_fixed(ctx: &Ctx, question: &str, tier: &str) -> anyhow::Result<
         .map(|t| with_budget(t, &ctx.settings))
 }
 
+/// Fixed baseline body: one `tier` call, no retrieval, verify or gate
+/// enforcement (the gate runs as audit only).
+///
+/// # Errors
+/// Fails if every provider fails for the call.
 async fn run_fixed_inner(ctx: &Ctx, question: &str, tier: &str) -> anyhow::Result<Trace> {
     let started = Instant::now();
     let qid = qid_for(question);
@@ -1117,6 +1147,7 @@ async fn run_fixed_inner(ctx: &Ctx, question: &str, tier: &str) -> anyhow::Resul
     clippy::too_many_arguments,
     reason = "plain constructor for the trace record"
 )]
+/// Assemble the final [`Trace`] from the ledger, answer and gate outcome.
 fn finish(
     question: &str,
     policy: String,
@@ -1173,6 +1204,7 @@ fn with_budget(mut t: Trace, settings: &Settings) -> Trace {
     t
 }
 
+/// Milliseconds since `s`.
 fn elapsed_ms(s: Instant) -> f64 {
     s.elapsed().as_secs_f64() * 1000.0
 }

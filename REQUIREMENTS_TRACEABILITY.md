@@ -47,19 +47,20 @@ Status: **met** = code + passing test + evidence (verified); **partial** = works
 2. **Overdose without a pest is UNKNOWN, not UNSAFE** (`overdose_above_every_pest_max_is_unsafe_even_without_pest`, ignored): 1,100 ml/ha imidacloprid on cotton is blocked but labelled UNKNOWN. Still fail-closed; explanation is weaker than it could be.
 3. `config.tuned.toml` is not a `Settings` file (it has `split`, `feasible`); it loads only through `tune-eval`. Not a bug, but don't pass it as `--config`.
 
-## E. Hardening items from the 3 Dec brief (checked on the reconciled tree, not yet done)
+## E. Hardening items from the 3 Dec brief (state after the stabilisation commits, 3 Dec 2026)
 
 | Item | State |
 |---|---|
-| `serve` binds 127.0.0.1 | verified (`server.rs` binds `("127.0.0.1", port)`) |
-| `GET /health`, `/api/ask`, `/api/presets` | verified (PR 4, `server_tests.rs`, `ps_offline`) |
-| Request body limit, CSP/security headers, concurrency limit | gap (axum default 2 MB body limit only; no headers, no limiter) |
-| Page renders via DOM only | partial: 4 `innerHTML` writes, user/model text passed through `esc()` (11 call sites); not DOM-only |
+| `serve` binds 127.0.0.1 | verified (`server.rs`) |
+| `GET /health`, `/api/ask` (+ `compare_baseline`), `/api/presets` | verified (`server_tests.rs`, `ps_offline`) |
+| Body limit 16 KiB, ≤4 concurrent asks (503), CSP without inline script, nosniff/DENY/no-referrer | verified (`server_tests.rs`: 413, 503, header and `/app.js` tests; page checked in Chromium with zero console errors) |
+| Page rendering | partial: HTML strings built with `esc()` (now escapes `'` too) and `textContent` for the answer; CSP blocks inline script. Not DOM-only. |
 | reqwest connect/request timeouts | verified (Groq/Gemini 10 s / 60 s; DeepSeek own) |
-| Keys never logged | partial: `secrecy` used; no test asserting absence in logs |
-| Prompt-injection delimiters around passages | gap (`executor::answer_messages` uses a plain bullet list; changing it changes live prompts, not the frozen replays) |
-| `unwrap`/`expect` in lib code | verified: none outside tests/doc examples (clippy `unwrap_used`/`expect_used` = deny) |
-| Input length caps | partial: `/ask` caps 1000 chars; estimator/bm25/dose have no own caps |
-| `smoke --offline` deterministic asserts | gap (`smoke` exists but is a live per-tier key check) |
-| Rustdoc clean build | verified on main (`-D warnings` exit 0); coverage of `///` not measured |
-| `cargo audit` / `cargo deny` / secret scan | blocked: run on PC |
+| Keys never in Debug output | verified (`llm/tests/edge_cases.rs::client_debug_output_never_contains_the_key`) |
+| Prompt-injection delimiters | deferred (DECISIONS D44: shared with the running v2 replay) |
+| `unwrap`/`expect` in lib code | verified: none outside tests/doc examples (clippy deny) |
+| Input caps (estimator, BM25, dose gate) | verified (D43; `edge_cases.rs` huge-input tests) |
+| `smoke --offline` | verified: 32 of 32 checks; `smoke_tests.rs` |
+| Rustdoc | verified: `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` exit 0; public items in core/llm documented (`missing_docs`), app-crate private items in server/executor/backend/smoke/main documented |
+| SonarCloud gate (blocking fs in async, unpinned actions) | fixed in code (D40); new SonarCloud run pending on push |
+| `cargo audit` / `cargo deny` | runs in CI via `just check` on push; not run in this container |

@@ -88,6 +88,7 @@ pub struct PolicyRow {
     pub wrong: Vec<String>,
 }
 
+/// One summary row (accuracy, cost, latency) for a policy's traces.
 fn summarise(policy: &str, cases: &[Case], traces: &[Trace]) -> PolicyRow {
     let n = traces.len();
     let wrong: Vec<String> = cases
@@ -200,6 +201,7 @@ pub async fn run_eval(
     Ok(rows)
 }
 
+/// Tick or cross for report tables.
 fn mark(ok: bool) -> &'static str {
     if ok { "ok" } else { "WRONG" }
 }

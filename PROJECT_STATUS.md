@@ -8,7 +8,7 @@ Last audit: 3 Dec 2026, on `origin/main` `2daf5ee`. Reconciled 3 Dec 2026 onto `
 |---|---|---|
 | `cargo fmt --all -- --check` | pass (exit 0) | pass (exit 0) |
 | `cargo clippy --workspace --all-targets --all-features -- -D warnings` | pass (exit 0) | pass (exit 0) |
-| `cargo test --workspace` | 668 passed, 0 failed, 2 ignored | **723 passed, 0 failed, 4 ignored** |
+| `cargo test --workspace` | 668 passed, 0 failed, 2 ignored | 723 passed, 0 failed, 4 ignored (after bug fixes and hardening: **740 passed, 0 failed, 0 ignored**) |
 | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` | pass (exit 0) | not rerun |
 | `cargo audit`, `cargo deny check`, secret scan | **not run** (tools not installed; needs crates.io advisory DB) | **pending, run on PC** |
 

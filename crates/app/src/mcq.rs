@@ -40,10 +40,12 @@ pub const MCQ_T1_SAMPLES: u32 = 3;
 /// Output-token cap for an MCQ answer (reasoning included).
 pub const MCQ_MAX_TOKENS: u32 = 700;
 
+/// Path of the frozen MCQ split file `split`.
 fn split_path(ctx: &Ctx, split: &str) -> PathBuf {
     ctx.settings.paths.splits_dir.join(format!("{split}.jsonl"))
 }
 
+/// Path of the stored per-tier outputs for `split`.
 fn outputs_path(ctx: &Ctx, split: &str) -> PathBuf {
     ctx.settings
         .paths
@@ -88,6 +90,7 @@ pub fn prep(ctx: &Ctx, dev_per_level: usize, test_per_level: usize) -> anyhow::R
     Ok(())
 }
 
+/// Chat messages asking for one option letter.
 fn mcq_messages(q: &Mcq) -> Vec<Message> {
     let mut user = format!("{}\n\nOptions:\n", q.question);
     for (l, o) in LETTERS.iter().zip(&q.options) {

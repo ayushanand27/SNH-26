@@ -174,6 +174,7 @@ pub async fn run_offline(ctx: &Ctx) -> anyhow::Result<Checks> {
     Ok(c)
 }
 
+/// True if the trace's estimator chose route `r`.
 fn route_is(t: &Trace, r: Route) -> bool {
     t.estimate.route == r
 }

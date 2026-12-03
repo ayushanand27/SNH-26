@@ -82,9 +82,13 @@ pub enum Mode {
     OllamaOnly,
 }
 
+/// Local Ollama server spoken to with the OpenAI-compatible Groq client.
 struct Ollama {
+    /// Client pointed at the Ollama host's `/v1` endpoint.
     client: GroqClient,
+    /// Ollama model name used for every tier.
     model: String,
+    /// Base URL of the Ollama server (from `OLLAMA_HOST`).
     host: String,
 }
 
@@ -93,10 +97,13 @@ type Cloud = CachedClient<CircuitBreaker<RateLimited<ProviderRouter>>>;
 
 /// The model clients for one run.
 pub struct Backend {
+    /// Hosted providers (Groq, optional DeepSeek); `None` offline or Ollama-only.
     cloud: Option<Cloud>,
     /// Which cloud provider serves each routed model.
     providers: HashMap<String, Provider>,
+    /// Local fallback; `None` when no Ollama host is configured.
     ollama: Option<Ollama>,
+    /// Canned answers for `--offline`; never calls the network.
     mock: Option<MockClient>,
 }
 

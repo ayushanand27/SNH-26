@@ -64,10 +64,12 @@ struct Cli {
     /// Skip Groq and use the local Ollama server only.
     #[arg(long, global = true)]
     ollama: bool,
+    /// The subcommand to run.
     #[command(subcommand)]
     cmd: Cmd,
 }
 
+/// KisanRoute subcommands (see the module docs).
 #[derive(Debug, Subcommand)]
 enum Cmd {
     /// Route one question and print the trace.

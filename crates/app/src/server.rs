@@ -48,7 +48,9 @@ pub struct AskBody {
 
 /// An error turned into `(status, {"error": "..."})`.
 pub struct AppError {
+    /// HTTP status to send.
     status: StatusCode,
+    /// Human-readable reason, sent as `{"error": ...}`.
     message: String,
 }
 
@@ -137,6 +139,8 @@ pub const PRESETS: [Preset; 4] = [
     },
 ];
 
+/// 400 unless a text question has 1 to 1,000 characters (photo and
+/// voice may be empty).
 fn check_question(q: &str, input: InputKind) -> Result<(), AppError> {
     let empty_ok = input != InputKind::Text;
     if (q.is_empty() && !empty_ok) || q.chars().count() > 1000 {
@@ -148,6 +152,7 @@ fn check_question(q: &str, input: InputKind) -> Result<(), AppError> {
     Ok(())
 }
 
+/// Map an executor error (all providers failed) to 502.
 fn gateway(e: &anyhow::Error) -> AppError {
     AppError {
         status: StatusCode::BAD_GATEWAY,
@@ -155,6 +160,7 @@ fn gateway(e: &anyhow::Error) -> AppError {
     }
 }
 
+/// `POST /ask`: the routed trace only (kept for scripts).
 async fn ask(
     State(ctx): State<Arc<Ctx>>,
     Json(body): Json<AskBody>,
@@ -204,7 +210,9 @@ pub async fn presets() -> Json<&'static [Preset]> {
     Json(&PRESETS)
 }
 
+/// The dashboard HTML (no inline script; see [`CSP`]).
 const PAGE: &str = include_str!("page.html");
+/// The dashboard script, served as `/app.js`.
 const SCRIPT: &str = include_str!("page.js");
 
 /// Largest accepted request body (bytes). A 1,000-character Devanagari
@@ -218,6 +226,8 @@ pub const MAX_IN_FLIGHT: usize = 4;
 pub const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
 img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
+/// Add CSP, nosniff, DENY framing and no-referrer to every response,
+/// and `no-store` to API replies.
 async fn security_headers(req: Request, next: Next) -> Response {
     let api = req.uri().path().starts_with("/api") || req.uri().path() == "/ask";
     let mut res = next.run(req).await;
@@ -241,6 +251,7 @@ async fn security_headers(req: Request, next: Next) -> Response {
     res
 }
 
+/// Run the request if an ask slot is free, else 503 at once.
 async fn limit_in_flight(
     State(permits): State<Arc<Semaphore>>,
     req: Request,
@@ -256,6 +267,7 @@ async fn limit_in_flight(
     }
 }
 
+/// `GET /app.js`: the dashboard script.
 async fn script() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
