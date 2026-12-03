@@ -1545,3 +1545,23 @@ fn hindi_unit_words_with_a_known_chemical_are_unknown() {
     let out = check("इमिडाक्लोप्रिड दो ढक्कन प्रति पंप डालें", Some("cotton"));
     assert_eq!(out.verdict, Verdict::Unknown, "{}", out.explanation);
 }
+
+#[test]
+fn unconvertible_unit_must_be_a_whole_word() {
+    // Whole word, no chemical named: flagged (fails closed).
+    let out = check("Spray two capfuls per pump on the crop.", None);
+    assert_eq!(out.verdict, Verdict::Unknown, "{}", out.explanation);
+    // "2 pump" is only a prefix of "pumpkins": not a unit, so not flagged.
+    let out = check("Spray lightly, then look at the 2 pumpkins.", None);
+    assert_eq!(out.verdict, Verdict::NoDose, "{}", out.explanation);
+}
+
+#[test]
+fn land_unit_with_no_chemical_and_no_spraying_is_not_a_dose() {
+    // No chemical, no spraying context: a land unit alone must not block advice.
+    let out = check("Sow wheat on 2 bigha of well-drained land.", None);
+    assert_eq!(out.verdict, Verdict::NoDose, "{}", out.explanation);
+    // Same land unit once the answer is about spraying: fail closed.
+    let out = check("Spray the 2 bigha of wheat.", None);
+    assert_eq!(out.verdict, Verdict::Unknown, "{}", out.explanation);
+}
