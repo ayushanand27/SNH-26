@@ -72,4 +72,4 @@ Money: f64 USD/INR. Tier names: "T1","T2","T3". Option letters: 'A'..='D'.
 
 ## kisanroute (app)
 - `executor.rs`: `pub struct Trace { pub question, pub estimate, pub plan, pub events: Vec<TraceEvent>, pub answer: String, pub gate: Option<GateOutcome>, pub total_inr: f64, pub total_ms: f64, pub escalated: bool, pub stop_reason: String }`; `pub async fn run<C: LlmClient>(ctx: &Ctx<C>, question: &str) -> anyhow::Result<Trace>`
-- CLI: `kisanroute ask "<q>" [--offline]`, `smoke`, `prep`, `run-tiers --split dev|test [--offline]`, `eval`, `serve [--port 8080] [--offline]`
+- CLI: `kisanroute ask "<q>" [--offline]`, `smoke`, `prep`, `run-tiers --split dev|test [--offline]`, `eval`, `serve [--port 8080] [--offline | --ollama]` (HTTP: `GET /` dashboard, `POST /api/ask` `{question, input: text|image|voice, compare_baseline}` → `{routed, baseline, baseline_unsafe_dose_shown}`, `GET /api/presets`, `POST /ask`, `GET /health`)

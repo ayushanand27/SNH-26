@@ -9,7 +9,8 @@
 //! - `eval [--mcq --split test]`: the free-form case set (default) or the
 //!   BhashaBench-Krishi replay, routed against fixed pipelines.
 //! - `smoke`: one live call per tier to check the key and model ids.
-//! - `serve [--port 8080]`: the demo web page and `POST /ask`.
+//! - `serve [--port 8080] [--offline | --ollama]`: the dashboard (`GET /`),
+//!   `POST /api/ask` (routed + optional fixed T3), `GET /api/presets`, `POST /ask`.
 //! - `prep`, `run-tiers --split dev|test`: build the MCQ split and store
 //!   every tier's answers for `eval --mcq`.
 //!
@@ -107,7 +108,7 @@ enum Cmd {
     },
     /// One short live call per tier, to check the key and the model ids.
     Smoke,
-    /// Serve the demo page and `POST /ask`.
+    /// Serve the dashboard, `POST /api/ask`, `GET /api/presets` and `POST /ask`.
     Serve {
         /// Port on 127.0.0.1.
         #[arg(long, default_value_t = 8080)]

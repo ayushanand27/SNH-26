@@ -19,9 +19,17 @@ For every amount in the answer (`0.5 ml per litre`, `100 ml/acre`, `2-3 ml/l`, `
 `0.5 मिली प्रति लीटर`):
 
 1. **Skip non-doses.** A litre amount that is large (≥ 20 L), followed by "of water", or written after
-   "per"/"in" ("per 15 litre tank") is spray water or a tank size, not a dose. An amount in a sentence that names
-   a fertiliser or seed ("50 kg urea per acre") and no pesticide is skipped. `3G` with a capital G is a granule
-   formulation, not 3 grams.
+   "per"/"in" ("per 15 litre tank") or followed by a container word ("a 15 litre tank") is spray water or a tank
+   size, not a dose. An amount in a sentence that names a fertiliser or seed ("50 kg urea per acre") and no
+   pesticide is skipped. `3G` with a capital G is a granule formulation, not 3 grams.
+   A **bare** amount (no per-litre/tank/acre/hectare basis, e.g. "3 ml") is the answer's own arithmetic, and is
+   skipped, when (a) its sentence also states a dose with a basis, or (b) another sentence does and this one reads
+   as working (`=`, `×`, "total", "tank", "acre", ...). Either way it is skipped only if it is no more than the
+   label's largest one-hectare dose (`max dose_max` for that chemical and crop, same ml/g kind). Example, label
+   100–125 ml/ha: "0.2 ml per litre. A 15 litre tank then needs 0.2 × 15 = 3 ml." → 3 ≤ 125, skipped, verdict from
+   0.2 ml/L (Safe). "50 ml per acre. For your field the total is 300 ml." → 300 > 125, **Unknown** (could be a
+   whole-field total or an overdose). With no label row to cap it, only case (a) is skipped. "Mix 100 ml of
+   imidacloprid." in its own sentence, with no working, stays Unknown.
 2. **Find the chemical.** The gate links the amount to the nearest chemical named before it (or the first one
    after it). Brand names are mapped to the active ingredient (`confidor` → imidacloprid). Matching ignores case,
    treats `-` like a space, checks whole words only (Rust `regex` has no look-around, so the characters on either

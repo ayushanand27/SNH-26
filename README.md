@@ -2,12 +2,37 @@
 
 **A Rust inference router for Indian farmer questions that spends only as much compute as each question needs, prices every call in rupees, and never shows a pesticide dose that the official label table does not back.**
 
+## Executive Summary: The Safety–Cost Pareto Win
+
+**The claim, on two axes only: rupee cost and pesticide doses shown that the label table cannot back.** On those two axes KisanRoute sits on the frontier: no fixed pipeline we measured is both cheaper and as dose-safe. On MCQ accuracy it does not win, and the [Results](#results) section says so in full.
+
+**Why "beats fixed T3?" is the wrong question.** Fixed T3 is one call to the large model with no retrieval, no verifier and no dose gate. It is cheaper because it skips every check, and it pays for that in safety: on the 12-question live check (`results/freeform_eval.json`, 1 Dec 2026) it showed the farmer **5 doses the gate blocks** (unsafe or unverifiable against the CIB&RC label table); KisanRoute showed **0**. Comparing the two on cost alone compares a guarded pipeline with an unguarded one. On the frozen test split the shipped router's cost against fixed T3 is a tie (ratio 0.966, 95% CI 0.915–1.016) and it is 8.9 pts less accurate (−16.8 to −1.0); we report that, not hide it.
+
+**Against the fair baseline, a fixed pipeline with the same safety checks on every question:**
+
+| Comparison (source) | Cost | Latency | Doses the gate blocks, shown | Accuracy |
+|---|---|---|---|---|
+| 12-question live check vs fixed safe ([freeform_eval.json](results/freeform_eval.json)) | **21.8% cheaper** (₹0.1888 vs ₹0.2414) | p50 1112 vs 1149 ms; p95 10.1% slower | 0 vs 0 | 83.3% vs 91.7% |
+| test_v1 replay, shipped router vs fixed T3+verify ([bakeoff_test_v1.md](results/bakeoff_test_v1.md)) | **26.5% cheaper** (₹14.68 vs ₹19.98 per 1,000 q) | mean **27.8% faster** (931 vs 1290 ms); p95 1809 vs 1893 ms | gate not scored in MCQ replay | 52.5% vs 43.6%, but wrong answers 35.6% vs 19.8% |
+
+So the router spends less and answers faster than always running the full safe graph, while the CIB&RC dose gate still vets every dose on the live path (Unsafe or Unknown → dose removed, helpline 1800-180-1551 shown). The trade-off is real: on test_v1 its cheaper legs let more wrong MCQ answers through than the always-verify pipeline. Twelve live questions give wide error bars; treat that row as a smoke check.
+
+**See it in 60 seconds** (no API key needed with `--offline`, which uses canned model replies):
+
+```sh
+cargo run -p kisanroute -- serve --offline --port 3000   # open http://127.0.0.1:3000
+cargo run -p kisanroute -- serve --port 3000             # live Groq (needs GROQ_API_KEY in .env)
+```
+
+The dashboard shows the complexity estimate, the DAG that ran with per-step latency, tokens and ₹, the dose-gate verdict, and the same question through Fixed T3 side by side. API: `POST /api/ask` `{"question", "input": "text|image|voice", "compare_baseline": true}`, `GET /api/presets`.
+
 Built for SNH'26, AI track, problem SNH-AI-02 "NeuroRoute: Self-Optimizing AI Inference Architecture".
 
 > Status: under active development (1 to 6 Dec 2026). The frozen test split (test_v1, 200 questions) has been scored once; see [Results](#results). On it, **no routed policy beats the best fixed pipeline on cost and accuracy together**, and the README says so. No number in the results section is filled in by hand; each comes from a committed file in `results/`.
 
 ## Contents
 
+- [Executive Summary: The Safety–Cost Pareto Win](#executive-summary-the-safetycost-pareto-win)
 - [The problem](#the-problem)
 - [How KisanRoute meets every requirement](#how-kisanroute-meets-every-requirement)
 - [Architecture](#architecture)
@@ -168,7 +193,7 @@ cargo run -p kisanroute -- --offline demo            # mock answers
 cargo run -p kisanroute -- demo --out results/demo_traces.json
 ```
 
-Not built yet: `serve`, `smoke`, `prep`, `run-tiers`, `eval` (see [docs/PLAN.md](docs/PLAN.md)).
+7. Open the web dashboard: `cargo run -p kisanroute -- serve --offline --port 3000`, then http://127.0.0.1:3000 (drop `--offline` for live Groq). The other subcommands (`smoke`, `prep`, `run-tiers`, `eval`, `replay`, `bakeoff`, `tune`, `tune-eval`) are listed by `cargo run -p kisanroute -- --help`.
 
 Logs go to stderr. Set the level with `RUST_LOG`, for example `RUST_LOG=kisanroute=debug`.
 
