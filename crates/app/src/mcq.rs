@@ -19,8 +19,6 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
-use std::fs::OpenOptions;
-use std::io::Write as _;
 use std::path::PathBuf;
 
 use anyhow::{Context, bail};
@@ -32,6 +30,8 @@ use kisanroute_core::estimator::estimate;
 use kisanroute_core::eval::{Policy, TierOutput, compare_to_fixed, simulate};
 use kisanroute_core::plan::escalation_ladder;
 use kisanroute_llm::{ChatRequest, Message};
+use tokio::fs::OpenOptions;
+use tokio::io::AsyncWriteExt as _;
 
 use crate::executor::{CONFIDENCE_THRESHOLD, Ctx, REASONING_EFFORT};
 
@@ -118,12 +118,13 @@ pub async fn run_tiers(ctx: &Ctx, split: &str, limit: Option<usize>) -> anyhow::
         BTreeSet::new()
     };
     if let Some(parent) = out.parent() {
-        std::fs::create_dir_all(parent)?;
+        tokio::fs::create_dir_all(parent).await?;
     }
     let mut file = OpenOptions::new()
         .create(true)
         .append(true)
         .open(&out)
+        .await
         .with_context(|| format!("opening {}", out.display()))?;
     let ladder = escalation_ladder(&ctx.settings);
     let n = limit.unwrap_or(qs.len()).min(qs.len());
@@ -167,7 +168,10 @@ pub async fn run_tiers(ctx: &Ctx, split: &str, limit: Option<usize>) -> anyhow::
                     ms: r.ms,
                     inr: usd * ctx.settings.usd_to_inr,
                 };
-                writeln!(file, "{}", serde_json::to_string(&row)?)?;
+                let mut line = serde_json::to_string(&row)?;
+                line.push('\n');
+                file.write_all(line.as_bytes()).await?;
+                file.flush().await?;
                 made += 1;
             }
         }

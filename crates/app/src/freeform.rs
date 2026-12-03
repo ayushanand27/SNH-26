@@ -188,11 +188,12 @@ pub async fn run_eval(
     }
     if let Some(path) = out {
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).ok();
+            tokio::fs::create_dir_all(parent).await.ok();
         }
         let all =
             serde_json::json!({ "summary": rows, "routed": routed, "fixed": fixed, "safe": safe });
-        std::fs::write(path, serde_json::to_string_pretty(&all)?)
+        tokio::fs::write(path, serde_json::to_string_pretty(&all)?)
+            .await
             .with_context(|| format!("writing {}", path.display()))?;
         eprintln!("results written to {}", path.display());
     }

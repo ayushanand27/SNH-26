@@ -30,8 +30,6 @@
 //!   after [`MAX_FAILURES_IN_A_ROW`], which is what a spent daily cap looks like.
 
 use std::collections::{BTreeMap, HashSet};
-use std::fs::OpenOptions;
-use std::io::Write as _;
 use std::path::Path;
 use std::time::Duration;
 
@@ -42,6 +40,8 @@ use kisanroute_core::plan::{RETRIEVE_K, escalation_ladder, verifier_tier};
 use kisanroute_core::route_split::SplitRow;
 use kisanroute_llm::{ChatRequest, Message};
 use serde::{Deserialize, Serialize};
+use tokio::fs::OpenOptions;
+use tokio::io::AsyncWriteExt as _;
 use tokio::time::Instant;
 
 use crate::backend::Provider;
@@ -432,7 +432,8 @@ pub async fn replay(
     let done_rows = load_done(out, &split_sha)?;
     let done: HashSet<String> = done_rows.iter().map(|r| r.id.clone()).collect();
     if let Some(parent) = out.parent().filter(|p| !p.as_os_str().is_empty()) {
-        std::fs::create_dir_all(parent)
+        tokio::fs::create_dir_all(parent)
+            .await
             .with_context(|| format!("creating {}", parent.display()))?;
     }
     let mut summary = ReplaySummary {
@@ -449,14 +450,19 @@ pub async fn replay(
     for row in rows.iter().filter(|r| !done.contains(&r.id)) {
         match replay_one(ctx, &mut pacer, index, row, &split_sha, extra).await {
             Ok(rec) => {
-                let line = serde_json::to_string(&rec)?;
+                let mut line = serde_json::to_string(&rec)?;
+                line.push('\n');
                 let mut f = OpenOptions::new()
                     .create(true)
                     .append(true)
                     .open(out)
+                    .await
                     .with_context(|| format!("opening {}", out.display()))?;
-                writeln!(f, "{line}").with_context(|| format!("writing {}", out.display()))?;
+                f.write_all(line.as_bytes())
+                    .await
+                    .with_context(|| format!("writing {}", out.display()))?;
                 f.flush()
+                    .await
                     .with_context(|| format!("writing {}", out.display()))?;
                 summary.written += 1;
                 written_rows.push(rec);
