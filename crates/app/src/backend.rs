@@ -350,7 +350,7 @@ fn build_cloud(settings: &Settings) -> anyhow::Result<(Option<Cloud>, HashMap<St
             .filter(|t| t.provider.trim() == "deepseek")
             .map(|t| t.base_url.clone())
             .collect();
-        v.dedup();
+        distinct_urls(&mut v);
         v
     };
     let mut ds_urls = ds_of(&settings.tiers);
@@ -469,5 +469,28 @@ pub fn env_or_dotenv(env_path: &Path) -> impl Fn(&str) -> Option<String> {
             .ok()
             .filter(|v| !v.is_empty())
             .or_else(|| file.get(name).filter(|v| !v.is_empty()).cloned())
+    }
+}
+
+/// Sorts then dedups `v`, so equal `base_url`s collapse even when tiers that
+/// share one are not next to each other in the config.
+fn distinct_urls(v: &mut Vec<Option<String>>) {
+    v.sort();
+    v.dedup();
+}
+
+#[cfg(test)]
+mod distinct_urls_tests {
+    use super::distinct_urls;
+
+    #[test]
+    fn non_adjacent_equal_urls_collapse_to_one() {
+        let x = Some("https://velona.in/v1".to_string());
+        let mut v = vec![x.clone(), None, x.clone()];
+        distinct_urls(&mut v);
+        assert_eq!(v, vec![None, x.clone()]);
+        let mut same = vec![x.clone(), Some("https://velona.in/v1".into()), x.clone()];
+        distinct_urls(&mut same);
+        assert_eq!(same, vec![x]);
     }
 }

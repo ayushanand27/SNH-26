@@ -259,7 +259,7 @@ async fn main() -> anyhow::Result<()> {
     } else {
         Mode::Live
     };
-    let ctx = build_ctx(&cli.config, &cli.env, mode)?;
+    let ctx = build_ctx(&cli.config, &cli.env, mode, needs_safety_tables(&cli.cmd))?;
     eprintln!("providers: {}", ctx.backend.describe());
 
     match cli.cmd {
@@ -416,8 +416,60 @@ fn read_image(path: &Path) -> anyhow::Result<ImageClip> {
     ImageClip::new(bytes, format).with_context(|| path.display().to_string())
 }
 
+/// Commands that answer a farmer. They must not start without the dose
+/// table and the banned list: no gate means no safety check at all.
+fn needs_safety_tables(cmd: &Cmd) -> bool {
+    matches!(cmd, Cmd::Ask { .. } | Cmd::Serve { .. })
+}
+
+/// Load the verified-only dose gate from `data`.
+///
+/// With `required` (the farmer-facing `ask` and `serve`) a missing or
+/// malformed `dose_table.csv`, `aliases.csv` or `banned.csv` is a start-up
+/// error: fail closed. Otherwise (offline evals, tools) it is a warning and
+/// `None`, so doses are withheld.
+///
+/// # Errors
+/// When `required` and any of the three tables fails to load.
+fn load_gate(data: &Path, required: bool) -> anyhow::Result<Option<DoseGate>> {
+    let table = data.join("dose_table.csv");
+    let aliases = data.join("aliases.csv");
+    let loaded = if required {
+        DoseGate::load_with_banned(&table, &aliases, &data.join("banned.csv"))
+    } else {
+        DoseGate::load(&table, &aliases)
+    }
+    .and_then(|g| {
+        let (ok, all) = verified_count(&g);
+        tracing::info!(
+            verified = ok,
+            rows = all,
+            "dose table: only verified rows are used"
+        );
+        verified_only(&g)
+    });
+    match loaded {
+        Ok(g) => Ok(Some(g)),
+        Err(e) if required => Err(anyhow::Error::new(e)).with_context(|| {
+            format!(
+                "safety tables in {} did not load (dose_table.csv, aliases.csv, banned.csv); refusing to start",
+                data.display()
+            )
+        }),
+        Err(e) => {
+            tracing::warn!(error = %e, "dose gate table not loaded; doses will be withheld");
+            Ok(None)
+        }
+    }
+}
+
 /// Load settings, the model backend, the dose gate and the retrieval corpus.
-fn build_ctx(config_path: &Path, env_path: &Path, mode: Mode) -> anyhow::Result<Ctx> {
+fn build_ctx(
+    config_path: &Path,
+    env_path: &Path,
+    mode: Mode,
+    require_gate: bool,
+) -> anyhow::Result<Ctx> {
     // Keys are checked here, not in config::load, because only GROQ_API_KEY
     // is needed for `ask`, and not at all offline or with Ollama.
     let settings = config::load(config_path, env_path, &process_env, false)
@@ -471,22 +523,7 @@ fn build_ctx(config_path: &Path, env_path: &Path, mode: Mode) -> anyhow::Result<
     let data = &settings.paths.data_dir;
     // Default-deny: the gate (and the corpus built from it) only knows rows
     // that cite the label page they were read from. See core::safety.
-    let gate = match DoseGate::load(&data.join("dose_table.csv"), &data.join("aliases.csv"))
-        .and_then(|g| {
-            let (ok, all) = verified_count(&g);
-            tracing::info!(
-                verified = ok,
-                rows = all,
-                "dose table: only verified rows are used"
-            );
-            verified_only(&g)
-        }) {
-        Ok(g) => Some(g),
-        Err(e) => {
-            tracing::warn!(error = %e, "dose gate table not loaded; doses will be withheld");
-            None
-        }
-    };
+    let gate = load_gate(data, require_gate)?;
 
     let (index, corpus) = load_corpus(&settings.paths.raw_dir, gate.as_ref());
     let log = if mode == Mode::Offline {
@@ -634,3 +671,7 @@ fn load_corpus(raw_dir: &Path, gate: Option<&DoseGate>) -> (Option<Bm25Index>, S
         format!("label table ({n} rows)"),
     )
 }
+
+#[cfg(test)]
+#[path = "main_tests.rs"]
+mod tests;
