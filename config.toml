@@ -97,15 +97,16 @@ requests_per_day = 1000
 # Second opinion from another model family, NOT on the escalation ladder:
 # the live app never routes to it. `replay --extra DS` records its independent
 # answer (role `answer_ds`) so `bakeoff` can score the vote3 / tiebreak /
-# T3=DS / calibrated policies. Velona gateway, prices as the commented T3
-# block above (Rs 172.86 in / Rs 345.72 out per 1M, read 1 Dec 2026). Needs
-# DEEPSEEK_API_KEY; without it the tier is skipped with a warning.
+# T3=DS / calibrated policies. Velona gateway, model deepseek-v4.1-flash at
+# $0.30 in / $1.20 out per 1M tokens (the prices the dev_v2/test_v2 replays
+# were billed at, 3 Dec 2026). Needs DEEPSEEK_API_KEY; without it the tier is
+# skipped with a warning.
 [second_opinion.DS]
 provider = "deepseek"
-model = "deepseek/deepseek-v4-pro"
+model = "deepseek/deepseek-v4.1-flash"
 base_url = "https://velona.in/v1"
-price_in_per_1m_usd = 1.872
-price_out_per_1m_usd = 3.744
+price_in_per_1m_usd = 0.30
+price_out_per_1m_usd = 1.20
 requests_per_min = 30
 tokens_per_min = 8000
 requests_per_day = 1000

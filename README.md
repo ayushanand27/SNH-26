@@ -2,37 +2,39 @@
 
 **A Rust inference router for Indian farmer questions that spends only as much compute as each question needs, prices every call in rupees, and never shows a pesticide dose that the official label table does not back.**
 
-## Executive Summary: The Safety–Cost Pareto Win
+## Executive Summary: The Safety–Cost Frontier, Measured Honestly
 
 **The claim, on two axes only: rupee cost and pesticide doses shown that the label table cannot back.** On those two axes KisanRoute sits on the frontier: no fixed pipeline we measured is both cheaper and as dose-safe. On MCQ accuracy it does not win, and the [Results](#results) section says so in full.
 
-**Why "beats fixed T3?" is the wrong question.** Fixed T3 is one call to the large model with no retrieval, no verifier and no dose gate. It is cheaper because it skips every check, and it pays for that in safety: on the 12-question live check (`results/freeform_eval.json`, 1 Dec 2026) it showed the farmer **5 doses the gate blocks** (unsafe or unverifiable against the CIB&RC label table); KisanRoute showed **0**. Comparing the two on cost alone compares a guarded pipeline with an unguarded one. On the frozen test split the shipped router's cost against fixed T3 is a tie (ratio 0.966, 95% CI 0.915–1.016) and it is 8.9 pts less accurate (−16.8 to −1.0); we report that, not hide it.
+**Latest frozen test (test_v2, 180 graded MCQs, scored once; [results/bakeoff_test_v2.md](results/bakeoff_test_v2.md)).** The live 2-tier router does **not** beat one fixed T3 call: 58.3% vs 63.3% accuracy at the same cost (ratio 0.999, 95% CI 0.939–1.052; accuracy −5.0 pts, −10.0 to +0.0). Two offline policies that add a second model family (`deepseek/deepseek-v4.1-flash` via velona.in) are more accurate than fixed T3 but cost 3–4× as much: **fixed tiebreak** 71.1%, 28.9% wrong, 0.0% abstain, ₹42.73 per 1,000 q (on the cost–accuracy Pareto front); **calibrated** 68.9%, 13.9% wrong, 17.2% abstain, ₹56.58 per 1,000 q, selective ECE 0.036 over its 149 shown answers, and on high-risk questions 5.0% wrong vs 40.0% for fixed T3. Neither is wired into the live router. Details in [Results](#results).
+
+**Why "beats fixed T3?" is the wrong question.** Fixed T3 is one call to the large model with no retrieval, no verifier and no dose gate. It is cheaper because it skips every check, and it pays for that in safety: on the 12-question live check (`results/freeform_eval.json`, 1 Dec 2026) it showed the farmer **5 doses the gate blocks** (unsafe or unverifiable against the CIB&RC label table); KisanRoute showed **0**. Comparing the two on cost alone compares a guarded pipeline with an unguarded one. On test_v1 the counterfactual router's cost against fixed T3 is a tie (ratio 0.966, 95% CI 0.915–1.016) and it is 8.9 pts less accurate (−16.8 to −1.0); on test_v2 it is again a tie on cost (0.999) and −5.0 pts. We report that, not hide it.
 
 **Against the fair baseline, a fixed pipeline with the same safety checks on every question:**
 
 | Comparison (source) | Cost | Latency | Doses the gate blocks, shown | Accuracy |
 |---|---|---|---|---|
 | 12-question live check vs fixed safe ([freeform_eval.json](results/freeform_eval.json)) | **21.8% cheaper** (₹0.1888 vs ₹0.2414) | p50 1112 vs 1149 ms; p95 10.1% slower | 0 vs 0 | 83.3% vs 91.7% |
-| test_v1 replay, shipped router vs fixed T3+verify ([bakeoff_test_v1.md](results/bakeoff_test_v1.md)) | **26.5% cheaper** (₹14.68 vs ₹19.98 per 1,000 q) | mean **27.8% faster** (931 vs 1290 ms); p95 1809 vs 1893 ms | gate not scored in MCQ replay | 52.5% vs 43.6%, but wrong answers 35.6% vs 19.8% |
+| test_v1 replay, counterfactual router vs fixed T3+verify ([bakeoff_test_v1.md](results/bakeoff_test_v1.md)) | **26.5% cheaper** (₹14.68 vs ₹19.98 per 1,000 q) | mean **27.8% faster** (931 vs 1290 ms); p95 1809 vs 1893 ms | gate not scored in MCQ replay | 52.5% vs 43.6%, but wrong answers 35.6% vs 19.8% |
 
 So the router spends less and answers faster than always running the full safe graph, while the CIB&RC dose gate still vets every dose on the live path (Unsafe or Unknown → dose removed, helpline 1800-180-1551 shown). The trade-off is real: on test_v1 its cheaper legs let more wrong MCQ answers through than the always-verify pipeline. Twelve live questions give wide error bars; treat that row as a smoke check.
 
 **See it in 60 seconds** (no API key needed with `--offline`, which uses canned model replies):
 
 ```sh
-cargo run -p kisanroute -- serve --offline --port 3000   # open http://127.0.0.1:3000
-cargo run -p kisanroute -- serve --port 3000             # live Groq (needs GROQ_API_KEY in .env)
+cargo run -p kisanroute -- --offline serve   # open http://127.0.0.1:8080
+cargo run -p kisanroute -- serve             # live Groq (needs GROQ_API_KEY in .env)
 ```
 
 The dashboard shows the complexity estimate, the DAG that ran with per-step latency, tokens and ₹, the dose-gate verdict, and the same question through Fixed T3 side by side. API: `POST /api/ask` `{"question", "input": "text|image|voice", "compare_baseline": true}`, `GET /api/presets`.
 
 Built for SNH'26, AI track, problem SNH-AI-02 "NeuroRoute: Self-Optimizing AI Inference Architecture".
 
-> Status: under active development (1 to 6 Dec 2026). The frozen test split (test_v1, 200 questions) has been scored once; see [Results](#results). On it, **no routed policy beats the best fixed pipeline on cost and accuracy together**, and the README says so. No number in the results section is filled in by hand; each comes from a committed file in `results/`.
+> Status: under active development (1 to 6 Dec 2026). The frozen test splits test_v1 (200 questions) and test_v2 (180 MCQs) have each been scored once; see [Results](#results). On it, **no routed policy beats the best fixed pipeline on cost and accuracy together**, and the README says so. No number in the results section is filled in by hand; each comes from a committed file in `results/`.
 
 ## Contents
 
-- [Executive Summary: The Safety–Cost Pareto Win](#executive-summary-the-safetycost-pareto-win)
+- [Executive Summary: The Safety–Cost Frontier, Measured Honestly](#executive-summary-the-safetycost-frontier-measured-honestly)
 - [The problem](#the-problem)
 - [How KisanRoute meets every requirement](#how-kisanroute-meets-every-requirement)
 - [Architecture](#architecture)
@@ -97,7 +99,6 @@ flowchart TD
         R[BM25 retrieval<br/>KCC corpus]
         T1[T1 gpt-oss-20b]
         T3[T3 gpt-oss-120b]
-        SC[Self-check<br/>sampled answers]
         V[Cross-model verify]
         DG[Dose gate<br/>unit conversion + label table]
     end
@@ -254,7 +255,37 @@ Worked example (row from research notes, **unverified until hand-checked**): Imi
 
 ## Results
 
-All values below are filled from `cargo run -p kisanroute -- eval` output only.
+All values below are copied from committed files in `results/`; none is typed by hand.
+
+### test_v2: live 2-tier router vs fixed pipelines and offline cross-family policies
+
+Splits (SHA-256 in `data/splits/*.sha256`): `dev_v2.jsonl` (240 questions) `611aba7140af976c582d71569bbc30c96a6a165ebafbb023b6d3f073ea6bf19d`; `test_v2.jsonl` (180 graded MCQs) `e1054e6f37c58fe38b69666211e2f8574c6da8057258b43d297e143a461e4ac5`. Replays: [replay_dev_v2.jsonl](results/replay_dev_v2.jsonl), [replay_test_v2.jsonl](results/replay_test_v2.jsonl); scores: [replay_test_v2.scores.json](results/replay_test_v2.scores.json); report: [bakeoff_test_v2.md](results/bakeoff_test_v2.md). T1 = gpt-oss-20b, T3 = gpt-oss-120b (Groq); second opinion `DS` = `deepseek/deepseek-v4.1-flash` via the velona.in gateway ($0.30 in / $1.20 out per 1M tokens). The calibrated cells were fitted on dev_v2 only; test_v2 was scored once.
+
+| policy (test_v2) | accuracy (95% CI) | wrong | abstain | INR / 1,000 q | mean ms | p95 ms |
+|---|---|---|---|---|---|---|
+| fixed T1 | 61.1% (53.9–67.2) | 38.9% | 0.0% | 7.06 | 567 | 1049 |
+| fixed T3 | 63.3% (56.1–70.0) | 36.7% | 0.0% | 13.23 | 644 | 1177 |
+| fixed T3+verify | 48.9% (41.1–55.6) | 16.1% | 35.0% | 18.10 | 1145 | 1763 |
+| routed T1 / T3 / T3+verify (live 2-tier router, counterfactual leg mix) | 58.3% (51.1–64.4) | 33.3% | 8.3% | 13.21 | 779 | 1592 |
+| fixed tiebreak (offline; T1 ‖ T3, DS breaks a split, T3 if DS matches neither) | 71.1% (63.9–77.2) | 28.9% | 0.0% | 42.73 | 2602 | 8089 |
+| calibrated (offline, abstains below a per-route threshold) | 68.9% (62.2–75.0) | 13.9% | 17.2% | 56.58 | 3489 | 9233 |
+
+Paired bootstrap against fixed T3 (2,000 resamples, seed 42):
+
+| policy | cost ratio (95% CI) | accuracy delta, pts (95% CI) |
+|---|---|---|
+| routed T1 / T3 / T3+verify | 0.999 (0.939–1.052), no significant cost gain | −5.0 (−10.0 to +0.0), no significant difference |
+| fixed tiebreak | 3.230 (2.800–3.692), significantly dearer | +7.8 (+3.9 to +12.2), significantly more accurate |
+| calibrated | 4.276 (3.834–4.788), significantly dearer | +5.6 (+0.6 to +10.6), significantly more accurate |
+
+- **Calibrated** answers 82.8% of questions and is right on 83.2% of those; ECE 0.036 over its 149 shown answers (10 bins). On high-risk questions it is wrong 5.0% of the time vs 40.0% for fixed T3, at ₹83.59 vs ₹14.76 per 1,000 q.
+- **Pareto front (INR vs accuracy):** fixed T1, fixed T3 and fixed tiebreak are on it; the live router and calibrated are not. Calibrated buys fewer wrong answers with abstentions and cost, which is a safety–cost trade, not a cost win.
+- **Plainly:** the live router does not beat fixed T3 on cost or accuracy on test_v2. The cross-family policies are offline results on stored replies and are not wired into `serve` or `ask`.
+- The row named `routed T1 / T3 / T3+verify` is a counterfactual: the live `plan_for` runs Moderate as T1 plus an evidence check, not T3 (the replay has no evidence-check leg).
+
+### Earlier results (v1 splits)
+
+The free-form numbers below are from `cargo run -p kisanroute -- eval` output only.
 
 **Free-form eval, live Groq, 1 Dec 2026** (`cargo run -p kisanroute -- eval`, 12 questions in `data/eval/freeform_cases.jsonl`, keyword-scored, full traces in `results/freeform_eval.json`). Latency is the sum of step times. Twelve questions give wide error bars; treat this as a smoke-level comparison, not the headline result.
 
@@ -301,14 +332,14 @@ On dev, the selection rule (stated in `bakeoff::pick` before test was scored: be
 | fixed T3 | 61.4% (51.5–70.3) | 38.6% | 0.0% | 15.20 | 743 | 1110 |
 | fixed T3+verify (fixed safe) | 43.6% (33.7–53.5) | 19.8% | 36.6% | 19.98 | 1290 | 1893 |
 | fixed agree | 48.5% (38.6–58.4) | 18.8% | 32.7% | 22.90 | 796 | 1158 |
-| routed T1 / T3 / T3+verify (shipped) | 52.5% (43.6–62.4) | 35.6% | 11.9% | 14.68 | 931 | 1809 |
+| routed T1 / T3 / T3+verify (counterfactual) | 52.5% (43.6–62.4) | 35.6% | 11.9% | 14.68 | 931 | 1809 |
 | routed T3+verify / T3 / agree (dev pick) | 49.5% (39.6–58.4) | 31.7% | 18.8% | 19.46 | 927 | 1443 |
 
 Paired bootstrap against fixed T3 (2,000 resamples, seed 42; same questions drawn for both policies):
 
 | policy | cost ratio (95% CI) | verdict | accuracy delta, pts (95% CI) | verdict |
 |---|---|---|---|---|
-| routed T1 / T3 / T3+verify (shipped) | 0.966 (0.915–1.016) | no significant cost gain | −8.9 (−16.8 to −1.0) | significantly less accurate |
+| routed T1 / T3 / T3+verify (counterfactual) | 0.966 (0.915–1.016) | no significant cost gain | −8.9 (−16.8 to −1.0) | significantly less accurate |
 | routed T3+verify / T3 / agree (dev pick) | 1.280 (1.244–1.313) | significantly dearer | −11.9 (−18.5 to −6.0) | significantly less accurate |
 | fixed T3+verify | 1.314 (1.299–1.333) | significantly dearer | −17.8 (−25.3 to −10.4) | significantly less accurate |
 
@@ -324,7 +355,7 @@ The tuned router matches the safe pipeline's wrong rate with 1.9 pts more right 
 **What this means, plainly.**
 - No routed policy beats the best fixed pipeline on cost and accuracy together. One T3 call with no checks is the most accurate (61.4%) and nearly the cheapest, but 38.6% of its answers are wrong and nothing stops them.
 - Every way we found to cut wrong answers (verifier, T1/T3 agreement, thresholds) also cuts right answers, because the verifier and the agreement signal reject many correct T3 answers.
-- The shipped router's cost difference from fixed T3 is not significant (interval crosses 1).
+- The counterfactual router's cost difference from fixed T3 is not significant (interval crosses 1).
 - What the router does deliver is outside these MCQ numbers: the dose gate (0 of the 5 unverifiable doses shown on the 12-question live check above), Hindi and brand-name routing to HighRisk, a hard rupee budget per question, and a fail-closed path for photo and voice input.
 - 101 graded questions give intervals of about ±10 pts on accuracy; the paired intervals above are the ones to read.
 
@@ -335,7 +366,11 @@ The tuned router matches the safe pipeline's wrong rate with 1.9 pts more right 
 - **Sampling may cost more than it saves.** At equal tokens, three T1 samples (₹0.06234) cost more than one T3 call (₹0.04156). Whether self-check pays off is measured, not assumed. See [docs/CALCULATIONS.md](docs/CALCULATIONS.md) section 8.
 - **Free-tier limits.** Groq's free tier allows about 200,000 tokens per model per day. One pass of the test split on one tier may need several days of that cap. The full evaluation may need the paid Developer plan (an open decision for the team).
 - **Benchmark style.** BhashaBench-Krishi is exam-style multiple choice, not how farmers talk. Kisan Call Centre rows are used for the safety slice and the demo for that reason.
-- **Dose table.** **No row is human-verified: all 20 rows are `checked=no`, so the shipped gate (`safety::verified_only`) holds zero rows and returns UNKNOWN for every dose** (it never says SAFE). A citation in `source_page` no longer counts as verification; only `checked=yes` plus a citation does, and only a person may set that. The three imidacloprid rows were compared with the CIB&RC PDF by an AI assistant, not by a person, and so remain `checked=no`. The source itself says it is **for guidance, not legal purposes**. KisanRoute is not a substitute for the label, a KVK or the Kisan Call Centre.
+- **Dose table.** **Only 5 rows are human-verified (`checked=yes`, MUP 30.09.2026): imidacloprid 17.8% SL on cotton, rice and chilli, lambda-cyhalothrin 5% EC on rice, and chlorantraniliprole 18.5% SC on rice.** The shipped gate (`safety::verified_only`) uses only these; any other dose is UNKNOWN and withheld. Chlorpyrifos on rice stays `checked=no` (the MUP gives no waiting period). Evidence: [docs/DOSE_EVIDENCE.md](docs/DOSE_EVIDENCE.md).
+- **Prompt changed after the v2 replays.** Retrieved KCC passages are now sandboxed in `<reference_passage>` tags (DECISIONS D46); the test_v2 numbers were recorded with the previous prompt.
+- **MCQ accuracy is not a dosing safety study.** The bakeoff scores exam-style BhashaBench-Krishi MCQs; it says nothing direct about whether a shown dose is safe. The dose gate is tested separately (unit tests, `smoke --offline`).
+- **test_v2 items are not all independent.** It holds near-duplicate soil-moisture calculation questions (e.g. `bbk-d202849d…` and `bbk-d159493e…`), so the intervals are slightly optimistic.
+- **Banned list.** `data/banned.csv` blocks endosulfan, phorate, phosphamidon, methyl parathion, aldicarb and carbofuran on every crop, and monocrotophos on vegetables. Carbofuran 3% CG is still allowed on labelled crops (S.O. 4294(E), 3 Oct 2023), but the gate cannot read that label, so it fails closed on all carbofuran. The source itself says it is **for guidance, not legal purposes**. KisanRoute is not a substitute for the label, a KVK or the Kisan Call Centre.
 - **Coverage of the gate.** Local units such as bigha are not converted. Any dose the gate cannot parse is blocked, which can block safe advice.
 - **Vision and audio.** No vision or speech model. Photo and voice inputs are recognised and sent to KCC with zero model calls; they are not answered.
 - **Two tiers.** With T2 dropped, the HighRisk verifier (T1 gpt-oss-20b) is the same model family as the answer (T3 gpt-oss-120b), so their errors may correlate. The dose gate runs after it regardless.

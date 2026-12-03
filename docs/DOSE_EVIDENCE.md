@@ -1,6 +1,20 @@
 # Dose row evidence (top 8 rows from VERIFY_DOSE_ROWS.md)
 
-**What this is:** an AI-assisted comparison of the eight priority rows in `data/dose_table.csv` against the official CIB&RC list. It is evidence for a person to check, not a verification. No `checked` flag and no dose number was changed. Under D31 only a person sets `checked=yes`.
+**What this is:** an AI-assisted comparison of the eight priority rows in `data/dose_table.csv` against the official CIB&RC list. It is evidence for a person to check, not a verification. Under D31 only a person sets `checked=yes`.
+
+**Status after human review (3 Dec 2026).** The three mismatched rice rows were corrected to the MUP values (PR #9). The project owner then reviewed this evidence and set `checked=yes` on exactly **5 rows**, which are the only rows the shipped gate uses (`safety::verified_only`):
+
+| Row | Page | checked |
+|---|---|---|
+| imidacloprid 17.8% SL, cotton | 36 | **yes** |
+| imidacloprid 17.8% SL, rice | 36 | **yes** |
+| imidacloprid 17.8% SL, chilli | 36 | **yes** |
+| lambda-cyhalothrin 5% EC, rice (after the fix: 400–600 L, 15 d) | 38 | **yes** |
+| chlorantraniliprole 18.5% SC, rice (after the fix: 47 d) | 12 | **yes** |
+| chlorpyrifos 20% EC, rice (split into stem borer 1250 / leaf folder 1875 ml/ha) | 16 | no: the MUP gives no waiting period, so the table's 30 d is unsourced |
+| chlorantraniliprole 18.5% SC, tomato; fipronil 5% SC, rice | 12, 29 | no: they match the MUP but have not been ticked by a person |
+
+The tables below are the evidence as it was gathered, before the fixes.
 
 **Source (all rows):** Government of India, Directorate of Plant Protection, Quarantine & Storage, CIB&RC, "Major Uses of Pesticides (Insecticides)" as on 30.09.2026, 108 pages.
 <https://ppqs.gov.in/sites/default/files/MUP%20%28insecticide%29%20%2030.09.2026.pdf>

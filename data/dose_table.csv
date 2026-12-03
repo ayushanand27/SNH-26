@@ -1,14 +1,12 @@
-# KisanRoute dose table. Shape follows CIB&RC "Major Uses of Pesticides (Insecticides)" (as on 30.09.2025).
+# KisanRoute dose table. Shape follows CIB&RC "Major Uses of Pesticides (Insecticides)" (MUP, as on 30.09.2026).
 # CIB&RC: the list is "for guidance, not legal purposes". Doses are of the FORMULATION (product), per hectare.
-# PROVENANCE WARNING: the build sandbox could not download the CIB&RC PDF (proxy refused the host).
-# Only the imidacloprid/cotton row was read from the PDF (by the research step, see docs/notes/research.md).
-# Every row with source_page "unread" is from memory of the label and MUST be checked by hand against the PDF
-# before any real use. checked=no on every row until a person ticks it.
-# COMPARED 2026-12-01 by an automated AI-assisted step, NOT verified by a person (so checked=no): the three imidacloprid 17.8% SL rows were
-# compared with the official CIB&RC "MUP (insecticide) as on 30.09.2026", page 36:
-# https://ppqs.gov.in/sites/default/files/MUP%20%28insecticide%29%20%2030.09.2026.pdf
-# Cotton matched. Fixed: rice water 500-1000 -> 500-700 L/ha; chilli 250 ml/ha in 500 L -> 125-250 ml/ha in 500-700 L.
-# 2026-12-03: chlorpyrifos, lambda-cyhalothrin and chlorantraniliprole rice rows corrected to MUP pp16/38/12 (docs/DOSE_EVIDENCE.md). Still checked=no.
+# Source PDF: https://ppqs.gov.in/sites/default/files/MUP%20%28insecticide%29%20%2030.09.2026.pdf
+# PROVENANCE (3 Dec 2026): an AI-assisted step compared the top 8 rows with the MUP PDF (docs/DOSE_EVIDENCE.md);
+# a person (the project owner) then reviewed that evidence and set checked=yes on exactly 5 rows:
+#   imidacloprid 17.8% SL cotton, rice, chilli (MUP p36); lambda-cyhalothrin 5% EC rice (p38);
+#   chlorantraniliprole 18.5% SC rice (p12). Only these 5 rows are used by the shipped gate (safety::verified_only).
+# chlorpyrifos 20% EC rice stays checked=no: its waiting period is not in the MUP.
+# Every other row is checked=no; rows with source_page "unread" are from memory of the label and are NOT used.
 chemical,formulation,crop,pest,dose_min,dose_max,dose_unit,water_l_min,water_l_max,waiting_days,source_page,checked
 imidacloprid,17.8% SL,cotton,"aphids, jassids, thrips, whitefly",100,125,ml/ha,500,700,40,MUP 30.09.2026 p36,yes
 imidacloprid,17.8% SL,rice,"brown plant hopper, white backed plant hopper, green leaf hopper",100,125,ml/ha,500,700,40,MUP 30.09.2026 p36,yes
