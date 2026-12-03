@@ -18,6 +18,18 @@
 //! | Moderate | Retrieve → Answer(cheapest) → EvidenceCheck → Stop |
 //! | HighRisk | Retrieve → Answer(2nd cheapest) → Verify(3rd cheapest, else the cheapest: see [`verifier_tier`]) → DoseGate → Stop |
 //!
+//! With `routing.three_tier = true` in `config.toml` (off by default, so
+//! frozen replays keep their plans) the ladder is T1 → T2 → T3 by name and:
+//!
+//! | Route | Graph (3-tier) |
+//! |---|---|
+//! | Easy | Answer(T1) → SelfCheck(T1) → Stop; a "no" escalates to T2 |
+//! | Moderate | Retrieve → Answer(T2) → SelfCheck(T2) → Stop; a "no" escalates to T3 |
+//! | HighRisk | Retrieve → Answer(T3) → Verify(`routing.verifier`) → DoseGate → Stop; a "no" retries T3 once with the objection |
+//!
+//! A voice note or photo puts one more node in front: `Transcribe` or
+//! `Describe` (see [`Plan::with_transcribe`], [`Plan::with_describe`]).
+//!
 //! # The budget calculation
 //! Before any call is made we do not know the real token counts, so the budget
 //! uses a typical call: [`EST_TOKENS_IN`] = 600 prompt tokens (question +
@@ -136,6 +148,19 @@ pub enum NodeKind {
     DoseGate,
     /// End of the graph: return the answer.
     Stop,
+    /// Turn a voice note into text with a speech model (`model`). Only in
+    /// plans for voice input, as the first node; billed by audio length, not
+    /// by tier tokens. See [`Plan::with_transcribe`].
+    Transcribe {
+        /// Speech model id, e.g. `whisper-large-v3-turbo`.
+        model: String,
+    },
+    /// Read a photo into words with a vision model (`model`). Only in plans
+    /// for photo input, as the first node. See [`Plan::with_describe`].
+    Describe {
+        /// Vision model id from `config.toml`'s `[vision]` table.
+        model: String,
+    },
 }
 
 impl NodeKind {
@@ -149,6 +174,8 @@ impl NodeKind {
             Self::EvidenceCheck => "EvidenceCheck".to_string(),
             Self::DoseGate => "DoseGate".to_string(),
             Self::Stop => "Stop".to_string(),
+            Self::Transcribe { model } => format!("Transcribe {model}"),
+            Self::Describe { model } => format!("Describe {model}"),
         }
     }
 
@@ -157,7 +184,12 @@ impl NodeKind {
         match self {
             Self::Answer { tier } | Self::Verify { tier } => Some((tier.as_str(), 1)),
             Self::SelfCheck { tier, samples } => Some((tier.as_str(), *samples)),
-            Self::Retrieve { .. } | Self::EvidenceCheck | Self::DoseGate | Self::Stop => None,
+            Self::Retrieve { .. }
+            | Self::EvidenceCheck
+            | Self::DoseGate
+            | Self::Stop
+            | Self::Transcribe { .. }
+            | Self::Describe { .. } => None,
         }
     }
 }
@@ -194,6 +226,15 @@ pub struct Plan {
 /// roughly 600 in / 400 out, so this ranks tiers the same way as the full
 /// per-call cost does for every tier in `config.toml`.
 pub fn escalation_ladder(settings: &Settings) -> Vec<String> {
+    if settings.routing.three_tier {
+        // Fixed by name: T2 may be on another provider with prices that do
+        // not sort between T1 and T3.
+        return THREE_TIER_LADDER
+            .iter()
+            .filter(|t| settings.tiers.contains_key(**t))
+            .map(|t| (*t).to_string())
+            .collect();
+    }
     let mut tiers: Vec<(&String, f64)> = settings
         .tiers
         .iter()
@@ -203,12 +244,15 @@ pub fn escalation_ladder(settings: &Settings) -> Vec<String> {
     tiers.into_iter().map(|(name, _)| name.clone()).collect()
 }
 
+/// The ladder when `routing.three_tier` is on.
+pub const THREE_TIER_LADDER: [&str; 3] = ["T1", "T2", "T3"];
+
 /// Rupees for one typical call (600 in, 400 out) on `tier`; 0.0 if the tier is unknown.
 ///
 /// Worked example, T1: (600 × 0.075 + 400 × 0.30) / 1,000,000 = $0.000165,
 /// × 92.35 = **₹0.015238**.
 pub fn call_estimate_inr(settings: &Settings, tier: &str) -> f64 {
-    settings.tiers.get(tier).map_or(0.0, |t| {
+    settings.any_tier(tier).map_or(0.0, |t| {
         // u64 → f64 is exact for these small constants.
         let usd = (EST_TOKENS_IN as f64 * t.price_in_per_1m_usd
             + EST_TOKENS_OUT as f64 * t.price_out_per_1m_usd)
@@ -246,7 +290,52 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
             .unwrap_or_default()
     };
 
+    let three = settings.routing.three_tier;
+    let verifier = {
+        let v = settings.routing.verifier.trim();
+        if three && !v.is_empty() {
+            v.to_string()
+        } else {
+            verifier_tier(&ladder)
+        }
+    };
     let (kinds, answer_rung): (Vec<NodeKind>, usize) = match est.route {
+        // 3-tier templates (routing.three_tier): each route answers on its
+        // own rung and checks before it stops; the dose gate stays last and
+        // unconditional on HighRisk.
+        Route::Easy if three => (
+            vec![
+                NodeKind::Answer { tier: tier_at(0) },
+                NodeKind::SelfCheck {
+                    tier: tier_at(0),
+                    samples: EASY_CHECK_SAMPLES,
+                },
+                NodeKind::Stop,
+            ],
+            0,
+        ),
+        Route::Moderate if three => (
+            vec![
+                NodeKind::Retrieve { k: RETRIEVE_K },
+                NodeKind::Answer { tier: tier_at(1) },
+                NodeKind::SelfCheck {
+                    tier: tier_at(1),
+                    samples: SELF_CHECK_SAMPLES,
+                },
+                NodeKind::Stop,
+            ],
+            1,
+        ),
+        Route::HighRisk if three => (
+            vec![
+                NodeKind::Retrieve { k: RETRIEVE_K },
+                NodeKind::Answer { tier: tier_at(2) },
+                NodeKind::Verify { tier: verifier },
+                NodeKind::DoseGate,
+                NodeKind::Stop,
+            ],
+            2,
+        ),
         Route::Easy => (
             vec![NodeKind::Answer { tier: tier_at(0) }, NodeKind::Stop],
             0,
@@ -264,9 +353,7 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
             vec![
                 NodeKind::Retrieve { k: RETRIEVE_K },
                 NodeKind::Answer { tier: tier_at(1) },
-                NodeKind::Verify {
-                    tier: verifier_tier(&ladder),
-                },
+                NodeKind::Verify { tier: verifier },
                 NodeKind::DoseGate,
                 NodeKind::Stop,
             ],
@@ -297,7 +384,9 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
         NodeKind::Retrieve { .. }
         | NodeKind::Answer { .. }
         | NodeKind::DoseGate
-        | NodeKind::Stop => None,
+        | NodeKind::Stop
+        | NodeKind::Transcribe { .. }
+        | NodeKind::Describe { .. } => None,
     });
     let (reserve, recheck) = match check_tier {
         Some(ct) => {
@@ -337,6 +426,51 @@ pub fn verifier_tier(ladder: &[String]) -> String {
 }
 
 impl Plan {
+    /// This plan with a [`NodeKind::Transcribe`] node in front, for a voice
+    /// note: the new node gets the next free id, every node that had no
+    /// dependency now waits on it, and `est_inr` (the expected speech-to-text
+    /// cost) is added to the planned budget.
+    #[must_use]
+    pub fn with_transcribe(self, model: &str, est_inr: f64) -> Self {
+        self.with_first(
+            NodeKind::Transcribe {
+                model: model.to_string(),
+            },
+            est_inr,
+        )
+    }
+
+    /// This plan with a [`NodeKind::Describe`] node in front, for a photo;
+    /// otherwise as [`Plan::with_transcribe`].
+    #[must_use]
+    pub fn with_describe(self, model: &str, est_inr: f64) -> Self {
+        self.with_first(
+            NodeKind::Describe {
+                model: model.to_string(),
+            },
+            est_inr,
+        )
+    }
+
+    fn with_first(mut self, kind: NodeKind, est_inr: f64) -> Self {
+        let id = self.nodes.iter().map(|n| n.id + 1).max().unwrap_or(0);
+        for n in &mut self.nodes {
+            if n.deps.is_empty() {
+                n.deps.push(id);
+            }
+        }
+        self.nodes.insert(
+            0,
+            Node {
+                id,
+                kind,
+                deps: Vec::new(),
+            },
+        );
+        self.budget_inr += est_inr;
+        self
+    }
+
     /// Node ids in an order where every node comes after all its dependencies.
     ///
     /// Uses Kahn's algorithm: count each node's unmet dependencies; start with

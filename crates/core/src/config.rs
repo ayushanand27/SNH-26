@@ -54,7 +54,9 @@ pub enum ConfigError {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Tier {
-    /// API provider: `"groq"`, or `"deepseek"` (needs `DEEPSEEK_API_KEY`).
+    /// API provider: `"groq"`, `"deepseek"` (needs `DEEPSEEK_API_KEY`), or
+    /// `"openai"`: any OpenAI-compatible `/chat/completions` server (Mistral,
+    /// Gemini's OpenAI endpoint, ...), which needs `base_url` and `api_key_env`.
     pub provider: String,
     /// Model id exactly as the provider's API expects it.
     pub model: String,
@@ -72,6 +74,45 @@ pub struct Tier {
     /// (e.g. `https://velona.in/v1`). Left out, the provider's own API is used.
     #[serde(default)]
     pub base_url: Option<String>,
+    /// Name of the environment / `.env` variable holding this tier's key,
+    /// e.g. `MISTRAL_API_KEY`. Needed for provider `openai`; the key itself
+    /// never appears in `config.toml`.
+    #[serde(default)]
+    pub api_key_env: Option<String>,
+}
+
+/// Voice and photo input. Both default to **off**: a voice note or photo
+/// then fails closed to the Kisan Call Centre with zero model calls, exactly
+/// as before these switches existed.
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Media {
+    /// Transcribe voice notes with Groq Whisper (`whisper-large-v3-turbo`,
+    /// uses `GROQ_API_KEY`; the offline mock when `--offline`).
+    #[serde(default)]
+    pub voice: bool,
+    /// Read photos with the `[vision]` model (needs that table).
+    #[serde(default)]
+    pub image: bool,
+}
+
+/// How questions are routed. Every field has a default, so a config file
+/// without a `[routing]` table routes exactly as before it existed.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Routing {
+    /// Off (default): the 2-tier ladder sorted by price (T1 → T3), with the
+    /// plans frozen replays were recorded with. On: the 3-tier ladder T1 → T2
+    /// → T3 by name, Easy = T1 + self-check, Moderate = retrieve + T2 +
+    /// self-check, HighRisk = retrieve + T3 + `verifier` + dose gate.
+    /// Needs tiers T1, T2 and T3. See `crate::plan`.
+    #[serde(default)]
+    pub three_tier: bool,
+    /// The HighRisk cross-family judge when `three_tier` is on: the name of a
+    /// `[second_opinion.NAME]` table (or a ladder tier). Empty: the ladder's
+    /// default verifier.
+    #[serde(default)]
+    pub verifier: String,
 }
 
 /// The hard spending limit for one question.
@@ -114,6 +155,9 @@ pub struct Keys {
     pub hf: Option<SecretString>,
     /// Sarvam, for Hindi speech-to-text (optional).
     pub sarvam: Option<SecretString>,
+    /// Keys named by a tier's `api_key_env` (provider `openai`), by variable
+    /// name. Only variables some tier names are read.
+    pub by_env: BTreeMap<String, SecretString>,
 }
 
 /// Everything the program needs to run, checked once at start-up.
@@ -139,6 +183,16 @@ pub struct Settings {
     /// records for offline scoring. Optional; empty if the table is absent.
     #[serde(default)]
     pub second_opinion: BTreeMap<String, Tier>,
+    /// Voice and photo input switches; see [`Media`]. Absent = both off.
+    #[serde(default)]
+    pub media: Media,
+    /// Ladder shape; see [`Routing`]. Absent = the 2-tier default.
+    #[serde(default)]
+    pub routing: Routing,
+    /// The vision model that reads a farmer's photo (provider `openai`).
+    /// Absent: photos fail closed to the Kisan Call Centre.
+    #[serde(default)]
+    pub vision: Option<Tier>,
     /// API keys, filled from the environment, never from `config.toml`.
     #[serde(skip)]
     pub keys: Keys,
@@ -162,7 +216,14 @@ impl Settings {
         if self.tiers.is_empty() {
             return Err(ConfigError::Invalid("at least one tier is needed".into()));
         }
-        for (name, t) in self.tiers.iter().chain(&self.second_opinion) {
+        let vision_name = "vision".to_string();
+        let vision = self.vision.iter().map(|t| (&vision_name, t));
+        for (name, t) in self.tiers.iter().chain(&self.second_opinion).chain(vision) {
+            if t.provider.trim() == "openai" && (t.base_url.is_none() || t.api_key_env.is_none()) {
+                return Err(ConfigError::Invalid(format!(
+                    "tier {name}: provider openai needs base_url and api_key_env"
+                )));
+            }
             let priced = |x: f64| x.is_finite() && x > 0.0;
             if !(priced(t.price_in_per_1m_usd) && priced(t.price_out_per_1m_usd)) {
                 return Err(ConfigError::Invalid(format!(
@@ -182,6 +243,26 @@ impl Settings {
                 )));
             }
         }
+        if self.media.image && self.vision.is_none() {
+            return Err(ConfigError::Invalid(
+                "media.image needs a [vision] table".into(),
+            ));
+        }
+        if self.routing.three_tier {
+            for need in ["T1", "T2", "T3"] {
+                if !self.tiers.contains_key(need) {
+                    return Err(ConfigError::Invalid(format!(
+                        "routing.three_tier needs tier {need}"
+                    )));
+                }
+            }
+            let v = self.routing.verifier.trim();
+            if !v.is_empty() && self.any_tier(v).is_none() {
+                return Err(ConfigError::Invalid(format!(
+                    "routing.verifier {v:?} is not a tier or second_opinion"
+                )));
+            }
+        }
         Ok(())
     }
 
@@ -190,6 +271,7 @@ impl Settings {
         self.tiers
             .values()
             .chain(self.second_opinion.values())
+            .chain(self.vision.iter())
             .find(|t| t.model == model)
     }
 
@@ -254,6 +336,14 @@ pub fn load(
         deepseek: secret("DEEPSEEK_API_KEY"),
         hf: secret("HF_TOKEN"),
         sarvam: secret("SARVAM_API_KEY"),
+        by_env: settings
+            .tiers
+            .values()
+            .chain(settings.second_opinion.values())
+            .chain(settings.vision.iter())
+            .filter_map(|t| t.api_key_env.as_deref())
+            .filter_map(|name| secret(name).map(|k| (name.to_string(), k)))
+            .collect(),
     };
     Ok(settings)
 }

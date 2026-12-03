@@ -43,6 +43,11 @@ use kisanroute_core::cost::CallLog;
 use kisanroute_core::data::{Doc, KccRow, clean_kcc_rows, read_jsonl};
 use kisanroute_core::dose::DoseGate;
 use kisanroute_core::safety::{verified_count, verified_only};
+use kisanroute_llm::OpenAiCompatClient;
+use kisanroute_llm::vision::{ImageClip, ImageFormat, MockDescriber, Vision};
+use kisanroute_llm::whisper::{
+    AudioClip, AudioFormat, MockTranscriber, SpeechToText, WhisperClient,
+};
 use tracing_subscriber::EnvFilter;
 
 use crate::backend::{Backend, Mode, env_or_dotenv};
@@ -79,10 +84,18 @@ enum Cmd {
         /// Print the full trace as JSON instead of the table.
         #[arg(long)]
         json: bool,
-        /// How the question arrived: text, image or voice. Image and voice
-        /// abstain to KCC (no vision or speech model is configured).
+        /// How the question arrived: text, image or voice. Image abstains to
+        /// KCC (no vision model); voice without `--audio` abstains too.
         #[arg(long, default_value = "text")]
         input: kisanroute_core::needs::InputKind,
+        /// A recorded voice note (wav, mp3, m4a, ogg, webm, flac) to
+        /// transcribe with Whisper and route; the question text is ignored.
+        #[arg(long, conflicts_with = "image")]
+        audio: Option<PathBuf>,
+        /// A photo (jpg, png, webp) for the `[vision]` model to read and
+        /// route; needs `media.image = true`.
+        #[arg(long)]
+        image: Option<PathBuf>,
     },
     /// Run the easy / moderate / high-risk demo against a fixed pipeline.
     Demo {
@@ -254,8 +267,14 @@ async fn main() -> anyhow::Result<()> {
             question,
             json,
             input,
+            audio,
+            image,
         } => {
-            let trace = executor::run_input(&ctx, &question, input).await?;
+            let trace = match (audio, image) {
+                (Some(path), _) => executor::run_audio(&ctx, &read_clip(&path)?).await?,
+                (None, Some(path)) => executor::run_image(&ctx, &read_image(&path)?).await?,
+                (None, None) => executor::run_input(&ctx, &question, input).await?,
+            };
             if json {
                 println!("{}", serde_json::to_string_pretty(&trace)?);
             } else {
@@ -375,6 +394,28 @@ async fn smoke(ctx: &Ctx) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Read a voice note from disk; its format comes from the file extension.
+fn read_clip(path: &Path) -> anyhow::Result<AudioClip> {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    let format = AudioFormat::from_extension(ext).with_context(|| {
+        format!(
+            "{}: use a wav, mp3, m4a, ogg, webm or flac file",
+            path.display()
+        )
+    })?;
+    let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    AudioClip::new(bytes, format).with_context(|| path.display().to_string())
+}
+
+/// Read a photo from disk; its format comes from the file extension.
+fn read_image(path: &Path) -> anyhow::Result<ImageClip> {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    let format = ImageFormat::from_extension(ext)
+        .with_context(|| format!("{}: use a jpg, png or webp file", path.display()))?;
+    let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    ImageClip::new(bytes, format).with_context(|| path.display().to_string())
+}
+
 /// Load settings, the model backend, the dose gate and the retrieval corpus.
 fn build_ctx(config_path: &Path, env_path: &Path, mode: Mode) -> anyhow::Result<Ctx> {
     // Keys are checked here, not in config::load, because only GROQ_API_KEY
@@ -382,6 +423,50 @@ fn build_ctx(config_path: &Path, env_path: &Path, mode: Mode) -> anyhow::Result<
     let settings = config::load(config_path, env_path, &process_env, false)
         .with_context(|| format!("loading {}", config_path.display()))?;
     let backend = Backend::new(mode, true, &settings, &env_or_dotenv(env_path))?;
+    // Voice notes: Groq Whisper live (same key as the Groq tiers), the mock
+    // offline, none with Ollama only (voice then fails closed to KCC).
+    let stt = match mode {
+        _ if !settings.media.voice => None,
+        Mode::Offline => Some(SpeechToText::Mock(MockTranscriber::new())),
+        Mode::Live => settings
+            .keys
+            .groq
+            .clone()
+            .map(WhisperClient::new)
+            .transpose()
+            .context("building the Whisper client")?
+            .map(SpeechToText::Groq),
+        Mode::OllamaOnly => None,
+    };
+    // Photos: the [vision] model live (its own key), the mock offline, none
+    // with Ollama only or when media.image is off (photos fail closed).
+    let vision = match (&settings.vision, mode) {
+        _ if !settings.media.image => None,
+        (Some(v), Mode::Offline) => Some(Vision::Mock {
+            mock: MockDescriber::new(),
+            model: v.model.clone(),
+        }),
+        (Some(v), Mode::Live) => {
+            let key = v
+                .api_key_env
+                .as_ref()
+                .and_then(|name| settings.keys.by_env.get(name));
+            match (key, &v.base_url) {
+                (Some(k), Some(url)) => Some(Vision::Live {
+                    client: OpenAiCompatClient::new(k.clone(), url)
+                        .context("building the vision client")?,
+                    model: v.model.clone(),
+                }),
+                _ => {
+                    tracing::warn!(
+                        "media.image is on but the vision key is not set: photos fail closed"
+                    );
+                    None
+                }
+            }
+        }
+        _ => None,
+    };
 
     let data = &settings.paths.data_dir;
     // Default-deny: the gate (and the corpus built from it) only knows rows
@@ -430,6 +515,8 @@ fn build_ctx(config_path: &Path, env_path: &Path, mode: Mode) -> anyhow::Result<
         corpus,
         run_id,
         log,
+        stt,
+        vision,
     })
 }
 

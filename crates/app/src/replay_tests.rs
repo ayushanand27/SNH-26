@@ -46,6 +46,8 @@ fn ctx_with_counter() -> (Ctx, Arc<AtomicUsize>) {
         corpus: "none".into(),
         run_id: "test".into(),
         log: None,
+        stt: None,
+        vision: None,
     };
     (ctx, calls)
 }

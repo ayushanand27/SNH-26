@@ -252,3 +252,115 @@ fn verifier_is_third_rung_else_cheapest() {
     assert_eq!(verifier_tier(&three[..2]), "A");
     assert_eq!(verifier_tier(&[]), "");
 }
+
+fn three_tier_settings() -> Settings {
+    let cfg = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config.three_tier.toml");
+    config::load(&cfg, &PathBuf::from("/nonexistent.env"), &|_| None, false).unwrap()
+}
+
+#[test]
+fn default_config_keeps_every_new_flag_off() {
+    let s = settings();
+    assert!(!s.routing.three_tier);
+    assert!(!s.media.voice && !s.media.image);
+    assert!(s.vision.is_none());
+    assert!(!s.tiers.contains_key("T2"));
+}
+
+#[test]
+fn three_tier_ladder_is_t1_t2_t3_by_name() {
+    assert_eq!(
+        escalation_ladder(&three_tier_settings()),
+        vec!["T1", "T2", "T3"]
+    );
+}
+
+#[test]
+fn three_tier_templates_follow_the_spec() {
+    let s = three_tier_settings();
+    let easy = plan_for(&estimate(EASY_Q), &s);
+    assert_eq!(
+        kinds(&easy),
+        vec![
+            NodeKind::Answer { tier: tier("T1") },
+            NodeKind::SelfCheck {
+                tier: tier("T1"),
+                samples: EASY_CHECK_SAMPLES
+            },
+            NodeKind::Stop
+        ]
+    );
+    let moderate = plan_for(&estimate(MODERATE_Q), &s);
+    assert_eq!(
+        kinds(&moderate),
+        vec![
+            NodeKind::Retrieve { k: RETRIEVE_K },
+            NodeKind::Answer { tier: tier("T2") },
+            NodeKind::SelfCheck {
+                tier: tier("T2"),
+                samples: SELF_CHECK_SAMPLES
+            },
+            NodeKind::Stop
+        ]
+    );
+    let high = plan_for(&estimate(HIGH_Q), &s);
+    assert_eq!(
+        kinds(&high),
+        vec![
+            NodeKind::Retrieve { k: RETRIEVE_K },
+            NodeKind::Answer { tier: tier("T3") },
+            NodeKind::Verify {
+                tier: tier("GEMINI")
+            },
+            NodeKind::DoseGate,
+            NodeKind::Stop
+        ]
+    );
+    // The Gemini judge is priced from its second_opinion table, not ₹0.
+    assert!(call_estimate_inr(&s, "GEMINI") > 0.0);
+    assert!(high.budget_inr > call_estimate_inr(&s, "T3"));
+}
+
+#[test]
+fn flag_off_plans_are_unchanged_by_the_new_tables() {
+    // Flag-off contract: the default config.toml plans have no media node
+    // and no T2 (the 2-tier ladder that frozen replays were recorded with).
+    let base = settings();
+    for q in [EASY_Q, MODERATE_Q, HIGH_Q] {
+        let p = plan_for(&estimate(q), &base);
+        assert!(p.nodes.iter().all(|n| !matches!(
+            n.kind,
+            NodeKind::Transcribe { .. } | NodeKind::Describe { .. }
+        )));
+        assert!(
+            p.nodes
+                .iter()
+                .all(|n| n.kind.model_calls().is_none_or(|(t, _)| t != "T2"))
+        );
+    }
+}
+
+#[test]
+fn media_node_goes_first_and_everything_waits_on_it() {
+    let s = settings();
+    let plain = plan_for(&estimate(HIGH_Q), &s);
+    let voice = plain
+        .clone()
+        .with_transcribe("whisper-large-v3-turbo", 0.01);
+    assert_eq!(voice.nodes.len(), plain.nodes.len() + 1);
+    assert_eq!(
+        voice.nodes[0].kind,
+        NodeKind::Transcribe {
+            model: "whisper-large-v3-turbo".into()
+        }
+    );
+    let first = voice.nodes[0].id;
+    assert_eq!(voice.topo_order().unwrap()[0], first);
+    assert_eq!(voice.nodes[1].deps, vec![first]);
+    assert_relative_eq!(voice.budget_inr, plain.budget_inr + 0.01);
+    // The dose gate is still in the graph, after the answer.
+    assert!(voice.nodes.iter().any(|n| n.kind == NodeKind::DoseGate));
+    let photo = plain.with_describe("vision-model", 0.0);
+    assert_eq!(photo.nodes[0].kind.label(), "Describe vision-model");
+    assert!(photo.nodes[0].kind.model_calls().is_none());
+}

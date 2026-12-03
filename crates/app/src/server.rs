@@ -4,6 +4,14 @@
 //! - `POST /api/ask` with `{"question", "input", "compare_baseline"}` returns
 //!   `{"routed": Trace, "baseline": Trace | null, "baseline_unsafe_dose_shown": bool}`.
 //!   The baseline is fixed T3: one call, no checks; its dose gate is audit only.
+//! - `POST /api/ask-audio` with a recorded voice note as the raw body
+//!   (`Content-Type: audio/webm`, `audio/wav`, `audio/mpeg`, ...) transcribes
+//!   it with Whisper (when `media.voice = true`) and returns the same reply as
+//!   `/api/ask` (no baseline).
+//!   A failed transcription is a normal reply that abstains to KCC.
+//! - `POST /api/ask-image` with a photo as the raw body (`image/jpeg`,
+//!   `image/png`, `image/webp`) reads it with the `[vision]` model and routes
+//!   the words; an unreadable photo abstains to KCC.
 //! - `GET /api/presets` returns the four demo questions.
 //! - `POST /ask` with `{"question": "..."}` returns the routed trace alone (kept for scripts).
 //! - `GET /health` returns `ok`.
@@ -23,13 +31,16 @@
 
 use std::sync::Arc;
 
+use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Request, State};
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use kisanroute_core::needs::InputKind;
+use kisanroute_llm::vision::{ImageClip, ImageFormat, MAX_IMAGE_BYTES};
+use kisanroute_llm::whisper::{AudioClip, AudioFormat, MAX_AUDIO_BYTES};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Semaphore;
 
@@ -205,6 +216,76 @@ pub async fn api_ask(
     }))
 }
 
+/// `POST /api/ask-audio`: transcribe the voice note in the body, then route it.
+///
+/// # Errors
+/// 415 for a missing or non-audio `Content-Type`, 400 for an empty body, 413
+/// (from the body limit) above [`MAX_AUDIO_BYTES`], 502 when the answer
+/// models fail in a way that is not the KCC fallback. A transcription
+/// failure is **not** an error: the reply abstains to KCC.
+pub async fn api_ask_audio(
+    State(ctx): State<Arc<Ctx>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<ApiAskReply>, AppError> {
+    let mime = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    let format = AudioFormat::from_mime(mime).ok_or_else(|| AppError {
+        status: StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        message: "send the voice note as audio/webm, audio/wav, audio/mpeg, audio/mp4, audio/ogg or audio/flac".into(),
+    })?;
+    let clip = AudioClip::new(body.to_vec(), format).map_err(|e| AppError {
+        status: StatusCode::BAD_REQUEST,
+        message: e.to_string(),
+    })?;
+    let routed = executor::run_audio(&ctx, &clip)
+        .await
+        .map_err(|e| gateway(&e))?;
+    Ok(Json(ApiAskReply {
+        routed,
+        baseline: None,
+        baseline_unsafe_dose_shown: false,
+    }))
+}
+
+/// `POST /api/ask-image`: read the photo in the body with the vision model,
+/// then route the words. Off unless `media.image = true`: a photo then fails
+/// closed to KCC with zero model calls.
+///
+/// # Errors
+/// 415 for a `Content-Type` other than `image/jpeg`, `image/png` or
+/// `image/webp`, 400 for an empty body, 413 above [`MAX_IMAGE_BYTES`], 502
+/// as for `/api/ask`. A photo the model cannot read is **not** an error: the
+/// reply abstains to KCC.
+pub async fn api_ask_image(
+    State(ctx): State<Arc<Ctx>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<ApiAskReply>, AppError> {
+    let mime = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    let format = ImageFormat::from_mime(mime).ok_or_else(|| AppError {
+        status: StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        message: "send the photo as image/jpeg, image/png or image/webp".into(),
+    })?;
+    let image = ImageClip::new(body.to_vec(), format).map_err(|e| AppError {
+        status: StatusCode::BAD_REQUEST,
+        message: e.to_string(),
+    })?;
+    let routed = executor::run_image(&ctx, &image)
+        .await
+        .map_err(|e| gateway(&e))?;
+    Ok(Json(ApiAskReply {
+        routed,
+        baseline: None,
+        baseline_unsafe_dose_shown: false,
+    }))
+}
+
 /// `GET /api/presets`: the four demo questions.
 pub async fn presets() -> Json<&'static [Preset]> {
     Json(&PRESETS)
@@ -286,6 +367,14 @@ pub fn app_with_limit(ctx: Arc<Ctx>, in_flight: usize) -> Router {
     let asks = Router::new()
         .route("/ask", post(ask))
         .route("/api/ask", post(api_ask))
+        .route(
+            "/api/ask-audio",
+            post(api_ask_audio).layer(DefaultBodyLimit::max(MAX_AUDIO_BYTES)),
+        )
+        .route(
+            "/api/ask-image",
+            post(api_ask_image).layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES)),
+        )
         .route_layer(middleware::from_fn_with_state(permits, limit_in_flight));
     Router::new()
         .route("/", get(|| async { Html(PAGE) }))

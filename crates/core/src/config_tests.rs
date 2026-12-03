@@ -252,3 +252,63 @@ fn tier_base_url_must_be_http() {
     s.tiers.get_mut("T3").unwrap().base_url = Some("https://velona.in/v1".into());
     assert!(s.validate().is_ok());
 }
+
+fn three_tier_config() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config.three_tier.toml")
+}
+
+fn load_text(text: &str) -> Result<Settings, ConfigError> {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("c.toml");
+    std::fs::write(&p, text).unwrap();
+    load(&p, &PathBuf::from("/nonexistent.env"), &empty_env, false)
+}
+
+#[test]
+fn three_tier_config_loads_and_reads_named_keys() {
+    let env = |k: &str| match k {
+        "MISTRAL_API_KEY" => Some("m-key".to_string()),
+        "GEMINI_API_KEY" => Some("g-key".to_string()),
+        _ => None,
+    };
+    let s = load(
+        &three_tier_config(),
+        &PathBuf::from("/nonexistent.env"),
+        &env,
+        false,
+    )
+    .unwrap();
+    assert!(s.routing.three_tier && s.media.voice && s.media.image);
+    assert_eq!(s.routing.verifier, "GEMINI");
+    assert!(s.keys.by_env.contains_key("MISTRAL_API_KEY"));
+    assert!(s.keys.by_env.contains_key("GEMINI_API_KEY"));
+    assert!(!format!("{:?}", s.keys).contains("m-key"));
+    assert!(s.tier_for_model("gemini-3.5-flash-lite").is_some());
+}
+
+#[test]
+fn openai_tier_needs_base_url_and_key_name() {
+    let base = std::fs::read_to_string(real_config()).unwrap();
+    let text = format!(
+        "{base}\n[tiers.T2]\nprovider = \"openai\"\nmodel = \"m\"\nprice_in_per_1m_usd = 1.0\nprice_out_per_1m_usd = 1.0\nrequests_per_min = 1\ntokens_per_min = 1\nrequests_per_day = 1\n"
+    );
+    let err = load_text(&text).unwrap_err();
+    assert!(
+        err.to_string().contains("base_url and api_key_env"),
+        "{err}"
+    );
+}
+
+#[test]
+fn three_tier_without_t2_is_rejected() {
+    let base = std::fs::read_to_string(real_config()).unwrap();
+    let err = load_text(&format!("{base}\n[routing]\nthree_tier = true\n")).unwrap_err();
+    assert!(err.to_string().contains("T2"), "{err}");
+}
+
+#[test]
+fn image_without_vision_table_is_rejected() {
+    let base = std::fs::read_to_string(real_config()).unwrap();
+    let err = load_text(&format!("{base}\n[media]\nimage = true\n")).unwrap_err();
+    assert!(err.to_string().contains("[vision]"), "{err}");
+}

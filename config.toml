@@ -109,3 +109,10 @@ price_out_per_1m_usd = 3.744
 requests_per_min = 30
 tokens_per_min = 8000
 requests_per_day = 1000
+
+# Voice notes and photos are OFF by default: they fail closed to KCC with
+# zero model calls. To turn them on, and for the opt-in 3-tier ladder
+# ([routing] three_tier), see config.three_tier.toml.
+# [media]
+# voice = false
+# image = false
