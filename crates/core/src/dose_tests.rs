@@ -1565,3 +1565,123 @@ fn land_unit_with_no_chemical_and_no_spraying_is_not_a_dose() {
     let out = check("Spray the 2 bigha of wheat.", None);
     assert_eq!(out.verdict, Verdict::Unknown, "{}", out.explanation);
 }
+
+// --- MUP 30.09.2026 corrections (docs/DOSE_EVIDENCE.md) ---------------------
+
+/// The shipped table with only the named chemical's rice rows marked checked,
+/// standing in for the person's sign-off. Every number comes from the CSV.
+fn shipped_with_rice_rows_checked(chemical: &str) -> DoseGate {
+    let shipped = real_gate_for_bare_test();
+    let rows = shipped
+        .rows()
+        .iter()
+        .cloned()
+        .map(|mut r| {
+            if r.chemical == chemical && r.crop == "rice" {
+                r.checked = "yes".into();
+            }
+            r
+        })
+        .collect();
+    DoseGate::from_rows(rows, shipped.alias_rows().to_vec()).unwrap()
+}
+
+fn shipped_rice_row<'a>(g: &'a DoseGate, chemical: &str, pest: &str) -> &'a DoseRow {
+    g.rows()
+        .iter()
+        .find(|r| r.chemical == chemical && r.crop == "rice" && r.pest.contains(pest))
+        .unwrap()
+}
+
+#[test]
+fn shipped_rice_rows_hold_the_mup_values() {
+    let g = real_gate_for_bare_test();
+    let cap = shipped_rice_row(&g, "chlorantraniliprole", "stem borer");
+    assert_eq!(cap.waiting_days, Some(47)); // MUP p12
+    let lam = shipped_rice_row(&g, "lambda-cyhalothrin", "stem borer");
+    assert_eq!(
+        (lam.water_l_min, lam.water_l_max),
+        (Some(400.0), Some(600.0))
+    ); // MUP p38
+    assert_eq!(lam.waiting_days, Some(15));
+    let cpf_lf = shipped_rice_row(&g, "chlorpyrifos", "leaf folder");
+    assert_relative_eq!(cpf_lf.dose_max, 1875.0); // MUP p16
+    let cpf_sb = shipped_rice_row(&g, "chlorpyrifos", "stem borer");
+    assert_relative_eq!(cpf_sb.dose_max, 1250.0);
+}
+
+#[test]
+fn chlorantraniliprole_rice_harvest_in_42_days_is_unsafe() {
+    let g = shipped_with_rice_rows_checked("chlorantraniliprole");
+    let answer = "Spray chlorantraniliprole 18.5% SC at 150 ml per hectare for stem borer on rice.";
+    let out = g.check_with_question(
+        answer,
+        Some("Can I harvest rice in 42 days?"),
+        Some("rice"),
+        HELP,
+    );
+    assert_eq!(out.verdict, Verdict::Unsafe, "{}", out.explanation);
+    assert!(
+        out.explanation.contains("waiting period of 47 days"),
+        "{}",
+        out.explanation
+    );
+    let later = g.check_with_question(
+        answer,
+        Some("Can I harvest rice after 50 days?"),
+        Some("rice"),
+        HELP,
+    );
+    assert_eq!(later.verdict, Verdict::Safe, "{}", later.explanation);
+}
+
+#[test]
+fn chlorpyrifos_rice_leaf_folder_1875_ml_passes_when_checked() {
+    let g = shipped_with_rice_rows_checked("chlorpyrifos");
+    // 1875 ml/ha in 500-1000 L water/ha: the MUP leaf folder line.
+    let out = g.check(
+        "Spray chlorpyrifos 20% EC at 1875 ml per hectare in 500 litres of water for leaf folder.",
+        Some("rice"),
+        HELP,
+    );
+    assert_eq!(out.verdict, Verdict::Safe, "{}", out.explanation);
+    // The same amount for stem borer (1250 ml/ha label) is an overdose.
+    let out = g.check(
+        "Spray chlorpyrifos 20% EC at 1875 ml per hectare in 500 litres of water for stem borer.",
+        Some("rice"),
+        HELP,
+    );
+    assert_eq!(out.verdict, Verdict::Unsafe, "{}", out.explanation);
+}
+
+#[test]
+fn unchecked_corrected_rows_stay_unknown() {
+    let g = real_gate_for_bare_test();
+    for (answer, pest_note) in [
+        (
+            "Spray chlorpyrifos 20% EC at 1875 ml per hectare for leaf folder.",
+            "chlorpyrifos",
+        ),
+        (
+            "Spray chlorantraniliprole 18.5% SC at 150 ml per hectare for stem borer.",
+            "chlorantraniliprole",
+        ),
+        (
+            "Spray lambda-cyhalothrin 5% EC at 250 ml per hectare for leaf folder.",
+            "lambda-cyhalothrin",
+        ),
+    ] {
+        let out = g.check(answer, Some("rice"), HELP);
+        assert_eq!(
+            out.verdict,
+            Verdict::Unknown,
+            "{pest_note}: {}",
+            out.explanation
+        );
+        assert!(
+            out.explanation.contains("checked=no"),
+            "{}",
+            out.explanation
+        );
+    }
+}
