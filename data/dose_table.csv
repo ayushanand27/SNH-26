@@ -8,6 +8,7 @@
 # compared with the official CIB&RC "MUP (insecticide) as on 30.09.2026", page 36:
 # https://ppqs.gov.in/sites/default/files/MUP%20%28insecticide%29%20%2030.09.2026.pdf
 # Cotton matched. Fixed: rice water 500-1000 -> 500-700 L/ha; chilli 250 ml/ha in 500 L -> 125-250 ml/ha in 500-700 L.
+# 2026-12-03: chlorpyrifos, lambda-cyhalothrin and chlorantraniliprole rice rows corrected to MUP pp16/38/12 (docs/DOSE_EVIDENCE.md). Still checked=no.
 chemical,formulation,crop,pest,dose_min,dose_max,dose_unit,water_l_min,water_l_max,waiting_days,source_page,checked
 imidacloprid,17.8% SL,cotton,"aphids, jassids, thrips, whitefly",100,125,ml/ha,500,700,40,MUP 30.09.2026 p36,no
 imidacloprid,17.8% SL,rice,"brown plant hopper, white backed plant hopper, green leaf hopper",100,125,ml/ha,500,700,40,MUP 30.09.2026 p36,no
@@ -16,16 +17,17 @@ thiamethoxam,25% WG,rice,brown plant hopper,100,100,g/ha,500,500,14,unread,no
 thiamethoxam,25% WG,cotton,"aphids, jassids, whitefly",100,200,g/ha,500,500,30,unread,no
 lambda-cyhalothrin,5% EC,cotton,bollworms,500,500,ml/ha,400,600,15,unread,no
 lambda-cyhalothrin,5% EC,brinjal,shoot and fruit borer,300,300,ml/ha,400,600,4,unread,no
-lambda-cyhalothrin,5% EC,rice,"stem borer, leaf folder",250,250,ml/ha,500,500,21,unread,no
+lambda-cyhalothrin,5% EC,rice,"stem borer, leaf folder",250,250,ml/ha,400,600,15,MUP 30.09.2026 p38,no
 emamectin benzoate,5% SG,cotton,bollworms,190,220,g/ha,500,500,10,unread,no
 emamectin benzoate,5% SG,okra,shoot and fruit borer,135,170,g/ha,500,500,5,unread,no
 emamectin benzoate,5% SG,brinjal,shoot and fruit borer,200,200,g/ha,500,500,3,unread,no
 emamectin benzoate,5% SG,chilli,fruit borer,200,200,g/ha,500,500,3,unread,no
-chlorpyrifos,20% EC,rice,"stem borer, leaf folder",1250,1250,ml/ha,500,1000,30,unread,no
+chlorpyrifos,20% EC,rice,"gall midge, stem borer, whorl maggot",1250,1250,ml/ha,500,1000,30,MUP 30.09.2026 p16 (waiting days not in MUP),no
+chlorpyrifos,20% EC,rice,leaf folder,1875,1875,ml/ha,500,1000,30,MUP 30.09.2026 p16 (waiting days not in MUP),no
 dimethoate,30% EC,cotton,"aphids, jassids",660,660,ml/ha,500,1000,30,unread,no
 fipronil,5% SC,rice,stem borer,1000,1500,ml/ha,500,500,32,unread,no
 fipronil,5% SC,chilli,thrips,800,1000,ml/ha,500,500,7,unread,no
 fipronil,5% SC,cabbage,diamondback moth,800,1000,ml/ha,500,500,7,unread,no
-chlorantraniliprole,18.5% SC,rice,"stem borer, leaf folder",150,150,ml/ha,500,500,40,unread,no
+chlorantraniliprole,18.5% SC,rice,"stem borer, leaf folder",150,150,ml/ha,500,500,47,MUP 30.09.2026 p12,no
 chlorantraniliprole,18.5% SC,tomato,fruit borer,150,150,ml/ha,500,500,3,unread,no
 spinosad,45% SC,cotton,bollworms,165,220,ml/ha,500,500,7,unread,no
