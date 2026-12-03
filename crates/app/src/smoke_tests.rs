@@ -37,6 +37,8 @@ fn offline_ctx(with_gate: bool) -> Ctx {
         corpus: "none".into(),
         run_id: "smoke-test".into(),
         log: None,
+        stt: None,
+        vision: None,
     }
 }
 

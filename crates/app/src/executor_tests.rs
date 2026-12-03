@@ -36,6 +36,10 @@ fn offline_ctx() -> Ctx {
         corpus: "none".into(),
         run_id: "test".into(),
         log: None,
+        stt: Some(kisanroute_llm::whisper::SpeechToText::Mock(
+            kisanroute_llm::whisper::MockTranscriber::new(),
+        )),
+        vision: None,
     }
 }
 
@@ -570,12 +574,12 @@ fn deepseek_tier_with_a_key_is_routed_and_the_key_stays_hidden() {
 #[test]
 fn unknown_tier_provider_fails_at_start_up() {
     let mut settings = deepseek_t3_settings();
-    settings.tiers.get_mut("T3").unwrap().provider = "openai".into();
+    settings.tiers.get_mut("T3").unwrap().provider = "acme".into();
     settings.keys.groq = Some(kisanroute_llm::SecretString::from("g"));
     let err = Backend::new(Mode::Live, false, &settings, &|_| None)
         .err()
         .expect("an unknown provider must not start");
-    assert!(format!("{err:#}").contains("openai"), "{err:#}");
+    assert!(format!("{err:#}").contains("acme"), "{err:#}");
 }
 
 #[test]
@@ -666,4 +670,256 @@ async fn text_trace_carries_its_needs() {
     assert!(t.needs.verify && t.needs.tool && t.needs.retrieval);
     assert!(!t.needs.vision && !t.needs.audio);
     assert!((t.needs.budget_inr - ctx.settings.budget.max_inr_per_question).abs() < 1e-12);
+}
+
+// ---------------------------------------------------------------- voice, photo, 3-tier
+
+use kisanroute_llm::vision::{ImageClip, ImageFormat, MockDescriber, Vision};
+use kisanroute_llm::whisper::{AudioClip, AudioFormat, MockTranscriber, SpeechToText};
+
+fn voice(text: &[u8]) -> AudioClip {
+    AudioClip::new(text.to_vec(), AudioFormat::Wav).unwrap()
+}
+
+fn photo(text: &[u8]) -> ImageClip {
+    ImageClip::new(text.to_vec(), ImageFormat::Jpeg).unwrap()
+}
+
+/// The offline context with a mock vision model priced like T1, so the
+/// ledger has a real price for it.
+fn vision_ctx(mock: MockDescriber) -> Ctx {
+    let mut ctx = offline_ctx();
+    let mut v = ctx.settings.tiers["T1"].clone();
+    v.model = "mock-vision".into();
+    ctx.settings.vision = Some(v);
+    ctx.vision = Some(Vision::Mock {
+        mock,
+        model: "mock-vision".into(),
+    });
+    ctx
+}
+
+#[tokio::test]
+async fn voice_note_is_transcribed_then_routed_like_text() {
+    let ctx = offline_ctx();
+    let text = run(&ctx, DEMO_QUESTIONS[0]).await.unwrap();
+    let t = run_audio(&ctx, &voice(DEMO_QUESTIONS[0].as_bytes()))
+        .await
+        .unwrap();
+    assert_eq!(t.input, InputKind::Voice);
+    assert!(t.needs.audio && !t.needs.vision);
+    assert_eq!(t.question, DEMO_QUESTIONS[0]);
+    assert!(matches!(t.plan.nodes[0].kind, NodeKind::Transcribe { .. }));
+    let first = &t.events[0];
+    assert_eq!(first.step, "Transcribe whisper-large-v3-turbo");
+    assert_eq!(first.calls, 1);
+    // Billed the 10 s minimum: 10 / 3600 × 0.04 × 92.35 ≈ ₹0.0103.
+    assert!((first.inr - 10.0 / 3600.0 * 0.04 * ctx.settings.usd_to_inr).abs() < 1e-9);
+    // After the transcription, the same route and answer as typed text.
+    assert_eq!(t.estimate.route, text.estimate.route);
+    assert_eq!(t.answer, text.answer);
+    assert_eq!(t.calls, text.calls + 1);
+    assert!((t.total_inr - (text.total_inr + first.inr)).abs() < 1e-9);
+    assert_eq!(t.abstention, None);
+}
+
+#[tokio::test]
+async fn failed_transcription_abstains_with_no_answer_call() {
+    let mut ctx = offline_ctx();
+    ctx.stt = Some(SpeechToText::Mock(MockTranscriber::failing()));
+    let t = run_audio(&ctx, &voice(b"anything")).await.unwrap();
+    assert_eq!(t.answer, ctx.settings.helpline_text);
+    assert!(t.answer.contains("1800-180-1551"));
+    assert_eq!(t.calls, 1, "only the failed transcription");
+    assert_eq!(t.events.len(), 1);
+    assert!(t.events[0].note.starts_with("failed:"));
+    let a = t.abstention.unwrap();
+    assert_eq!(a.reason, AbstainReason::TranscriptionFailed);
+    assert_eq!(t.input, InputKind::Voice);
+}
+
+#[tokio::test]
+async fn silent_voice_note_abstains() {
+    let ctx = offline_ctx();
+    let t = run_audio(&ctx, &voice(b"   ")).await.unwrap();
+    assert_eq!(t.answer, ctx.settings.helpline_text);
+    assert!(t.events[0].note.contains("no speech heard"));
+    assert_eq!(
+        t.abstention.map(|a| a.reason),
+        Some(AbstainReason::TranscriptionFailed)
+    );
+}
+
+#[tokio::test]
+async fn voice_switched_off_fails_closed_with_zero_calls() {
+    let mut ctx = offline_ctx();
+    ctx.stt = None;
+    let t = run_audio(&ctx, &voice(DEMO_QUESTIONS[0].as_bytes()))
+        .await
+        .unwrap();
+    assert_eq!(t.calls, 0);
+    assert!(t.events.is_empty());
+    assert_eq!(
+        t.abstention.map(|a| a.reason),
+        Some(AbstainReason::UnsupportedInput)
+    );
+}
+
+#[tokio::test]
+async fn transcription_cost_counts_against_the_budget() {
+    let mut ctx = offline_ctx();
+    // Above the transcription (₹0.0103) but below it plus any answer call.
+    ctx.settings.budget.max_inr_per_question = 0.0104;
+    let t = run_audio(&ctx, &voice(DEMO_QUESTIONS[0].as_bytes()))
+        .await
+        .unwrap();
+    assert_eq!(t.calls, 1, "no answer call fits after the transcription");
+    assert!(t.events.iter().any(|e| e.step == "BudgetStop"));
+    assert!(t.total_inr <= 0.0104 + 1e-12);
+}
+
+#[tokio::test]
+async fn hinglish_voice_dose_question_still_hits_the_dose_gate() {
+    let ctx = offline_ctx();
+    let q = "Confidor kitna ml per litre dalna hai kapas me safed makhi ke liye?";
+    let t = run_audio(&ctx, &voice(q.as_bytes())).await.unwrap();
+    assert_eq!(t.estimate.route, Route::HighRisk);
+    assert!(t.events.iter().any(|e| e.step == "DoseGate"));
+}
+
+#[tokio::test]
+async fn photo_is_read_then_routed_through_the_dose_gate() {
+    let ctx = vision_ctx(MockDescriber::new());
+    let q = "My cotton has whitefly; label says Imidacloprid 17.8% SL. How many ml per litre?";
+    let t = run_image(&ctx, &photo(q.as_bytes())).await.unwrap();
+    assert_eq!(t.input, InputKind::Image);
+    assert!(t.needs.vision);
+    assert!(matches!(t.plan.nodes[0].kind, NodeKind::Describe { .. }));
+    let first = &t.events[0];
+    assert_eq!(first.step, "Describe mock-vision");
+    assert_eq!((first.tokens_in, first.tokens_out), (400, 25));
+    assert!(first.inr > 0.0);
+    assert_eq!(t.estimate.route, Route::HighRisk);
+    assert!(t.events.iter().any(|e| e.step == "DoseGate"));
+}
+
+#[tokio::test]
+async fn unreadable_or_failed_photo_abstains_to_kcc() {
+    for (ctx, img) in [
+        (vision_ctx(MockDescriber::new()), photo(b"UNREADABLE")),
+        (
+            vision_ctx(MockDescriber::failing()),
+            photo(&[0xff, 0xd8, 0xff]),
+        ),
+    ] {
+        let t = run_image(&ctx, &img).await.unwrap();
+        assert_eq!(t.answer, ctx.settings.helpline_text);
+        assert_eq!(t.calls, 1, "only the vision call");
+        assert_eq!(
+            t.abstention.map(|a| a.reason),
+            Some(AbstainReason::TranscriptionFailed)
+        );
+    }
+}
+
+#[tokio::test]
+async fn photo_switched_off_fails_closed_with_zero_calls() {
+    let ctx = offline_ctx();
+    assert!(ctx.vision.is_none());
+    let t = run_image(&ctx, &photo(b"cotton whitefly")).await.unwrap();
+    assert_eq!(t.calls, 0);
+    assert_eq!(
+        t.abstention.map(|a| a.reason),
+        Some(AbstainReason::UnsupportedInput)
+    );
+}
+
+/// Offline context on config.three_tier.toml, with a mock whose judges
+/// answer `judge`.
+fn three_tier_ctx(judge: &'static str) -> Ctx {
+    let mut ctx = offline_ctx();
+    ctx.settings = config::load(
+        &repo().join("config.three_tier.toml"),
+        &PathBuf::from("/nonexistent.env"),
+        &|_| None,
+        false,
+    )
+    .unwrap();
+    ctx.backend = Backend::with_mock(kisanroute_llm::MockClient::new(move |req| {
+        let content = if req.last_user_text().contains("Proposed answer") {
+            judge
+        } else {
+            "Sow wheat from late October to mid November in Punjab."
+        };
+        kisanroute_llm::ChatResponse {
+            content: content.into(),
+            tokens_in: 100,
+            tokens_out: 50,
+            tokens_reasoning: None,
+            ms: 1.0,
+            cached: false,
+        }
+    }));
+    ctx
+}
+
+#[tokio::test]
+async fn three_tier_easy_question_escalates_t1_to_t2_on_a_no() {
+    let ctx = three_tier_ctx("Wrong season.\nAnswer: B");
+    let t = run(&ctx, DEMO_QUESTIONS[0]).await.unwrap();
+    assert_eq!(t.estimate.route, Route::Easy);
+    assert_eq!(t.path, vec!["T1", "T2"]);
+    assert!(t.events.iter().any(|e| e.step == "Escalate → T2"));
+    assert!(t.escalated);
+}
+
+#[tokio::test]
+async fn three_tier_easy_question_stops_on_t1_when_the_check_agrees() {
+    let ctx = three_tier_ctx("Correct.\nAnswer: A");
+    let t = run(&ctx, DEMO_QUESTIONS[0]).await.unwrap();
+    assert_eq!(t.path, vec!["T1"]);
+    assert!(!t.escalated);
+}
+
+#[tokio::test]
+async fn three_tier_high_risk_uses_t3_the_gemini_judge_and_the_gate() {
+    let ctx = three_tier_ctx("Fine.\nAnswer: A");
+    let t = run(
+        &ctx,
+        "How many ml of imidacloprid per litre for cotton whitefly?",
+    )
+    .await
+    .unwrap();
+    assert_eq!(t.estimate.route, Route::HighRisk);
+    assert_eq!(t.path.first().map(String::as_str), Some("T3"));
+    assert!(t.events.iter().any(|e| e.step == "Verify GEMINI"));
+    let gemini = &ctx.settings.second_opinion["GEMINI"].model;
+    assert!(
+        t.events
+            .iter()
+            .any(|e| e.model.as_deref() == Some(gemini.as_str()))
+    );
+    // The gate still runs last, whatever the judge said.
+    let gate = t.events.iter().position(|e| e.step == "DoseGate").unwrap();
+    let verify = t
+        .events
+        .iter()
+        .position(|e| e.step == "Verify GEMINI")
+        .unwrap();
+    assert!(gate > verify);
+}
+
+#[tokio::test]
+async fn default_config_text_route_is_unchanged_by_the_new_code() {
+    // Flags off: T1 → T3 ladder, Easy = one T1 call, no media node.
+    let ctx = offline_ctx();
+    assert!(!ctx.settings.routing.three_tier);
+    let t = run(&ctx, DEMO_QUESTIONS[0]).await.unwrap();
+    assert_eq!(t.calls, 1);
+    assert_eq!(t.path, vec!["T1"]);
+    assert_eq!(t.input, InputKind::Text);
+    assert!(t.plan.nodes.iter().all(|n| !matches!(
+        n.kind,
+        NodeKind::Transcribe { .. } | NodeKind::Describe { .. }
+    )));
 }

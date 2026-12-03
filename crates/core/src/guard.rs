@@ -623,9 +623,12 @@ pub enum AbstainReason {
     /// The next model call could have pushed the question over its rupee
     /// budget, so it was not made (see [`crate::budget`]).
     Budget,
-    /// The input was a photo or voice note and no vision or speech model is
-    /// configured (see [`crate::needs`]); no model was called.
+    /// The input was a photo (no vision model is configured) or a voice note
+    /// with no audio attached (see [`crate::needs`]); no model was called.
     UnsupportedInput,
+    /// A voice note could not be turned into text (the speech model failed,
+    /// or heard nothing), so no answer model was called.
+    TranscriptionFailed,
 }
 
 /// The decision to show [`ABSTAIN_MESSAGE`] instead of the answer.

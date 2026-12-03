@@ -15,9 +15,12 @@
 //! | `budget_inr` | the hard per-question limit from `config.toml` |
 //! | `max_steps` | nodes in the plan (escalation adds at most one more model call) |
 //!
-//! KisanRoute has no vision or speech model configured, so a photo or voice
-//! note fails closed: [`Needs::unsupported`] gives the reason, the executor
-//! makes **zero** model calls and the farmer is sent to the Kisan Call Centre.
+//! KisanRoute has no vision model configured, so a photo fails closed:
+//! [`Needs::unsupported`] gives the reason, the executor makes **zero** model
+//! calls and the farmer is sent to the Kisan Call Centre. A voice note is
+//! answered only when its audio comes with it (`/api/ask-audio` or
+//! `ask --audio`): it is transcribed by Whisper, then routed like text. A
+//! `voice` input with no audio attached fails closed the same way as a photo.
 
 use std::str::FromStr;
 
@@ -104,7 +107,9 @@ impl Needs {
         if self.vision {
             Some("photo input needs a vision model, and none is configured")
         } else if self.audio {
-            Some("voice input needs a speech model, and none is configured")
+            Some(
+                "voice input needs the recording itself for speech-to-text; send it to /api/ask-audio",
+            )
         } else {
             None
         }

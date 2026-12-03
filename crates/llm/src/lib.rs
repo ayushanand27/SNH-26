@@ -23,6 +23,12 @@
 //!   wall-clock time.
 //! - [`MockClient`] stands in for all of it when there is no key or network.
 //!
+//! Voice notes go through [`whisper`] instead: [`SpeechToText`] turns a clip
+//! into text (Groq `whisper-large-v3-turbo`, or [`MockTranscriber`] offline),
+//! and the text then takes the normal routed path. Photos go through
+//! [`vision`] the same way, and [`OpenAiCompatClient`] serves any tier whose
+//! provider is an OpenAI-compatible server (Mistral, Gemini's OpenAI endpoint).
+//!
 //! # Failure modes this crate handles
 //! Failures we have seen in hosted LLM APIs, and what happens here:
 //!
@@ -52,6 +58,7 @@
 pub mod breaker;
 pub mod cache;
 pub mod client;
+pub mod compat;
 pub mod deepseek;
 pub mod error;
 pub mod gemini;
@@ -61,10 +68,13 @@ pub mod mock;
 pub mod router;
 pub mod types;
 mod util;
+pub mod vision;
+pub mod whisper;
 
 pub use crate::breaker::{CircuitBreaker, CircuitState};
 pub use crate::cache::CachedClient;
 pub use crate::client::LlmClient;
+pub use crate::compat::OpenAiCompatClient;
 pub use crate::deepseek::{DEEPSEEK_BASE_URL, DeepSeekClient};
 pub use crate::error::LlmError;
 pub use crate::gemini::{GEMINI_BASE_URL, GeminiClient};
@@ -73,6 +83,9 @@ pub use crate::limiter::RateLimited;
 pub use crate::mock::MockClient;
 pub use crate::router::{Provider, ProviderRouter};
 pub use crate::types::{ChatRequest, ChatResponse, Message};
+pub use crate::whisper::{
+    AudioClip, AudioFormat, MockTranscriber, SpeechToText, Transcription, WhisperClient,
+};
 /// The key type every client takes, re-exported so callers need no direct
 /// `secrecy` dependency.
 pub use secrecy::SecretString;

@@ -23,7 +23,7 @@ use anyhow::Context;
 use kisanroute_core::Settings;
 use kisanroute_llm::{
     CachedClient, ChatRequest, ChatResponse, CircuitBreaker, DeepSeekClient, GeminiClient,
-    GroqClient, LlmClient, MockClient, ProviderRouter, RateLimited,
+    GroqClient, LlmClient, MockClient, OpenAiCompatClient, ProviderRouter, RateLimited,
 };
 use secrecy::SecretString;
 use serde::Serialize;
@@ -41,6 +41,10 @@ pub enum Provider {
     Groq,
     /// DeepSeek cloud API (billed at `config.toml` prices).
     DeepSeek,
+    /// Any OpenAI-compatible API (provider `openai`: Mistral, Gemini...),
+    /// billed at `config.toml` prices.
+    #[serde(rename = "openai")]
+    OpenAi,
     /// Local Ollama server (₹0).
     Ollama,
     /// Offline canned answers (₹0 billed, but priced as Groq in the ledger so
@@ -54,6 +58,7 @@ impl Provider {
         match self {
             Self::Groq => "groq",
             Self::DeepSeek => "deepseek",
+            Self::OpenAi => "openai",
             Self::Ollama => "ollama",
             Self::Mock => "mock",
         }
@@ -95,6 +100,9 @@ struct Ollama {
 /// The cloud client stack: cache → breaker → limiter → provider router.
 type Cloud = CachedClient<CircuitBreaker<RateLimited<ProviderRouter>>>;
 
+/// One OpenAI-compatible tier's stack: cache → breaker → limiter → client.
+type Compat = CachedClient<CircuitBreaker<RateLimited<OpenAiCompatClient>>>;
+
 /// The model clients for one run.
 pub struct Backend {
     /// Hosted providers (Groq, optional DeepSeek); `None` offline or Ollama-only.
@@ -105,6 +113,8 @@ pub struct Backend {
     ollama: Option<Ollama>,
     /// Canned answers for `--offline`; never calls the network.
     mock: Option<MockClient>,
+    /// Provider-`openai` tiers by model id, each with its own key and URL.
+    compat: HashMap<String, Compat>,
 }
 
 impl Backend {
@@ -116,6 +126,7 @@ impl Backend {
             cloud: None,
             providers: HashMap::new(),
             ollama: None,
+            compat: HashMap::new(),
             mock: Some(mock),
         }
     }
@@ -146,6 +157,7 @@ impl Backend {
                 providers: HashMap::new(),
                 ollama: None,
                 mock: Some(MockClient::farmer_demo().with_sleep(sleep_mock)),
+                compat: HashMap::new(),
             });
         }
         let ollama = {
@@ -177,11 +189,21 @@ impl Backend {
         if mode == Mode::Live && cloud.is_none() {
             tracing::warn!("no cloud provider key set: every call goes to Ollama");
         }
+        let compat = if mode == Mode::Live {
+            build_compat(settings)?
+        } else {
+            HashMap::new()
+        };
+        let mut providers = providers;
+        for model in compat.keys() {
+            providers.insert(model.clone(), Provider::OpenAi);
+        }
         Ok(Self {
             cloud,
             providers,
             ollama,
             mock: None,
+            compat,
         })
     }
 
@@ -200,7 +222,11 @@ impl Backend {
             .as_ref()
             .map(|o| format!("Ollama {} at {}", o.model, o.host));
         let mut cloud: Vec<&str> = Vec::new();
-        for (name, p) in [("Groq", Provider::Groq), ("DeepSeek", Provider::DeepSeek)] {
+        for (name, p) in [
+            ("Groq", Provider::Groq),
+            ("DeepSeek", Provider::DeepSeek),
+            ("OpenAI-compatible", Provider::OpenAi),
+        ] {
             if self.providers.values().any(|v| *v == p) {
                 cloud.push(name);
             }
@@ -230,7 +256,21 @@ impl Backend {
             });
         }
         let mut errors = Vec::new();
-        if let (Some(cloud), Some(provider)) = (&self.cloud, self.provider_for(&req.model)) {
+        if let Some(c) = self.compat.get(&req.model) {
+            match c.chat(req).await {
+                Ok(resp) => {
+                    return Ok(Served {
+                        resp,
+                        provider: Provider::OpenAi,
+                        model: req.model.clone(),
+                    });
+                }
+                Err(e) => {
+                    tracing::warn!(model = %req.model, error = %e, "openai-compatible call failed, trying Ollama");
+                    errors.push(format!("openai: {e}"));
+                }
+            }
+        } else if let (Some(cloud), Some(provider)) = (&self.cloud, self.provider_for(&req.model)) {
             match cloud.chat(req).await {
                 Ok(resp) => {
                     return Ok(Served {
@@ -338,7 +378,7 @@ fn build_cloud(settings: &Settings) -> anyhow::Result<(Option<Cloud>, HashMap<St
         let provider = match t.provider.trim() {
             "groq" if groq.is_some() => Provider::Groq,
             // No Groq key: this tier is left to the Ollama fallback.
-            "groq" => continue,
+            "groq" | "openai" => continue,
             "deepseek" if deepseek.is_some() => Provider::DeepSeek,
             "deepseek" => anyhow::bail!(
                 "tier {name} uses provider deepseek, but DEEPSEEK_API_KEY is not set in .env or the environment"
@@ -358,6 +398,7 @@ fn build_cloud(settings: &Settings) -> anyhow::Result<(Option<Cloud>, HashMap<St
         let provider = match t.provider.trim() {
             "groq" if groq.is_some() => Provider::Groq,
             "deepseek" if deepseek.is_some() && t.base_url == ds_url => Provider::DeepSeek,
+            "openai" => continue,
             other => {
                 tracing::warn!(tier = %name, provider = %other, "second-opinion tier skipped: no key, or a deepseek base_url that differs from the ladder's");
                 continue;
@@ -380,6 +421,40 @@ fn build_cloud(settings: &Settings) -> anyhow::Result<(Option<Cloud>, HashMap<St
         settings.paths.cache_dir.clone(),
     );
     Ok((Some(cloud), providers))
+}
+
+/// Build a client stack for every provider-`openai` tier (ladder and second
+/// opinions) whose `api_key_env` key is loaded. A tier without its key is
+/// skipped with a warning: a call to it then fails (to Ollama or the KCC
+/// message), never to another model billed under its name.
+///
+/// # Errors
+/// Fails if a client cannot be built (bad `base_url`).
+fn build_compat(settings: &Settings) -> anyhow::Result<HashMap<String, Compat>> {
+    let mut out = HashMap::new();
+    for (name, t) in settings.tiers.iter().chain(&settings.second_opinion) {
+        if t.provider.trim() != "openai" || out.contains_key(&t.model) {
+            continue;
+        }
+        let (Some(url), Some(var)) = (&t.base_url, &t.api_key_env) else {
+            continue;
+        };
+        let Some(key) = settings.keys.by_env.get(var) else {
+            tracing::warn!(tier = %name, var = %var, "openai-compatible tier skipped: its key is not set");
+            continue;
+        };
+        let client = OpenAiCompatClient::new(key.clone(), url)
+            .with_context(|| format!("building the client for tier {name}"))?;
+        let rpm = HashMap::from([(t.model.clone(), t.requests_per_min)]);
+        out.insert(
+            t.model.clone(),
+            CachedClient::new(
+                CircuitBreaker::new(RateLimited::new(client, rpm)),
+                settings.paths.cache_dir.clone(),
+            ),
+        );
+    }
+    Ok(out)
 }
 
 /// Read a variable from the process environment, else from the `.env` file.

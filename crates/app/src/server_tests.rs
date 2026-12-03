@@ -32,6 +32,10 @@ fn offline_ctx() -> Arc<Ctx> {
         corpus: "none".into(),
         run_id: "test".into(),
         log: None,
+        stt: Some(kisanroute_llm::whisper::SpeechToText::Mock(
+            kisanroute_llm::whisper::MockTranscriber::new(),
+        )),
+        vision: None,
     })
 }
 
@@ -168,4 +172,55 @@ async fn ask_runs_when_a_slot_is_free() {
     )
     .await;
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+}
+
+fn ct(v: &str) -> axum::http::HeaderMap {
+    let mut h = axum::http::HeaderMap::new();
+    h.insert(axum::http::header::CONTENT_TYPE, v.parse().unwrap());
+    h
+}
+
+#[tokio::test]
+async fn audio_endpoint_transcribes_and_routes() {
+    let body = axum::body::Bytes::from_static(b"When should I sow wheat in Punjab?");
+    let r = api_ask_audio(State(offline_ctx()), ct("audio/webm;codecs=opus"), body)
+        .await
+        .ok()
+        .unwrap();
+    assert_eq!(r.routed.input, InputKind::Voice);
+    assert!(r.routed.events[0].step.starts_with("Transcribe"));
+    assert!(r.baseline.is_none());
+}
+
+#[tokio::test]
+async fn audio_endpoint_refuses_non_audio_and_empty_bodies() {
+    let e = api_ask_audio(State(offline_ctx()), ct("text/plain"), "hi".into())
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(e.status_code(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    let e = api_ask_audio(
+        State(offline_ctx()),
+        ct("audio/wav"),
+        axum::body::Bytes::new(),
+    )
+    .await
+    .err()
+    .unwrap();
+    assert_eq!(e.status_code(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn image_endpoint_without_vision_fails_closed() {
+    let r = api_ask_image(State(offline_ctx()), ct("image/jpeg"), "leaf".into())
+        .await
+        .ok()
+        .unwrap();
+    assert_eq!(r.routed.calls, 0);
+    assert_eq!(r.routed.input, InputKind::Image);
+    let e = api_ask_image(State(offline_ctx()), ct("audio/wav"), "x".into())
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(e.status_code(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
 }

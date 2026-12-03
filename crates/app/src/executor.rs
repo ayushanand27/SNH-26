@@ -75,6 +75,8 @@ use kisanroute_core::plan::{
     ESCALATION_RESERVE_CALLS, NodeKind, Plan, escalation_ladder, plan_for,
 };
 use kisanroute_core::safety::{evidence_confidence, final_confidence};
+use kisanroute_llm::vision::{ImageClip, Vision, is_unreadable};
+use kisanroute_llm::whisper::{AudioClip, MIN_BILLED_SECS, SpeechToText, WHISPER_MODEL};
 use kisanroute_llm::{ChatRequest, Message};
 use serde::Serialize;
 
@@ -124,6 +126,10 @@ pub struct Ctx {
     pub run_id: String,
     /// Optional JSONL call log.
     pub log: Option<Mutex<CallLog>>,
+    /// Speech to text for voice notes; `None` means voice notes fail closed.
+    pub stt: Option<SpeechToText>,
+    /// Vision model for photos; `None` means photos fail closed.
+    pub vision: Option<Vision>,
 }
 
 /// One executed step.
@@ -242,8 +248,7 @@ impl Ctx {
     /// Fails if `tier` is not in `config.toml`.
     fn model_for(&self, tier: &str) -> anyhow::Result<String> {
         self.settings
-            .tiers
-            .get(tier)
+            .any_tier(tier)
             .map(|t| t.model.clone())
             .with_context(|| format!("tier {tier} is not in config.toml"))
     }
@@ -285,12 +290,15 @@ impl Ctx {
         // the tier's rates.
         let usd = match served.provider {
             Provider::Ollama => 0.0,
-            Provider::Groq | Provider::DeepSeek | Provider::Mock => {
+            Provider::Groq | Provider::DeepSeek | Provider::OpenAi | Provider::Mock => {
                 cost_usd(&self.settings, &model, r.tokens_in, r.tokens_out)?
             }
         };
         if let Some(log) = &self.log
-            && matches!(served.provider, Provider::Groq | Provider::DeepSeek)
+            && matches!(
+                served.provider,
+                Provider::Groq | Provider::DeepSeek | Provider::OpenAi
+            )
         {
             let rec = CallRecord::new(
                 &self.settings,
@@ -534,6 +542,281 @@ pub async fn run_input(ctx: &Ctx, question: &str, kind: InputKind) -> anyhow::Re
     res.map(|t| with_budget(t, &ctx.settings))
 }
 
+/// Answer a recorded voice note: transcribe it, then route the words like
+/// a typed question.
+///
+/// The plan gets a [`NodeKind::Transcribe`] node in front (see
+/// [`Plan::with_transcribe`]) and the trace a `Transcribe` step with the
+/// speech model, audio length and its cost in rupees, which is charged to the
+/// question's budget before any answer call. This node and step appear only
+/// for voice input.
+///
+/// Fails closed to the Kisan Call Centre message, with zero answer-model
+/// calls, when no speech model is configured (no Groq key), the
+/// transcription fails, or it hears nothing
+/// ([`AbstainReason::TranscriptionFailed`]). The failure is still a
+/// `Transcribe` step in the trace, so the reason is visible.
+///
+/// # Errors
+/// As [`run`].
+pub async fn run_audio(ctx: &Ctx, clip: &AudioClip) -> anyhow::Result<Trace> {
+    let started = Instant::now();
+    let Some(stt) = &ctx.stt else {
+        return run_input(ctx, "", InputKind::Voice).await;
+    };
+    let provider = match stt {
+        SpeechToText::Groq(_) => Provider::Groq,
+        SpeechToText::Mock(_) => Provider::Mock,
+    };
+    let s = Instant::now();
+    let heard = stt.transcribe(clip).await;
+    let wall = elapsed_ms(s);
+    let pre = match heard {
+        Err(e) => {
+            tracing::warn!(error = %e, "voice note not transcribed; showing the KCC message");
+            PreStep::failed(
+                InputKind::Voice,
+                WHISPER_MODEL,
+                provider,
+                e.to_string(),
+                0.0,
+                wall,
+            )
+        }
+        Ok(h) => {
+            let inr = h.cost_usd() * ctx.settings.usd_to_inr;
+            let ms = if h.ms > 0.0 { h.ms } else { wall };
+            if h.text.is_empty() {
+                PreStep::failed(
+                    InputKind::Voice,
+                    &h.model,
+                    provider,
+                    "no speech heard".into(),
+                    inr,
+                    ms,
+                )
+            } else {
+                let lang = h
+                    .language
+                    .as_deref()
+                    .map(|l| format!(", language {l}"))
+                    .unwrap_or_default();
+                let note = format!(
+                    "{:.1} s of audio{lang} (billed {:.0} s at $0.04/h)",
+                    h.duration_secs,
+                    h.duration_secs.max(MIN_BILLED_SECS)
+                );
+                PreStep {
+                    kind: InputKind::Voice,
+                    model: h.model,
+                    provider,
+                    tokens: (0, 0),
+                    inr,
+                    ms,
+                    outcome: Ok((h.text, note)),
+                }
+            }
+        }
+    };
+    route_after(ctx, pre, started).await
+}
+
+/// Answer a photo: a vision model reads it into words (crop, symptoms,
+/// pest, label text), then the words are routed like a typed question, so
+/// the estimator, retrieval, verifier and dose gate all apply.
+///
+/// The plan gets a [`NodeKind::Describe`] node in front and the trace a
+/// `Describe` step with its tokens and cost (priced from `config.toml`'s
+/// `[vision]` table). Fails closed to KCC
+/// ([`AbstainReason::TranscriptionFailed`]) when no vision model is
+/// configured, the call fails, or the model says it cannot read the photo.
+///
+/// # Errors
+/// As [`run`].
+pub async fn run_image(ctx: &Ctx, image: &ImageClip) -> anyhow::Result<Trace> {
+    let started = Instant::now();
+    let Some(vision) = &ctx.vision else {
+        return run_input(ctx, "", InputKind::Image).await;
+    };
+    let provider = match vision {
+        Vision::Live { .. } => Provider::OpenAi,
+        Vision::Mock { .. } => Provider::Mock,
+    };
+    let model = vision.model().to_string();
+    let s = Instant::now();
+    let read = vision.describe(image).await;
+    let wall = elapsed_ms(s);
+    let pre = match read {
+        Err(e) => {
+            tracing::warn!(error = %e, "photo not read; showing the KCC message");
+            PreStep::failed(InputKind::Image, &model, provider, e.to_string(), 0.0, wall)
+        }
+        Ok(r) => {
+            let inr = cost_usd(&ctx.settings, &model, r.tokens_in, r.tokens_out)?
+                * ctx.settings.usd_to_inr;
+            let ms = if r.ms > 0.0 { r.ms } else { wall };
+            let text = r.content.trim().to_string();
+            let mut pre = if is_unreadable(&text) {
+                PreStep::failed(
+                    InputKind::Image,
+                    &model,
+                    provider,
+                    "the vision model could not read the photo".into(),
+                    inr,
+                    ms,
+                )
+            } else {
+                PreStep {
+                    kind: InputKind::Image,
+                    model: model.clone(),
+                    provider,
+                    tokens: (0, 0),
+                    inr,
+                    ms,
+                    outcome: Ok((text, "photo read into a question".into())),
+                }
+            };
+            pre.tokens = (r.tokens_in, r.tokens_out);
+            pre
+        }
+    };
+    route_after(ctx, pre, started).await
+}
+
+/// The result of reading a voice note or photo, before routing.
+struct PreStep {
+    kind: InputKind,
+    model: String,
+    provider: Provider,
+    tokens: (u64, u64),
+    inr: f64,
+    ms: f64,
+    /// `(text, note)` on success, the reason on failure.
+    outcome: Result<(String, String), String>,
+}
+
+impl PreStep {
+    fn failed(
+        kind: InputKind,
+        model: &str,
+        provider: Provider,
+        why: String,
+        inr: f64,
+        ms: f64,
+    ) -> Self {
+        Self {
+            kind,
+            model: model.to_string(),
+            provider,
+            tokens: (0, 0),
+            inr,
+            ms,
+            outcome: Err(why),
+        }
+    }
+
+    fn plan(&self, est: &Estimate, settings: &Settings) -> Plan {
+        let plan = plan_for(est, settings);
+        match self.kind {
+            InputKind::Image => plan.with_describe(&self.model, self.inr),
+            InputKind::Voice | InputKind::Text => plan.with_transcribe(&self.model, self.inr),
+        }
+    }
+
+    fn event(&self, plan: &Plan, note: String) -> TraceEvent {
+        TraceEvent {
+            node_id: plan.nodes.first().map_or(0, |n| n.id),
+            step: plan
+                .nodes
+                .first()
+                .map_or_else(|| self.model.clone(), |n| n.kind.label()),
+            tier: None,
+            provider: Some(self.provider),
+            model: Some(self.model.clone()),
+            calls: 1,
+            tokens_in: self.tokens.0,
+            tokens_out: self.tokens.1,
+            ms: self.ms,
+            inr: self.inr,
+            cached: false,
+            note,
+        }
+    }
+}
+
+/// Route the text a [`PreStep`] produced, or abstain to KCC if it failed.
+async fn route_after(ctx: &Ctx, pre: PreStep, started: Instant) -> anyhow::Result<Trace> {
+    let limit = ctx.settings.budget.max_inr_per_question;
+    let kind = pre.kind;
+    let tag = |mut t: Trace| {
+        t.input = kind;
+        t.needs = Needs::for_plan(kind, &t.plan, limit);
+        t.budget_limit_inr = t.budget_limit_inr.or(Some(limit));
+        t
+    };
+    let (text, note) = match &pre.outcome {
+        Ok(ok) => ok.clone(),
+        Err(why) => {
+            let est = estimate("");
+            let plan = pre.plan(&est, &ctx.settings);
+            let event = pre.event(&plan, format!("failed: {why}"));
+            let mut t = finish(
+                "",
+                "routed".into(),
+                est,
+                plan,
+                vec![event],
+                ctx.settings.helpline_text.clone(),
+                None,
+                Some(0.0),
+                false,
+                format!("abstained: {} failed ({why})", pre.model),
+                Vec::new(),
+                started,
+            );
+            t.abstention = Some(Abstention {
+                reason: AbstainReason::TranscriptionFailed,
+                message: ctx.settings.helpline_text.clone(),
+                detail: why.clone(),
+            });
+            return Ok(tag(t));
+        }
+    };
+    let est = estimate(&text);
+    let plan = pre.plan(&est, &ctx.settings);
+    let event = pre.event(&plan, note);
+    let res = match run_plan_from(
+        ctx,
+        &text,
+        est.clone(),
+        plan.clone(),
+        "routed",
+        vec![event.clone()],
+    )
+    .await
+    {
+        Err(e) if e.downcast_ref::<NoProvider>().is_some() => {
+            tracing::warn!(error = %e, "no model reachable; showing the KCC message");
+            Ok(finish(
+                &text,
+                "routed".into(),
+                est,
+                plan,
+                vec![event],
+                NO_PROVIDER_MESSAGE.into(),
+                None,
+                Some(0.0),
+                false,
+                "no model reachable".into(),
+                Vec::new(),
+                started,
+            ))
+        }
+        other => other,
+    };
+    res.map(tag)
+}
+
 /// The like-for-like fixed baseline: the HighRisk graph (retrieve, T3 answer,
 /// verify, dose gate) for **every** question, whatever its risk.
 ///
@@ -559,6 +842,20 @@ async fn run_plan(
     plan: Plan,
     policy: &str,
 ) -> anyhow::Result<Trace> {
+    run_plan_from(ctx, question, est, plan, policy, Vec::new()).await
+}
+
+/// [`run_plan`] after steps that already ran (`pre`, e.g. a transcription):
+/// their events open the trace and their cost is charged to the question's
+/// budget before the first model call.
+async fn run_plan_from(
+    ctx: &Ctx,
+    question: &str,
+    est: Estimate,
+    plan: Plan,
+    policy: &str,
+    pre: Vec<TraceEvent>,
+) -> anyhow::Result<Trace> {
     let started = Instant::now();
     // Input guardrail first: a refused question costs no model call.
     let checked = check_input(question);
@@ -568,7 +865,7 @@ async fn run_plan(
             policy.to_string(),
             est,
             plan,
-            Vec::new(),
+            pre,
             message,
             None,
             None,
@@ -586,6 +883,10 @@ async fn run_plan(
     let order = plan.topo_order()?;
 
     let mut t = Totals::new(&ctx.settings);
+    for e in pre {
+        t.budget.charge(e.inr);
+        t.events.push(e);
+    }
     let mut passages: Vec<Hit> = Vec::new();
     let mut answer = String::new();
     let mut answer_tier = String::new();
@@ -815,6 +1116,9 @@ async fn run_plan(
                 NodeKind::Stop => {
                     t.push_tool(id, node.kind.label(), 0.0, stop_reason.clone());
                 }
+                // Already run by `run_audio` before the walk; its event is
+                // in `t.events`.
+                NodeKind::Transcribe { .. } | NodeKind::Describe { .. } => {}
             }
         }
         Ok(())
@@ -1163,9 +1467,10 @@ fn finish(
     started: Instant,
 ) -> Trace {
     let needs = Needs::for_plan(InputKind::Text, &plan, 0.0);
-    let total_inr = events.iter().map(|e| e.inr).sum();
+    // `+ 0.0` turns the empty sum's -0.0 into 0.0, so no "₹-0" is shown.
+    let total_inr = events.iter().map(|e| e.inr).sum::<f64>() + 0.0;
     let calls = events.iter().map(|e| e.calls).sum();
-    let total_ms = events.iter().map(|e| e.ms).sum();
+    let total_ms = events.iter().map(|e| e.ms).sum::<f64>() + 0.0;
     Trace {
         question: question.to_string(),
         policy,
