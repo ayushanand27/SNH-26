@@ -1282,3 +1282,102 @@ fn harvest_asked_but_label_has_no_waiting_days_is_unknown() {
         out.explanation
     );
 }
+
+// --- Bare amounts in worked arithmetic (cap = label's one-hectare maximum) ---
+
+#[test]
+fn tank_mix_arithmetic_in_a_second_sentence_is_not_blocked() {
+    // 0.2 ml/L is checked (100–140 ml/ha, Safe); "3 ml" is 0.2 × 15, a
+    // tank total with no basis of its own, below the 125 ml one-hectare max.
+    let out = gate().check(
+        "Imidacloprid 17.8% SL on cotton for aphids: 0.2 ml per litre of water. A 15 litre tank then needs 0.2 × 15 = 3 ml.",
+        Some("cotton"),
+        HELP,
+    );
+    assert_eq!(out.verdict, Verdict::Safe, "{}", out.explanation);
+    assert!(out.explanation.contains("skipped"), "{}", out.explanation);
+    assert!(out.shown_answer.contains("3 ml"), "{}", out.shown_answer);
+}
+
+#[test]
+fn per_acre_dose_with_a_total_in_the_next_sentence_is_not_blocked() {
+    // 40 ml/acre × 2.471 = 98.84 ml/ha, inside 100 × 0.9 .. 125 × 1.1.
+    // "Total 80 ml" for two acres is arithmetic and below 125 ml.
+    let out = gate().check(
+        "Spray imidacloprid 17.8% SL at 40 ml per acre on cotton for aphids. For 2 acres the total is 80 ml.",
+        Some("cotton"),
+        HELP,
+    );
+    assert_eq!(out.verdict, Verdict::Safe, "{}", out.explanation);
+}
+
+#[test]
+fn bare_total_above_the_one_hectare_maximum_still_blocks() {
+    // 300 ml has no basis and is above the 125 ml/ha label maximum: it could
+    // be a five-acre total or an overdose, so the gate does not guess.
+    let out = gate().check(
+        "Spray imidacloprid 17.8% SL at 50 ml per acre on cotton for aphids. For your field the total is 300 ml.",
+        Some("cotton"),
+        HELP,
+    );
+    assert_eq!(out.verdict, Verdict::Unknown, "{}", out.explanation);
+    assert!(
+        out.explanation.contains("one-hectare maximum"),
+        "{}",
+        out.explanation
+    );
+    assert!(!out.shown_answer.contains("300 ml"), "{}", out.shown_answer);
+    assert!(out.shown_answer.contains(HELP));
+}
+
+#[test]
+fn bare_amount_above_the_maximum_blocks_even_in_the_dose_sentence() {
+    // Same sentence as a based dose, but 500 ml is 4× the label maximum.
+    let out = gate().check(
+        "Imidacloprid 17.8% SL on cotton for aphids at 110 ml per hectare, or 500 ml if bad.",
+        Some("cotton"),
+        HELP,
+    );
+    assert_eq!(out.verdict, Verdict::Unknown, "{}", out.explanation);
+}
+
+#[test]
+fn bare_amount_without_arithmetic_in_another_sentence_still_blocks() {
+    // "Mix 100 ml" reads as a new instruction, not working: no basis → Unknown.
+    let out = gate().check(
+        "Imidacloprid 17.8% SL on cotton for aphids at 110 ml per hectare. Mix 100 ml of imidacloprid.",
+        Some("cotton"),
+        HELP,
+    );
+    assert_eq!(out.verdict, Verdict::Unknown, "{}", out.explanation);
+}
+
+#[test]
+fn bare_amount_with_no_based_dose_anywhere_still_blocks() {
+    // Arithmetic words but nothing with a basis to anchor it.
+    let out = gate().check(
+        "Imidacloprid 17.8% SL on cotton for aphids: total 80 ml.",
+        Some("cotton"),
+        HELP,
+    );
+    assert_eq!(out.verdict, Verdict::Unknown, "{}", out.explanation);
+}
+
+#[test]
+fn bare_mass_amount_against_a_volume_label_has_no_cap_and_blocks() {
+    // The label is in ml/ha; "80 g" cannot be capped, so it is not skipped.
+    let out = gate().check(
+        "Imidacloprid 17.8% SL on cotton for aphids at 110 ml per hectare. For 2 acres the total is 80 g.",
+        Some("cotton"),
+        HELP,
+    );
+    assert_eq!(out.verdict, Verdict::Unknown, "{}", out.explanation);
+}
+
+#[test]
+fn arithmetic_markers_are_recognised() {
+    assert!(reads_as_arithmetic("0.2 × 15 = 3 ml"));
+    assert!(reads_as_arithmetic("For 2 acres the total is 80 ml."));
+    assert!(reads_as_arithmetic("per 15 L tank, 3 ml"));
+    assert!(!reads_as_arithmetic("Mix 100 ml of imidacloprid."));
+}

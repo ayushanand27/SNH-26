@@ -528,6 +528,11 @@ static VOL_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
     .ok()
 });
 
+/// A container word right after a litre amount: "15 litre tank", "16 L knapsack".
+static CONTAINER_AFTER_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(r"^\s*-?\s*(?:tanki|tanks|tank|pumps|pump|knapsack|sprayer|drum|bucket|टंकी|पंप)").ok()
+});
+
 /// "of water", "पानी में" after a litre amount.
 static WATER_RE: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"^\s*(?:of\s+)?(?:water|pani|paani|पानी)(?:\s*(?:में|mein))?").ok());
@@ -928,12 +933,16 @@ fn find_amounts(text: &str) -> Vec<Amount> {
         let is_granule = original_unit == "G" && hi <= 20.0;
         let rest = lower.get(m.end()..).unwrap_or("");
         // A litre amount is spray water or a container size, not a dose, when it is
-        // large, followed by "of water", or preceded by "per"/"in" ("per 15 litre tank").
+        // large, followed by "of water" or a container word ("a 15 litre tank"),
+        // or preceded by "per"/"in" ("per 15 litre tank").
         let before_text = lower.get(..m.start()).unwrap_or("");
         let is_water = kind == Kind::Volume
             && scale > 1.0
             && (hi >= MAX_PESTICIDE_LITRES
                 || WATER_RE.as_ref().is_some_and(|r| r.is_match(rest))
+                || CONTAINER_AFTER_RE
+                    .as_ref()
+                    .is_some_and(|r| r.is_match(rest))
                 || CONTAINER_BEFORE_RE
                     .as_ref()
                     .is_some_and(|r| r.is_match(before_text)));
@@ -1331,6 +1340,22 @@ impl Judged {
     }
 }
 
+/// "=", "×", "÷", "total", "that is", "tank", "acre" ...: a sentence that
+/// works a dose out rather than stating a new one.
+static ARITHMETIC_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)=|×|÷|\*|→|[0-9]\s*x\s*[0-9]|\b(?:total|totals|altogether|that is|that's|i\.e\.|means|so|which is|works out|comes to|tank|tanks|knapsack|sprayer|pump|acre|acres|hectare|hectares|ha|litre|litres|liter|liters)\b|कुल|टंकी|एकड़",
+    )
+    .ok()
+});
+
+/// True if `sentence` shows worked arithmetic or a tank / area context.
+fn reads_as_arithmetic(sentence: &str) -> bool {
+    ARITHMETIC_RE
+        .as_ref()
+        .is_some_and(|re| re.is_match(sentence))
+}
+
 // ---------------------------------------------------------------------------
 // The gate
 // ---------------------------------------------------------------------------
@@ -1541,24 +1566,62 @@ impl DoseGate {
             if !chems.iter().any(inside) && not_pest.iter().any(inside) {
                 continue;
             }
-            // A bare amount ("100 ml") in a sentence that also states a dose
-            // with a basis ("100-125 ml per hectare") is part of that dose's
-            // wording or arithmetic. The amount with the basis is checked;
-            // the bare one is skipped instead of blocking the whole answer.
-            // A bare amount alone in its sentence is still Unknown (blocked).
-            if is_bare(a)
-                && amounts
-                    .iter()
-                    .any(|o| !is_bare(o) && sentence_of(o.start, o.end) == sentence)
-            {
-                notes.push(format!(
-                    "\"{}\": no basis, but its sentence states one → skipped",
-                    answer.get(a.start..a.end).unwrap_or("").trim()
-                ));
-                continue;
-            }
             let chem = nearest(&chems, a.start);
             let crop = crop_near(a.start);
+            // A bare amount ("100 ml") is often the answer's own arithmetic
+            // around a dose that does have a basis ("0.2 ml per litre, so
+            // 3 ml for a 15 L tank"). The amount with the basis is checked;
+            // the bare one is skipped instead of blocking the whole answer
+            // when either (a) its sentence also states a dose with a basis,
+            // or (b) another sentence does and this one reads as worked
+            // arithmetic (`=`, `×`, "total", "tank", ...). In both cases it is
+            // skipped only if it is no more than the label's largest dose for
+            // one hectare (`max dose_max` for that chemical and crop); a
+            // larger bare amount could be a whole-field total or an overdose
+            // and stays Unknown. With no label row to cap it, only case (a)
+            // is skipped. Anything else bare is still Unknown (blocked).
+            if is_bare(a) {
+                let raw = answer.get(a.start..a.end).unwrap_or("").trim();
+                let same_sentence = amounts
+                    .iter()
+                    .any(|o| !is_bare(o) && sentence_of(o.start, o.end) == sentence);
+                let elsewhere = amounts.iter().any(|o| !is_bare(o));
+                let worked = answer
+                    .get(sentence.0..sentence.1)
+                    .is_some_and(reads_as_arithmetic);
+                let cap = match (chem, crop.as_deref()) {
+                    (Some(c), Some(cr)) => self.one_hectare_cap(&c.value, cr, a.kind),
+                    _ => None,
+                };
+                let amount = a.hi * a.scale;
+                match cap {
+                    Some(max) if amount > max => {
+                        verdict = verdict.worst(Verdict::Unknown);
+                        notes.push(format!(
+                            "\"{raw}\": no basis and {} {} is above the label's one-hectare maximum of {} {} → UNKNOWN",
+                            num_text(amount),
+                            a.kind.base_unit(),
+                            num_text(max),
+                            a.kind.base_unit()
+                        ));
+                        cut.push((a.start, a.end));
+                        continue;
+                    }
+                    Some(_) if same_sentence || (elsewhere && worked) => {
+                        notes.push(format!(
+                            "\"{raw}\": no basis, worked arithmetic within the one-hectare label maximum → skipped"
+                        ));
+                        continue;
+                    }
+                    None if same_sentence => {
+                        notes.push(format!(
+                            "\"{raw}\": no basis, but its sentence states one → skipped"
+                        ));
+                        continue;
+                    }
+                    Some(_) | None => {}
+                }
+            }
             let pest = nearest(&pests, a.start);
             let judged = self.judge(a, chem, crop.as_deref(), &forms, pest, harvest_days);
             verdict = verdict.worst(judged.verdict);
@@ -1674,6 +1737,20 @@ impl DoseGate {
                 "{chemical} on {crop}: harvest in {h} days is less than waiting period of {w} days → UNSAFE"
             )
         })
+    }
+
+    /// The largest label dose for one hectare (`max dose_max`, in ml or g)
+    /// over every row for `chemical` on `crop` in the unit kind of `kind`.
+    ///
+    /// `None` when no such row exists. Example: imidacloprid on cotton,
+    /// rows 100–125 ml/ha → `Some(125.0)` for a volume amount, `None` for grams.
+    fn one_hectare_cap(&self, chemical: &str, crop: &str, kind: Kind) -> Option<f64> {
+        self.rows
+            .iter()
+            .filter(|r| r.chemical == chemical && r.crop == crop)
+            .filter(|r| r.dose_unit.starts_with('g') == (kind == Kind::Mass))
+            .map(|r| r.dose_max)
+            .reduce(f64::max)
     }
 
     /// The verdict for one amount. See [`DoseGate::check`] for the steps.
