@@ -76,12 +76,12 @@ const STOPWORDS: [&str; 44] = [
     "when", "which", "with",
 ];
 
-/// One search result.
 /// Characters of a query that [`Bm25Index::search`] reads.
 pub const MAX_QUERY_CHARS: usize = 4_000;
-/// Distinct-or-not words of a query that [`Bm25Index::search`] scores.
+/// Query words (in order, repeats included) that [`Bm25Index::search`] reads.
 pub const MAX_QUERY_WORDS: usize = 256;
 
+/// One search result.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Hit {
     /// Id of the matching [`Doc`].
