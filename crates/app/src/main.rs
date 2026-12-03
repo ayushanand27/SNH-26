@@ -10,7 +10,7 @@
 //!   BhashaBench-Krishi replay, routed against fixed pipelines.
 //! - `smoke`: one live call per tier to check the key and model ids; with
 //!   `--offline`, deterministic end-to-end assertions instead (see `smoke.rs`).
-//! - `serve [--port 8080] [--offline | --ollama]`: the dashboard (`GET /`),
+//! - `serve [--host 127.0.0.1] [--port 8080] [--offline | --ollama]`: the dashboard (`GET /`),
 //!   `POST /api/ask` (routed + optional fixed T3), `GET /api/presets`, `POST /ask`.
 //! - `prep`, `run-tiers --split dev|test`: build the MCQ split and store
 //!   every tier's answers for `eval --mcq`.
@@ -135,7 +135,11 @@ enum Cmd {
     Smoke,
     /// Serve the dashboard, `POST /api/ask`, `GET /api/presets` and `POST /ask`.
     Serve {
-        /// Port on 127.0.0.1.
+        /// Address to bind. Keep 127.0.0.1 for a local demo; a container
+        /// needs 0.0.0.0 (set KISANROUTE_API_TOKEN when it is public).
+        #[arg(long, default_value = "127.0.0.1")]
+        host: std::net::IpAddr,
+        /// Port to listen on.
         #[arg(long, default_value_t = 8080)]
         port: u16,
     },
@@ -352,7 +356,9 @@ async fn main() -> anyhow::Result<()> {
             }
         }
         Cmd::Smoke => smoke(&ctx).await?,
-        Cmd::Serve { port } => server::serve(ctx, port).await?,
+        Cmd::Serve { host, port } => {
+            server::serve(ctx, host, port, server::token_from_env()).await?;
+        }
         Cmd::Prep { dev, test } => mcq::prep(&ctx, dev, test)?,
         Cmd::MakeSplit {
             test,

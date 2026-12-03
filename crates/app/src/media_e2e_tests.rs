@@ -99,7 +99,7 @@ async fn send(
         .unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        let _ = axum::serve(listener, app(ctx)).await;
+        let _ = axum::serve(listener, app_with(ctx, MAX_IN_FLIGHT, None)).await;
     });
     let req = format!(
         "{method} {path} HTTP/1.1\r\nHost: localhost\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",

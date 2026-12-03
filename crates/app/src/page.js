@@ -105,11 +105,15 @@ function eventsCard(t){
 async function run(){
   const o=$('out'),go=$('go');go.disabled=true;o.innerHTML='<div class="card grid">Routing…</div>';
   try{
+    const auth={};let tok=null;try{tok=sessionStorage.getItem('kr_token');}catch(_){}
+    if(tok)auth['Authorization']='Bearer '+tok;
     const f=$('media').files&&$('media').files[0];
     const r=(kind!=='text'&&f)
-      ?await fetch((kind==='voice'?'/api/ask-audio':'/api/ask-image')+'?policy='+encodeURIComponent(policy),{method:'POST',headers:{'Content-Type':f.type||'application/octet-stream'},body:f})
-      :await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:$('q').value,input:kind,compare_baseline:$('cmp').checked,policy:policy})});
+      ?await fetch((kind==='voice'?'/api/ask-audio':'/api/ask-image')+'?policy='+encodeURIComponent(policy),{method:'POST',headers:Object.assign({'Content-Type':f.type||'application/octet-stream'},auth),body:f})
+      :await fetch('/api/ask',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},auth),body:JSON.stringify({question:$('q').value,input:kind,compare_baseline:$('cmp').checked,policy:policy})});
     const d=await r.json();
+    if(r.status===401){const t=window.prompt('This server needs an access token');if(t){try{sessionStorage.setItem('kr_token',t.trim());}catch(_){}}
+      o.innerHTML='<div class="card err grid">'+esc(d.error)+(t?' Token saved for this tab; ask again.':'')+'</div>';return;}
     if(!r.ok){o.innerHTML='<div class="card err grid">'+esc(d.error)+'</div>';return;}
     const t=d.routed;
     o.innerHTML='<div class="grid g2">'+estimatorCard(t)+gateCard(t)+'</div><div class="grid">'+dagCard(t)+

@@ -9,6 +9,10 @@ use super::*;
 use crate::backend::{Backend, Mode};
 
 fn offline_ctx() -> Arc<Ctx> {
+    Arc::new(offline_ctx_owned())
+}
+
+fn offline_ctx_owned() -> Ctx {
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let settings = config::load(
         &repo.join("config.toml"),
@@ -24,7 +28,7 @@ fn offline_ctx() -> Arc<Ctx> {
     )
     .and_then(|g| kisanroute_core::safety::verified_only(&g))
     .ok();
-    Arc::new(Ctx {
+    Ctx {
         settings,
         backend,
         gate,
@@ -37,7 +41,7 @@ fn offline_ctx() -> Arc<Ctx> {
         )),
         vision: None,
         calibrated: Err("not configured in this test".into()),
-    })
+    }
 }
 
 async fn ask_api(question: &str, input: InputKind, compare: bool) -> Result<ApiAskReply, AppError> {
@@ -97,15 +101,20 @@ async fn empty_text_question_is_a_bad_request() {
     assert_eq!(err.status_code(), StatusCode::BAD_REQUEST);
 }
 
-/// Serve `app_with_limit(ctx, in_flight)` on an ephemeral port and send one
+/// Serve `app_with(ctx, in_flight, None)` on an ephemeral port and send one
 /// raw HTTP/1.1 request; returns the full response text (headers + body).
 async fn http(in_flight: usize, request: String) -> String {
+    http_with(in_flight, None, request).await
+}
+
+/// As [`http`], with an optional API token.
+async fn http_with(in_flight: usize, token: Option<&str>, request: String) -> String {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
         .await
         .unwrap();
     let addr = listener.local_addr().unwrap();
-    let app = app_with_limit(offline_ctx(), in_flight);
+    let app = app_with(offline_ctx(), in_flight, token.map(Arc::from));
     tokio::spawn(async move {
         let _ = axum::serve(listener, app).await;
     });
@@ -255,4 +264,125 @@ async fn image_endpoint_without_vision_fails_closed() {
     .err()
     .unwrap();
     assert_eq!(e.status_code(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+}
+
+fn post_auth(path: &str, body: &str, auth: &str) -> String {
+    format!(
+        "POST {path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: {auth}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+const WHEAT: &str = r#"{"question":"When to sow wheat?"}"#;
+
+#[tokio::test]
+async fn token_set_refuses_missing_and_wrong_tokens_with_401() {
+    let r = http_with(1, Some("s3cret"), post_req("/api/ask", WHEAT)).await;
+    assert!(r.starts_with("HTTP/1.1 401"), "{r}");
+    assert!(r.to_ascii_lowercase().contains("www-authenticate: bearer"));
+    for bad in [
+        "Bearer s3creT",
+        "Bearer s3cret2",
+        "Bearer ",
+        "s3cret",
+        "Basic s3cret",
+    ] {
+        let r = http_with(1, Some("s3cret"), post_auth("/api/ask", WHEAT, bad)).await;
+        assert!(r.starts_with("HTTP/1.1 401"), "{bad}: {r}");
+    }
+    // Every POST endpoint is guarded, not only /api/ask.
+    for path in ["/ask", "/api/ask-audio", "/api/ask-image"] {
+        let r = http_with(1, Some("s3cret"), post_req(path, WHEAT)).await;
+        assert!(r.starts_with("HTTP/1.1 401"), "{path}: {r}");
+    }
+}
+
+#[tokio::test]
+async fn token_set_accepts_the_right_bearer_token() {
+    let r = http_with(
+        1,
+        Some("s3cret"),
+        post_auth("/api/ask", WHEAT, "Bearer s3cret"),
+    )
+    .await;
+    assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+}
+
+#[tokio::test]
+async fn token_is_checked_before_an_ask_slot_is_taken() {
+    // No slot free: a tokenless request is 401, not 503.
+    let r = http_with(0, Some("s3cret"), post_req("/api/ask", WHEAT)).await;
+    assert!(r.starts_with("HTTP/1.1 401"), "{r}");
+    let r = http_with(
+        0,
+        Some("s3cret"),
+        post_auth("/api/ask", WHEAT, "Bearer s3cret"),
+    )
+    .await;
+    assert!(r.starts_with("HTTP/1.1 503"), "{r}");
+}
+
+#[tokio::test]
+async fn token_set_leaves_get_routes_open() {
+    for path in ["/", "/health", "/api/presets", "/app.js"] {
+        let r = http_with(1, Some("s3cret"), get_req(path)).await;
+        assert!(r.starts_with("HTTP/1.1 200"), "{path}: {r}");
+    }
+}
+
+#[tokio::test]
+async fn no_token_means_no_auth() {
+    let r = http_with(1, None, post_req("/api/ask", WHEAT)).await;
+    assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+}
+
+#[test]
+fn blank_token_env_counts_as_unset() {
+    assert!(token_from(None).is_none());
+    assert!(token_from(Some("   ".into())).is_none());
+    assert_eq!(token_from(Some(" abc \n".into())).as_deref(), Some("abc"));
+}
+
+#[test]
+fn constant_time_eq_matches_plain_equality() {
+    assert!(constant_time_eq(b"abc", b"abc"));
+    assert!(!constant_time_eq(b"abc", b"abd"));
+    assert!(!constant_time_eq(b"abc", b"ab"));
+    assert!(constant_time_eq(b"", b""));
+}
+
+#[test]
+fn public_bind_without_token_warns_loopback_or_token_does_not() {
+    let any: IpAddr = "0.0.0.0".parse().unwrap();
+    let lo: IpAddr = "127.0.0.1".parse().unwrap();
+    let lo6: IpAddr = "::1".parse().unwrap();
+    let w = exposure_warning(any, false).unwrap();
+    assert!(w.contains("WARNING") && w.contains(TOKEN_ENV), "{w}");
+    assert!(exposure_warning(any, true).is_none());
+    assert!(exposure_warning(lo, false).is_none());
+    assert!(exposure_warning(lo6, false).is_none());
+}
+
+#[tokio::test]
+async fn serve_binds_the_given_host() {
+    // Bind a free port first to learn one, then let serve() take it.
+    let probe = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = probe.local_addr().unwrap().port();
+    drop(probe);
+    let ctx = offline_ctx_owned();
+    let host: IpAddr = "127.0.0.1".parse().unwrap();
+    let task = tokio::spawn(async move { serve(ctx, host, port, None).await });
+    let mut ok = false;
+    for _ in 0..50 {
+        if tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .is_ok()
+        {
+            ok = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    task.abort();
+    assert!(ok, "serve did not listen on 127.0.0.1:{port}");
 }

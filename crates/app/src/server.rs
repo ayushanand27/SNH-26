@@ -27,7 +27,12 @@
 //! Ctrl-C shuts the server down gracefully.
 //!
 //! # Hardening
-//! - Binds `127.0.0.1` only (no LAN exposure, no auth needed for a local demo).
+//! - Binds `127.0.0.1` by default; `serve --host <addr>` changes that (a
+//!   container needs `0.0.0.0`). A non-loopback bind without
+//!   `KISANROUTE_API_TOKEN` logs a loud warning at start-up.
+//! - When `KISANROUTE_API_TOKEN` is set, every POST endpoint needs
+//!   `Authorization: Bearer <token>` (compared in constant time); a missing
+//!   or wrong token gets 401 before an ask slot is taken. Unset means off.
 //! - Request bodies are capped at [`MAX_BODY_BYTES`]; questions at 1,000 chars.
 //! - At most [`MAX_IN_FLIGHT`] ask requests run at once; extra ones get 503
 //!   instead of queueing, so a burst cannot drain the upstream API quota.
@@ -36,6 +41,7 @@
 //!   `no-referrer`; API replies are `no-store`.
 //! - Errors from providers are returned as text; keys are never in them.
 
+use std::net::IpAddr;
 use std::sync::Arc;
 
 use axum::body::Bytes;
@@ -397,13 +403,54 @@ async fn script() -> impl IntoResponse {
     )
 }
 
-/// Build the router with [`MAX_IN_FLIGHT`] concurrent asks.
-pub fn app(ctx: Arc<Ctx>) -> Router {
-    app_with_limit(ctx, MAX_IN_FLIGHT)
+/// Environment variable holding the optional API bearer token.
+pub const TOKEN_ENV: &str = "KISANROUTE_API_TOKEN";
+
+/// Compare two byte strings without an early exit on the first difference.
+/// The length is not secret (a mismatch returns at once).
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-/// Build the router with `in_flight` concurrent asks (tests use 0 or 1).
-pub fn app_with_limit(ctx: Arc<Ctx>, in_flight: usize) -> Router {
+/// Refuse a POST without `Authorization: Bearer <token>` with 401.
+async fn require_token(State(token): State<Arc<str>>, req: Request, next: Next) -> Response {
+    let given = req
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .unwrap_or("");
+    if constant_time_eq(given.as_bytes(), token.as_bytes()) {
+        next.run(req).await
+    } else {
+        let mut res = AppError {
+            status: StatusCode::UNAUTHORIZED,
+            message: "this server needs an access token".into(),
+        }
+        .into_response();
+        res.headers_mut()
+            .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+        res
+    }
+}
+
+/// The token from [`TOKEN_ENV`]; unset or blank means no token.
+pub fn token_from_env() -> Option<Arc<str>> {
+    token_from(std::env::var(TOKEN_ENV).ok())
+}
+
+fn token_from(v: Option<String>) -> Option<Arc<str>> {
+    v.map(|t| t.trim().to_owned())
+        .filter(|t| !t.is_empty())
+        .map(Arc::from)
+}
+
+/// Build the router with `in_flight` concurrent asks (tests use 0 or 1); with `token`, every
+/// POST endpoint needs it as a bearer token.
+pub fn app_with(ctx: Arc<Ctx>, in_flight: usize, token: Option<Arc<str>>) -> Router {
     let permits = Arc::new(Semaphore::new(in_flight));
     let asks = Router::new()
         .route("/ask", post(ask))
@@ -417,6 +464,12 @@ pub fn app_with_limit(ctx: Arc<Ctx>, in_flight: usize) -> Router {
             post(api_ask_image).layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES)),
         )
         .route_layer(middleware::from_fn_with_state(permits, limit_in_flight));
+    // Added after the slot limit, so it runs first: a request without the
+    // token never takes an ask slot.
+    let asks = match token {
+        Some(t) => asks.route_layer(middleware::from_fn_with_state(t, require_token)),
+        None => asks,
+    };
     Router::new()
         .route("/", get(|| async { Html(PAGE) }))
         .route("/app.js", get(script))
@@ -429,14 +482,39 @@ pub fn app_with_limit(ctx: Arc<Ctx>, in_flight: usize) -> Router {
         .with_state(ctx)
 }
 
-/// Serve on `127.0.0.1:port` until Ctrl-C.
+/// The start-up warning for this bind, if any: a non-loopback address
+/// without a token puts the model API key behind an open endpoint.
+pub fn exposure_warning(host: IpAddr, token: bool) -> Option<String> {
+    if host.is_loopback() || token {
+        return None;
+    }
+    Some(format!(
+        "WARNING: listening on {host} with no {TOKEN_ENV}. Anyone who can reach \
+         this port can spend your model API quota. Set {TOKEN_ENV} or bind 127.0.0.1."
+    ))
+}
+
+/// Serve on `host:port` until Ctrl-C; with `token`, POSTs need it.
 ///
 /// # Errors
 /// Fails if the port cannot be bound.
-pub async fn serve(ctx: Ctx, port: u16) -> anyhow::Result<()> {
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
-    eprintln!("KisanRoute on http://127.0.0.1:{port}");
-    axum::serve(listener, app(Arc::new(ctx)))
+pub async fn serve(
+    ctx: Ctx,
+    host: IpAddr,
+    port: u16,
+    token: Option<Arc<str>>,
+) -> anyhow::Result<()> {
+    let listener = tokio::net::TcpListener::bind((host, port)).await?;
+    let addr = listener.local_addr()?;
+    if let Some(w) = exposure_warning(host, token.is_some()) {
+        eprintln!("\n{w}\n");
+        tracing::warn!("{w}");
+    }
+    eprintln!(
+        "KisanRoute on http://{addr} (API token {})",
+        if token.is_some() { "required" } else { "off" }
+    );
+    axum::serve(listener, app_with(Arc::new(ctx), MAX_IN_FLIGHT, token))
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
         })
