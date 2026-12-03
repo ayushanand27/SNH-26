@@ -1,0 +1,82 @@
+# Azure Container Apps (optional)
+
+The jury demo should run on `localhost`. Publish a public URL only if you
+also set `KISANROUTE_API_TOKEN`: without it, anyone who finds the URL can
+spend the Groq key, and the only limit is 4 asks in flight.
+
+## What the container runs
+
+- `serve --host 0.0.0.0 --port 8080` (the `Dockerfile` CMD), with the
+  shipped plan: Easy T1, Moderate T1 + evidence, HighRisk T3 + T1 verifier,
+  then the dose gate.
+- It needs `GROQ_API_KEY`. The policy is `[policy] default` in
+  `config.toml` (`shipped`). A request can ask for `"policy":"calibrated"`;
+  that needs `DEEPSEEK_API_KEY` and the cells file
+  `data/calibrated_cells_dev_v2.json` (copied into the image), and returns
+  503 without the key. Photos need `GEMINI_API_KEY`; without it they fail
+  closed to the KCC helpline. `GET /api/capabilities` shows what is live.
+- The bakeoff's 68.9% calibrated figure is an offline MCQ replay; the live
+  container is not measured against it.
+- `data/raw/` is not in the image, so retrieval uses the dose-table rows
+  only. Only `checked=yes` dose rows can return SAFE.
+- `GET /` and `GET /health` stay open; every POST needs
+  `Authorization: Bearer <token>` when `KISANROUTE_API_TOKEN` is set. The
+  dashboard asks for the token once on a 401.
+
+## Checklist (PowerShell)
+
+1. Sign in and pick the student subscription:
+
+   ```powershell
+   az login
+   az account set --subscription "<Azure for Students>"
+   az provider register -n Microsoft.App --wait
+   az provider register -n Microsoft.OperationalInsights --wait
+   az group create -n snh26-kisanroute -l centralindia
+   ```
+
+2. Put the secrets in the session without typing them on a command line
+   (`Read-Host -AsSecureString` keeps them out of history):
+
+   ```powershell
+   $groq  = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString 'GROQ_API_KEY')).Password
+   $token = [Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Maximum 256 }))
+   ```
+
+   Keep `$token` somewhere safe; you type it into the dashboard.
+
+3. Build in Azure from the repo root and create the app (first build is
+   roughly 15 minutes):
+
+   ```powershell
+   az containerapp up --name kisanroute --resource-group snh26-kisanroute --location centralindia --environment snh26-env --source . --ingress external --target-port 8080
+   ```
+
+4. Add the secrets and map them with `secretref` (never as literal
+   `--env-vars` values):
+
+   ```powershell
+   az containerapp secret set -n kisanroute -g snh26-kisanroute --secrets "groq-api-key=$groq" "api-token=$token"
+   az containerapp update -n kisanroute -g snh26-kisanroute --set-env-vars "GROQ_API_KEY=secretref:groq-api-key" "KISANROUTE_API_TOKEN=secretref:api-token" --cpu 0.5 --memory 1.0Gi --min-replicas 0 --max-replicas 1
+   Remove-Variable groq
+   ```
+
+   Add `deepseek-api-key` the same way only if you need DeepSeek.
+
+5. Check:
+
+   ```powershell
+   $fqdn = az containerapp show -n kisanroute -g snh26-kisanroute --query properties.configuration.ingress.fqdn -o tsv
+   curl.exe "https://$fqdn/health"
+   curl.exe -s -o NUL -w "%{http_code}\n" -X POST -H "Content-Type: application/json" -d '{\"question\":\"When should I sow wheat?\"}' "https://$fqdn/api/ask"
+   az containerapp show -n kisanroute -g snh26-kisanroute --query "properties.template.containers[0].env"
+   ```
+
+   Expect `ok`, then `401` (no token), then env entries that show
+   `secretRef` and no `value`. The container log must not show the
+   "WARNING: listening on 0.0.0.0 with no KISANROUTE_API_TOKEN" line.
+
+6. When the demo period ends, stop spending:
+   `az group delete -n snh26-kisanroute` (deletes everything in the group).
+
+Do not run the load test against this URL; see `docs/LOAD_TEST.md`.

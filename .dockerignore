@@ -1,0 +1,10 @@
+target
+.git
+.env
+.env.*
+data/raw
+cache
+results
+mutants.out
+mutants.out.old
+**/*.pdf
