@@ -51,7 +51,7 @@ use super::{
     ANSWER_MAX_TOKENS, Ctx, JUDGE_MAX_TOKENS, Totals, Trace, TraceEvent, Walked, answer_messages,
     crop_in, elapsed_ms, finalize, finish, qid_for,
 };
-use crate::backend::{Backend, Mode, Provider};
+use crate::backend::{Backend, Mode, NoProvider, Provider};
 use crate::calibrated::{CellsFile, STAGE1, STAGE2, lambda, tau};
 
 /// What the trace says about cost, so it is not hidden.
@@ -417,7 +417,7 @@ pub async fn run(
         at_node = off + 4;
         step.ds_asked = true;
         let ds_tier = live.ds_tier.clone();
-        let ds = ctx
+        let ds = match ctx
             .call(
                 &qid,
                 &ds_tier,
@@ -428,7 +428,29 @@ pub async fn run(
                 None,
                 &mut t.budget,
             )
-            .await?;
+            .await
+        {
+            Ok(ds) => ds,
+            Err(e) if e.downcast_ref::<NoProvider>().is_some() => {
+                tracing::warn!(
+                    tier = %ds_tier,
+                    error = %e,
+                    "second opinion provider unavailable; abstaining"
+                );
+                t.push_failed_call(
+                    off + 4,
+                    format!("Second opinion {ds_tier}"),
+                    &ds_tier,
+                    &live.ds_model,
+                    "provider failure; usage/cost unavailable; unavailable second opinion, abstaining"
+                        .into(),
+                );
+                path.push(ds_tier.clone());
+                detail = format!("second opinion {ds_tier} provider unavailable: abstain");
+                return Ok(());
+            }
+            Err(e) => return Err(e),
+        };
         let real = !matches!(ds.provider, Provider::Ollama);
         t.push_call(
             off + 4,
@@ -436,10 +458,14 @@ pub async fn run(
             &ds_tier,
             &ds,
             if real {
-                format!(
-                    "{} chars; p {p1:.3} < τ {threshold:.2}",
-                    ds.content.chars().count()
-                )
+                if ds.content.is_empty() {
+                    "empty content; unavailable second opinion, abstaining".into()
+                } else {
+                    format!(
+                        "{} chars; p {p1:.3} < τ {threshold:.2}",
+                        ds.content.chars().count()
+                    )
+                }
             } else {
                 "served by Ollama, not the second family: not used".into()
             },
@@ -447,6 +473,11 @@ pub async fn run(
         path.push(ds_tier.clone());
         if !real {
             detail = format!("second opinion {ds_tier} unavailable (served by Ollama): abstain");
+            return Ok(());
+        }
+        if ds.content.is_empty() {
+            tracing::warn!(tier = %ds_tier, "second opinion returned empty content; abstaining");
+            detail = format!("second opinion {ds_tier} returned empty content: abstain");
             return Ok(());
         }
 

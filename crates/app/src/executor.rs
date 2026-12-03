@@ -470,6 +470,31 @@ impl Totals {
         });
     }
 
+    /// Record a model attempt that failed before usage was returned.
+    fn push_failed_call(
+        &mut self,
+        node_id: usize,
+        step: String,
+        tier: &str,
+        model: &str,
+        note: String,
+    ) {
+        self.events.push(TraceEvent {
+            node_id,
+            step,
+            tier: Some(tier.to_string()),
+            provider: None,
+            model: Some(model.to_string()),
+            calls: 1,
+            tokens_in: 0,
+            tokens_out: 0,
+            ms: 0.0,
+            inr: 0.0,
+            cached: false,
+            note,
+        });
+    }
+
     /// Record that the next call was not made because of the budget.
     fn push_budget_stop(&mut self, node_id: usize, why: &BudgetExceeded) {
         self.push_tool(node_id, "BudgetStop".into(), 0.0, why.to_string());

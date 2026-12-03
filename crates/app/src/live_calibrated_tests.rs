@@ -132,6 +132,27 @@ async fn high_risk_agree_asks_ds_and_shows_a_label_dose() {
 }
 
 #[tokio::test]
+async fn empty_second_opinion_is_unavailable_not_a_vote() {
+    let ctx = ctx_with(SAFE, SAFE, " \n\t", 'A', 'A');
+    let t = ask(&ctx, DOSE_Q).await;
+    let c = t.calibrated.as_ref().unwrap();
+    assert!(c.ds_asked);
+    assert_eq!(c.stage2_cell, None);
+    assert_eq!(c.p2, None);
+    assert_eq!(c.shown_from, "none");
+    assert_eq!(t.calls, 4);
+    assert_eq!(t.answer, ABSTAIN_MESSAGE);
+    assert!(t.abstention.is_some());
+    let ds = t
+        .events
+        .iter()
+        .find(|e| e.step == "Second opinion DS")
+        .expect("second-opinion response recorded");
+    assert!(ds.note.contains("empty content"), "{}", ds.note);
+    assert!(!t.events.iter().any(|e| e.step.starts_with("Compare DS")));
+}
+
+#[tokio::test]
 async fn the_dose_gate_still_blocks_an_overdose_all_three_agree_on() {
     let ctx = ctx_with(OVER, OVER, OVER, 'A', 'A');
     let t = ask(&ctx, DOSE_Q).await;

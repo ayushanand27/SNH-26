@@ -73,7 +73,7 @@ async fn sends_only_documented_fields_and_reads_usage() {
             "model": PRO,
             "max_tokens": 512,
             "temperature": 0.0,
-            "reasoning_effort": "low",
+            "reasoning_effort": "none",
             "stream": false,
         })))
         .respond_with(ResponseTemplate::new(200).set_body_json(ok_body(json!("Answer: B"))))
@@ -133,15 +133,22 @@ async fn reasoning_above_completion_bills_both() {
 }
 
 #[tokio::test]
-async fn null_content_becomes_an_empty_answer() {
+async fn null_and_whitespace_content_fail_as_empty_completions() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .respond_with(ResponseTemplate::new(200).set_body_json(ok_body(json!(null))))
+        .up_to_n_times(1)
         .mount(&server)
         .await;
-    let r = client(&server).chat(&req()).await.unwrap();
-    assert_eq!(r.content, "");
-    assert_eq!(r.tokens_out, 150);
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(ok_body(json!(" \n\t"))))
+        .mount(&server)
+        .await;
+    for _ in 0..2 {
+        let err = client(&server).chat(&req()).await.unwrap_err();
+        assert!(matches!(err, LlmError::Decode(_)), "{err:?}");
+        assert!(err.to_string().contains("empty assistant content"));
+    }
 }
 
 #[tokio::test]

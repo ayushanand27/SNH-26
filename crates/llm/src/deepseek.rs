@@ -17,8 +17,9 @@
 //! - `seed` is not in DeepSeek's request schema, so it is never sent. It
 //!   still goes into the cache key, so two seeds are two cache entries.
 //! - `reasoning_effort` is `none`, `low`, `high` or `max` (`medium` is mapped
-//!   to `high` by DeepSeek). Left out, thinking mode is **on at `high`**, so
-//!   callers should set it. In thinking mode `temperature` has no effect.
+//!   to `high` by DeepSeek). This client always sends `none`: reasoning shares
+//!   the output-token cap and can otherwise consume it before visible content.
+//!   In thinking mode `temperature` has no effect.
 //! - Usage gives `prompt_tokens` (= cache hit + cache miss tokens),
 //!   `completion_tokens` and `completion_tokens_details.reasoning_tokens`.
 //!   The docs do not say whether `completion_tokens` includes the reasoning
@@ -45,10 +46,9 @@ use crate::types::{ChatRequest, ChatResponse, Message};
 /// DeepSeek's OpenAI-format API root.
 pub const DEEPSEEK_BASE_URL: &str = "https://api.deepseek.com";
 
-/// Longest wait for a whole DeepSeek request. Longer than Groq's 60 s:
-/// thinking mode is on by default and a loaded server holds the request
-/// (sending blank lines) before inference starts. A timeout is retried by
-/// [`crate::RateLimited`].
+/// Longest wait for a whole DeepSeek request. Longer than Groq's 60 s because
+/// a loaded server can hold the request (sending blank lines) before inference
+/// starts. A timeout is retried by [`crate::RateLimited`].
 pub const DEEPSEEK_REQUEST_TIMEOUT: Duration = Duration::from_secs(180);
 
 /// A client for DeepSeek's chat API.
@@ -128,14 +128,13 @@ impl LlmClient for DeepSeekClient {
 
         let parsed: WireResponse =
             serde_json::from_str(&text).map_err(|e| decode_err(&e, &text))?;
-        let content = parsed
+        let message = parsed
             .choices
             .into_iter()
             .next()
             .ok_or_else(|| LlmError::Decode("response has no choices".into()))?
-            .message
-            .content
-            .unwrap_or_default();
+            .message;
+        let content = visible_content(message)?;
         let usage = parsed.usage.ok_or_else(|| {
             LlmError::Decode("response has no usage block, so its cost is unknown".into())
         })?;
@@ -159,6 +158,16 @@ impl LlmClient for DeepSeekClient {
             cached: false,
         })
     }
+}
+
+fn visible_content(message: WireMessage) -> Result<String, LlmError> {
+    let content = message.content.unwrap_or_default();
+    if content.trim().is_empty() {
+        return Err(LlmError::Decode(
+            "response has empty assistant content".into(),
+        ));
+    }
+    Ok(content)
 }
 
 /// Output tokens to bill, given DeepSeek's `completion_tokens` and
@@ -197,8 +206,7 @@ struct WireRequest<'a> {
     messages: &'a [Message],
     max_tokens: u32,
     temperature: f32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    reasoning_effort: Option<&'a str>,
+    reasoning_effort: &'static str,
     stream: bool,
 }
 
@@ -209,7 +217,7 @@ impl<'a> From<&'a ChatRequest> for WireRequest<'a> {
             messages: &req.messages,
             max_tokens: req.max_tokens,
             temperature: req.temperature,
-            reasoning_effort: req.reasoning_effort.as_deref(),
+            reasoning_effort: "none",
             stream: false,
         }
     }

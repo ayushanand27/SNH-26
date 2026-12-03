@@ -24,7 +24,7 @@ fn debug_output_hides_the_key() {
 }
 
 #[test]
-fn wire_body_leaves_out_seed_and_unset_effort() {
+fn wire_body_omits_seed_and_disables_reasoning() {
     let req = ChatRequest::new("deepseek-v4-pro", vec![Message::user("q")], 64, 0.0).with_seed(9);
     let v = serde_json::to_value(WireRequest::from(&req)).unwrap();
     assert_eq!(
@@ -34,11 +34,28 @@ fn wire_body_leaves_out_seed_and_unset_effort() {
             "messages": [{"role": "user", "content": "q"}],
             "max_tokens": 64,
             "temperature": 0.0,
+            "reasoning_effort": "none",
             "stream": false
         })
     );
     let v = serde_json::to_value(WireRequest::from(&req.with_reasoning_effort("high"))).unwrap();
-    assert_eq!(v["reasoning_effort"], "high");
+    assert_eq!(v["reasoning_effort"], "none");
+}
+
+#[test]
+fn extracts_visible_content_and_rejects_empty_or_whitespace_content() {
+    assert_eq!(
+        visible_content(WireMessage {
+            content: Some("  Answer: B  ".into()),
+        })
+        .unwrap(),
+        "  Answer: B  "
+    );
+    for content in [None, Some(String::new()), Some(" \n\t".into())] {
+        let err = visible_content(WireMessage { content }).unwrap_err();
+        assert!(matches!(err, LlmError::Decode(_)), "{err:?}");
+        assert!(err.to_string().contains("empty assistant content"));
+    }
 }
 
 #[test]
