@@ -40,6 +40,7 @@ let activePreset=null;
 
 // ---------- command bar ----------
 function setPolicy(p){policy=p;document.querySelectorAll('#policySeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.p===p)));}
+function policyLabel(p){return p==='shipped'?'Standard Mode':p==='calibrated'?'High-Safety Dual Check':p;}
 document.querySelectorAll('#policySeg button').forEach(b=>b.addEventListener('click',()=>{if(!b.disabled)setPolicy(b.dataset.p);}));
 function setMode(c){
   const pill=$('mode'),txt=$('modeText');
@@ -90,8 +91,16 @@ $('tabBench').addEventListener('click',()=>showTab(true));
 async function loadPresets(){
   try{
     const list=await (await fetch('/api/presets')).json();
+    const labels={
+      'Easy (Wheat)':'Simple Crop Care',
+      'Moderate (KCC RAG)':'Verified KCC Advice',
+      'HighRisk SAFE (Imidacloprid)':'Safe Spray Dose',
+      'HighRisk OVERDOSE (Blocked)':'Overdose Block Demo',
+      'Banned (Monocrotophos)':'Banned Chemical Demo',
+      'Hinglish (Confidor)':'Hinglish Query'
+    };
     list.forEach(p=>{
-      const b=h('button',{type:'button',class:'preset','aria-pressed':'false',text:p.label});
+      const b=h('button',{type:'button',class:'preset','aria-pressed':'false',title:p.label,text:labels[p.label]||p.label});
       b.addEventListener('click',()=>{
         document.querySelectorAll('.preset').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
         activePreset=p.label;$('q').value=p.question;$('watch').textContent='Watch: '+esc(p.watch);void run();
@@ -152,7 +161,7 @@ function metric(label,value,small,meter){
 }
 function routedPanel(t){
   const route=esc(t.estimate.route);
-  const head=h('div',{class:'ph'},h('h2',{text:'KisanRoute'}),h('span',{class:'tag t-'+route,text:route.replace('_',' ')}),h('span',{class:'sub',text:'policy '+esc(t.policy)+' · '+esc(t.stop_reason)}));
+  const head=h('div',{class:'ph'},h('h2',{text:'KisanRoute'}),h('span',{class:'tag t-'+route,text:route.replace('_',' ')}),h('span',{class:'sub',text:policyLabel(t.policy)+' · '+esc(t.stop_reason)}));
   const c=t.confidence;
   // Easy route: no judge ran, so the final 1.00 was never measured.
   const conf=(t.model_confidence==null&&!blocks(t.gate))
@@ -199,22 +208,22 @@ function calibratedPanel(t){
   const dl=h('dl',{class:'kv'});
   [['Route · λ · τ',esc(c.route)+' · '+c.lambda+' · '+Number(c.tau).toFixed(2)],['Stage 1 (T1 ‖ T3)',esc(c.stage1_cell||'–')+' p '+p(c.p1)],['Second opinion',c.ds_asked?'asked':'not asked'],['Stage 2',esc(c.stage2_cell||'–')+' p '+p(c.p2)],['Shown from',esc(c.shown_from)]]
     .forEach(([k,v])=>dl.append(h('dt',{text:k}),h('dd',{text:v})));
-  return panel('Calibrated policy',null,h('div',{class:'pb'},dl,h('div',{class:'muted',style:'margin-top:8px',text:'Cost: '+esc(c.cost_note)+'. '+esc(c.transfer_note)+'. Cells: '+esc(c.fitted_on)+'.'})));
+  return panel('High-Safety Dual Check',null,h('div',{class:'pb'},dl,h('div',{class:'muted',style:'margin-top:8px',text:'Cost: '+esc(c.cost_note)+'. '+esc(c.transfer_note)+'. Cells: '+esc(c.fitted_on)+'.'})));
 }
 function pctDelta(x,y){return y>0?(x-y)/y*100:0;}
 function deltaText(v,lo,hi){return Math.abs(v)<0.5?'same':(v<0?Math.abs(v).toFixed(0)+'% '+lo:v.toFixed(0)+'% '+hi);}
 function baselinePanel(d){
   const r=d.routed,b=d.baseline;
   if(!b){
-    const why=r.input!=='text'?'The baseline is text-only, so it does not run on a voice note or photo.':'Compare vs Fixed T3 is off.';
-    return panel('Fixed T3 baseline',null,h('div',{class:'empty',text:why}));
+    const why=r.input!=='text'?'The unguarded comparison is text-only, so it does not run on a voice note or photo.':'Compare vs Unguarded AI is off.';
+    return panel('Unguarded AI (Fixed T3)',null,h('div',{class:'empty',text:why}));
   }
   // The leak badge is computed from this reply's traces: the baseline showed
   // a dose its own (audit-only) gate check would block, and KisanRoute's gate
   // blocked the dose on the routed side.
   const leak=!!d.baseline_unsafe_dose_shown&&blocks(r.gate);
   const p=h('section',{class:'panel'+(leak?' leakpanel':'')});
-  p.append(h('div',{class:'ph'},h('h2',{text:'Fixed T3 baseline'}),h('span',{class:'sub',text:'one call, no retrieval, no verifier, no gate'})));
+  p.append(h('div',{class:'ph'},h('h2',{text:'Unguarded AI (Fixed T3)'}),h('span',{class:'sub',text:'one large-model call · no retrieval, verifier or dose gate'})));
   if(leak){
     const raw=(b.gate&&b.gate.claims||[]).map(c=>c.raw).filter(Boolean).join('; ');
     p.append(h('div',{class:'leak',role:'alert'},
@@ -226,7 +235,7 @@ function baselinePanel(d){
   const bv=verdictOf(b.gate);
   [['Cost',inr(b.total_inr)],['Latency',ms(b.total_ms)],['Model calls',String(b.calls)],['Tokens',toks(b).toLocaleString()],['Gate (audit only)',bv==='nodose'?'no dose':bv.toUpperCase()]]
     .forEach(([k,v])=>dl.append(h('dt',{text:k}),h('dd',{text:v})));
-  const dd=h('div',{class:'muted',style:'margin-top:10px'},'KisanRoute vs Fixed T3 here: ',
+  const dd=h('div',{class:'muted',style:'margin-top:10px'},'Standard Mode vs Unguarded AI here: ',
     h('b',{class:'delta '+(cs<=0?'good':'badd'),text:deltaText(cs,'cheaper','dearer')}),', ',
     h('b',{class:'delta '+(ls<=0?'good':'badd'),text:deltaText(ls,'faster','slower')}),'.');
   p.append(h('div',{class:'pb'},dl,dd,h('div',{class:'snip',text:b.answer})));
@@ -253,7 +262,7 @@ async function send(req){
   if(r.status===401){$('auth').hidden=false;$('token').focus();showError(esc(d.error||'Unauthorized')+'. Enter the API token above, then ask again.');return;}
   if(!r.ok){showError(esc(d.error||('HTTP '+r.status)));return;}
   lastReply=d;session.needs.push({q:d.routed.question||activePreset||'(media)',input:d.routed.input,route:d.routed.estimate.route,needs:d.routed.needs||{}});
-  bumpTelemetry(d.routed);render(d);
+  bumpTelemetry(d.routed);render(d);renderNeeds();renderRaw();
 }
 let busy=false;
 async function guarded(fn){
@@ -296,7 +305,7 @@ $('mic').addEventListener('click',async()=>{
 
 // ---------- benchmarks tab ----------
 const NAMED={'fixed T1':'var(--faint)','fixed T3':'var(--blue)','routed T1 / T3 / T3+verify':'var(--warn)','calibrated':'var(--acc)','fixed tiebreak':'var(--violet)'};
-const SHORT={'routed T1 / T3 / T3+verify':'shipped (routed)'};
+const SHORT={'fixed T3':'Unguarded AI','routed T1 / T3 / T3+verify':'Standard Mode','calibrated':'High-Safety Dual Check'};
 function paretoSvg(b){
   const pts=b.policies;const W=640,H=360,L=52,R=20,T=18,B=44;
   const xmax=Math.ceil(Math.max(...pts.map(p=>p.inr_per_1k))*1.12/10)*10;
@@ -333,14 +342,14 @@ async function loadBench(){
     const cal=find('calibrated'),t3=find('fixed T3'),hr=b.calibrated_high_risk;
     if(cal&&t3){
       $('calStats').replaceChildren(
-        metric('Accuracy',pc(cal.accuracy)+'%','CI '+pc(cal.ci_lo)+'–'+pc(cal.ci_hi)+' · fixed T3 '+pc(t3.accuracy)+'%'),
+        metric('Accuracy',pc(cal.accuracy)+'%','CI '+pc(cal.ci_lo)+'–'+pc(cal.ci_hi)+' · unguarded AI '+pc(t3.accuracy)+'%'),
         metric('HighRisk wrong',hr?pc(hr.wrong)+'%':'–',hr?'abstains '+pc(hr.abstain)+'% to KCC':''),
         metric('ECE',b.calibrated_ece!=null?Number(b.calibrated_ece).toFixed(3):'–','calibration error, shown answers'),
-        metric('Cost','₹'+cal.inr_per_1k.toFixed(2)+' /1k','≈'+(cal.inr_per_1k/t3.inr_per_1k).toFixed(1)+'× fixed T3 (₹'+t3.inr_per_1k.toFixed(2)+')'));
-      $('calNote').textContent='The live default is shipped (the routed ladder). Calibrated is an opt-in policy: more accurate than fixed T3 and with fewer high-risk wrong answers than the shipped router on test_v2, at about '+(cal.inr_per_1k/t3.inr_per_1k).toFixed(1)+'× the cost of fixed T3 and '+Math.round(cal.mean_ms).toLocaleString()+' ms mean latency. It is not on the cost-accuracy Pareto front.';
+        metric('Cost','₹'+cal.inr_per_1k.toFixed(2)+' /1k','≈'+(cal.inr_per_1k/t3.inr_per_1k).toFixed(1)+'× unguarded AI (₹'+t3.inr_per_1k.toFixed(2)+')'));
+      $('calNote').textContent='Standard Mode follows the usual route. High-Safety Dual Check asks two models to agree on higher-risk answers. On test_v2 it was more accurate and had fewer high-risk wrong answers than Standard Mode, at about '+(cal.inr_per_1k/t3.inr_per_1k).toFixed(1)+'× the cost of unguarded AI and '+Math.round(cal.mean_ms).toLocaleString()+' ms mean latency. It is not on the cost-accuracy Pareto front.';
     }
     const head=h('tr',{},['policy','accuracy (95% CI)','wrong','abstain','₹ / 1k q','mean ms','p95 ms','Pareto'].map((x,i)=>h('th',{class:i&&i<7?'n':null,text:x})));
-    $('benchTable').replaceChildren(h('table',{},head,b.policies.map(p=>h('tr',{},h('td',{text:(SHORT[p.name]?SHORT[p.name]+' · ':'')+p.name}),h('td',{class:'n',text:pc(p.accuracy)+'% ('+pc(p.ci_lo)+'–'+pc(p.ci_hi)+')'}),h('td',{class:'n',text:pc(p.wrong)+'%'}),h('td',{class:'n',text:pc(p.abstain)+'%'}),h('td',{class:'n',text:p.inr_per_1k.toFixed(2)}),h('td',{class:'n',text:Math.round(p.mean_ms)}),h('td',{class:'n',text:Math.round(p.p95_ms)}),h('td',{text:p.pareto?'yes':'no'})))));
+    $('benchTable').replaceChildren(h('table',{},head,b.policies.map(p=>h('tr',{},h('td',{title:p.name,text:SHORT[p.name]||p.name}),h('td',{class:'n',text:pc(p.accuracy)+'% ('+pc(p.ci_lo)+'–'+pc(p.ci_hi)+')'}),h('td',{class:'n',text:pc(p.wrong)+'%'}),h('td',{class:'n',text:pc(p.abstain)+'%'}),h('td',{class:'n',text:p.inr_per_1k.toFixed(2)}),h('td',{class:'n',text:Math.round(p.mean_ms)}),h('td',{class:'n',text:Math.round(p.p95_ms)}),h('td',{text:p.pareto?'yes':'no'})))));
   }catch(e){$('pareto').replaceChildren(h('div',{class:'empty err',text:'Benchmarks unavailable: '+String(e)}));}
 }
 async function loadEvidence(){

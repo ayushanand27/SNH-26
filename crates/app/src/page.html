@@ -278,6 +278,7 @@
   details>summary { padding: 11px 14px; color: #dbe4ee; font-size: 11px; font-weight: 650; list-style: none; cursor: pointer; }
   details>summary::before { color: var(--acc); content: "▸ "; }
   details[open]>summary::before { content: "▾ "; }
+  .audit-drawer h3 { margin: 14px 14px 8px; font-size: 12px; }
   pre.json { max-height: 420px; overflow: auto; margin: 0; padding: 12px 14px; border-top: 1px solid var(--line); color: #cbd5e1; background: #0b1220; font-size: 9px; white-space: pre; }
   .err { border-color: rgba(239,68,68,.45); color: #f87171; }
   .muted { color: var(--mute); font-size: 10px; }
@@ -443,7 +444,7 @@
 <div class="mark"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 21V10"/><path d="M12 13c-4 0-7-3-7-8 4 0 7 3 7 8z"/><path d="M12 11c0-4 3-7 7-7 0 4-3 7-7 7z"/></svg>KisanRoute</div>
 <span class="pill" id="mode" title="How this server answers"><i></i><span id="modeText">Connecting…</span></span>
 <div class="seg" role="group" aria-label="Policy" id="policySeg">
-<button type="button" data-p="shipped" aria-pressed="true" title="Live default: routed Groq ladder T1 → T3 → KCC with the dose gate">shipped</button><button type="button" data-p="calibrated" aria-pressed="false">calibrated <span class="muted">opt-in</span></button>
+<button type="button" data-p="shipped" aria-pressed="true" title="Standard routing: T1 → T3 → KCC, with the dose safety check">Standard Mode</button><button type="button" data-p="calibrated" aria-pressed="false" title="Two-model agreement check for higher-risk questions">High-Safety Dual Check</button>
 </div>
 <div class="tele" aria-label="Session telemetry">
 <div><span>Total spend</span><b id="spend">₹0.0000</b></div>
@@ -472,13 +473,17 @@
 <button type="button" class="btn" id="mic" disabled aria-label="Record a voice note"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="micText">Voice</span><span class="st" id="micState">off</span></button>
 <button type="button" class="btn" id="photo" disabled aria-label="Upload a leaf photo"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3.5"/></svg>Leaf photo<span class="st" id="photoState">off</span></button>
 <input type="file" id="photoFile" accept="image/jpeg,image/png,image/webp" hidden>
-<label class="toggle"><input type="checkbox" id="cmp" checked> Compare vs Fixed T3</label>
+<label class="toggle"><input type="checkbox" id="cmp" checked> Compare vs Unguarded AI</label>
 <button type="button" class="btn primary" id="go">Route it <kbd>Ctrl ↵</kbd></button>
 </div>
 </div>
 <div class="presets" id="presets" aria-label="Story presets"></div>
 <div class="watch" id="watch"></div>
 <div id="out"><div class="panel empty" style="margin-top:14px">Pick a preset or press Route it. Every number below comes from the trace the server returns.</div></div>
+<details class="panel audit-drawer" style="margin-top:14px"><summary>Technical Audit &amp; Trace (For Evaluators)</summary>
+<h3>Needs matrix (this session)</h3><div class="tw" id="needs"><div class="empty">Run a question first.</div></div>
+<h3>Raw JSON trace (last reply)</h3><pre class="json" id="raw">No reply yet.</pre>
+</details>
 </section>
 <section id="viewBench" role="tabpanel" aria-labelledby="tabBench" hidden>
 <div class="bgrid">
@@ -489,7 +494,7 @@
 </div>
 <div class="stack">
 <div class="panel">
-<div class="ph"><h2>Calibrated policy (opt-in)</h2></div>
+<div class="ph"><h2>High-Safety Dual Check</h2></div>
 <div class="stats" id="calStats"></div>
 <div class="pb muted" id="calNote"></div>
 </div>
@@ -501,8 +506,6 @@
 </div>
 </div>
 <div class="panel" style="margin-top:14px"><div class="ph"><h2>All policies</h2><span class="sub">180 graded MCQs, scored once</span></div><div class="tw" id="benchTable"></div></div>
-<details class="panel" style="margin-top:14px"><summary>Needs matrix (this session)</summary><div class="tw" id="needs"><div class="empty">Run a question on the Workbench first.</div></div></details>
-<details class="panel" style="margin-top:14px"><summary>Raw JSON trace inspector (last reply)</summary><pre class="json" id="raw">No reply yet.</pre></details>
 </section>
 </main>
 <footer>Fixed T3 = one call to the large model with no retrieval, verifier or dose gate; its gate verdict is computed for audit only. Latency is the sum of step times. One question is a demo, not an evaluation: see Benchmarks &amp; Proofs.</footer>
