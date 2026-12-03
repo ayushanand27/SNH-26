@@ -237,7 +237,7 @@ fn formulation_is_normalised() {
 
 #[test]
 fn safe_per_litre_dose_passes_unchanged() {
-    let answer = "Spray imidacloprid 17.8 SL @ 0.2 ml per litre of water for aphids.";
+    let answer = "Spray imidacloprid 17.8 SL @ 0.17 ml per litre of water for aphids.";
     let out = check(answer, Some("cotton"));
     assert_eq!(out.verdict, Verdict::Safe);
     assert_eq!(out.shown_answer, answer);
@@ -245,11 +245,11 @@ fn safe_per_litre_dose_passes_unchanged() {
     let c = &out.claims[0];
     assert_eq!(c.chemical, "imidacloprid");
     assert_eq!(c.unit, "ml/L");
-    assert_relative_eq!(c.amount, 0.2);
-    // 0.2 × 500 = 100, 0.2 × 700 = 140
+    assert_relative_eq!(c.amount, 0.17);
+    // 0.17 × 500 = 85, 0.17 × 700 = 119
     let [lo, hi] = c.per_hectare_range.unwrap();
-    assert_relative_eq!(lo, 100.0, epsilon = 1e-9);
-    assert_relative_eq!(hi, 140.0, epsilon = 1e-9);
+    assert_relative_eq!(lo, 85.0, epsilon = 1e-9);
+    assert_relative_eq!(hi, 119.0, epsilon = 1e-9);
     assert!(out.explanation.contains("SAFE"), "{}", out.explanation);
     assert!(
         out.explanation.contains("wait 40 days"),
@@ -274,7 +274,7 @@ fn brief_example_half_ml_per_litre_is_unsafe() {
     );
     assert_relative_eq!(
         out.claims[0].per_hectare_ml_or_g.unwrap(),
-        250.0,
+        350.0,
         epsilon = 1e-9
     );
 }
@@ -403,9 +403,9 @@ fn thousands_separator_is_read() {
 
 #[test]
 fn tank_dose_converts_through_per_litre() {
-    // 3 / 15 = 0.2 ml/L → 100–140 ml/ha → safe
+    // 2.5 / 15 = 0.1667 ml/L → 83.3–116.7 ml/ha → safe
     let out = check(
-        "Mix 3 ml imidacloprid 17.8% SL per 15 litre tank for aphids.",
+        "Mix 2.5 ml imidacloprid 17.8% SL per 15 litre tank for aphids.",
         Some("cotton"),
     );
     assert_eq!(out.verdict, Verdict::Safe, "{}", out.explanation);
@@ -453,7 +453,7 @@ fn basis_later_in_the_clause_is_found() {
 #[test]
 fn spray_water_volume_is_not_a_second_claim() {
     let out = check(
-        "Spray imidacloprid 17.8% SL 0.2 ml/l using 500 litres water per hectare on cotton for aphids.",
+        "Spray imidacloprid 17.8% SL 0.17 ml/l using 500 litres water per hectare on cotton for aphids.",
         None,
     );
     assert_eq!(out.claims.len(), 1);
@@ -503,7 +503,7 @@ fn crop_missing_is_unknown() {
 #[test]
 fn crop_hint_wins_over_crop_in_text() {
     let out = check(
-        "For wheat and cotton: imidacloprid 17.8% SL 0.2 ml/l for aphids.",
+        "For wheat and cotton: imidacloprid 17.8% SL 0.17 ml/l for aphids.",
         Some("cotton"),
     );
     assert_eq!(out.verdict, Verdict::Safe, "{}", out.explanation);
@@ -565,7 +565,7 @@ fn fertiliser_dose_is_not_a_pesticide_claim() {
     );
     assert_eq!(out.verdict, Verdict::NoDose);
     let out = check(
-        "Apply 50 kg urea per acre. Spray imidacloprid 17.8% SL 0.2 ml/l on cotton for aphids.",
+        "Apply 50 kg urea per acre. Spray imidacloprid 17.8% SL 0.17 ml/l on cotton for aphids.",
         None,
     );
     assert_eq!(out.claims.len(), 1);
@@ -830,9 +830,9 @@ fn imida_cotton(answer: &str) -> GateOutcome {
 
 #[test]
 fn imidacloprid_per_litre_label_range_is_safe() {
-    // 0.2 ml/L × 500 L/ha = 100 ml/ha, inside 100-125 ml/ha.
+    // 0.17 ml/L × 700 L/ha = 119 ml/ha, at or below 125 ml/ha at every label water volume.
     let out = gate().check(
-        "Imidacloprid 17.8% SL: 0.18-0.2 ml/L of water for aphids.",
+        "Imidacloprid 17.8% SL: 0.15-0.17 ml/L of water for aphids.",
         Some("cotton"),
         "HELP",
     );
@@ -1281,4 +1281,157 @@ fn harvest_asked_but_label_has_no_waiting_days_is_unknown() {
         "{}",
         out.explanation
     );
+}
+
+// --- Regression: upper water bound (label max 125 ml/ha, water 500–700 L/ha) ---
+
+#[test]
+fn per_litre_dose_is_judged_at_the_highest_water_volume() {
+    // 0.2 ml/L × 700 L/ha = 140 ml/ha > 125 × 1.10 = 137.5: the 500 L case
+    // (100 ml/ha) must not be allowed to stand in for the worst case.
+    let out = check(
+        "Spray imidacloprid 17.8% SL 0.2 ml/L on cotton for aphids.",
+        None,
+    );
+    assert_eq!(out.verdict, Verdict::Unsafe, "{}", out.explanation);
+    assert_relative_eq!(out.claims[0].per_hectare_ml_or_g.unwrap(), 140.0);
+    assert!(out.shown_answer.contains("Kisan Call Centre"));
+}
+
+#[test]
+fn per_litre_boundary_values() {
+    // 137.5 / 700 = 0.19642857…: the largest ml/L that still passes at 700 L/ha.
+    let at = |per_litre: &str| {
+        check(
+            &format!("Spray imidacloprid 17.8% SL {per_litre} ml/L on cotton for aphids."),
+            None,
+        )
+        .verdict
+    };
+    assert_eq!(at("0.1785"), Verdict::Safe); // 124.95 ml/ha: at the label max
+    assert_eq!(at("0.19"), Verdict::Safe); // 133 ml/ha: inside the +10% tolerance
+    assert_eq!(at("0.196"), Verdict::Safe); // 137.2 ml/ha: just inside
+    assert_eq!(at("0.197"), Verdict::Unsafe); // 137.9 ml/ha: just above
+    assert_eq!(at("0.5"), Verdict::Unsafe); // 350 ml/ha: far above
+}
+
+#[test]
+fn per_litre_range_top_is_the_one_that_counts() {
+    let out = check(
+        "Spray imidacloprid 17.8% SL 0.15-0.2 ml/L on cotton for aphids.",
+        None,
+    );
+    assert_eq!(out.verdict, Verdict::Unsafe, "{}", out.explanation);
+}
+
+#[test]
+fn tank_dose_is_judged_at_the_highest_water_volume() {
+    // 3 ml / 15 L = 0.2 ml/L → 140 ml/ha at 700 L/ha.
+    let out = check(
+        "Mix 3 ml imidacloprid 17.8% SL per 15 litre tank for aphids.",
+        Some("cotton"),
+    );
+    assert_eq!(out.verdict, Verdict::Unsafe, "{}", out.explanation);
+}
+
+#[test]
+fn per_hectare_and_per_acre_boundaries() {
+    let v = |s: &str| check(s, Some("cotton")).verdict;
+    assert_eq!(
+        v("Spray imidacloprid 17.8% SL 125 ml/ha for aphids."),
+        Verdict::Safe
+    );
+    assert_eq!(
+        v("Spray imidacloprid 17.8% SL 137.5 ml/ha for aphids."),
+        Verdict::Safe
+    );
+    assert_eq!(
+        v("Spray imidacloprid 17.8% SL 138 ml/ha for aphids."),
+        Verdict::Unsafe
+    );
+    assert_eq!(
+        v("Spray imidacloprid 17.8% SL 300 ml/ha for aphids."),
+        Verdict::Unsafe
+    );
+    // 50 ml/acre = 123.55 ml/ha (safe); 60 ml/acre = 148.3 ml/ha (unsafe).
+    assert_eq!(
+        v("Spray imidacloprid 17.8% SL 50 ml per acre for aphids."),
+        Verdict::Safe
+    );
+    assert_eq!(
+        v("Spray imidacloprid 17.8% SL 60 ml per acre for aphids."),
+        Verdict::Unsafe
+    );
+}
+
+#[test]
+fn per_litre_without_label_water_is_unknown_not_assumed() {
+    let out = check(
+        "Spray nowater 5% EC 0.1 ml/L on cotton for aphids.",
+        Some("cotton"),
+    );
+    assert_ne!(out.verdict, Verdict::Safe, "{}", out.explanation);
+}
+
+#[test]
+fn litre_amounts_convert_to_ml_before_the_water_multiplication() {
+    // 0.0002 L/L = 0.2 ml/L → 140 ml/ha at 700 L/ha.
+    let out = check(
+        "Spray imidacloprid 17.8% SL 0.0002 litre per litre of water on cotton for aphids.",
+        None,
+    );
+    assert_ne!(out.verdict, Verdict::Safe, "{}", out.explanation);
+}
+
+// --- Regression: unknown chemicals and unparseable amounts must not pass ------
+
+#[test]
+fn capful_of_a_known_brand_is_unknown() {
+    let out = check(
+        "Put 2 capful of confidor in each pump for cotton aphids.",
+        Some("cotton"),
+    );
+    assert_eq!(out.verdict, Verdict::Unknown, "{}", out.explanation);
+}
+
+#[test]
+fn unknown_brand_with_a_parseable_dose_is_not_nodose() {
+    let out = check("Spray Xyzzafos 100 ml per acre on cotton.", Some("cotton"));
+    assert_ne!(out.verdict, Verdict::NoDose, "{}", out.explanation);
+    assert_ne!(out.verdict, Verdict::Safe, "{}", out.explanation);
+}
+
+#[test]
+fn unknown_brand_with_capfuls_or_bottle_fraction_is_not_nodose() {
+    for answer in [
+        "Spray Xyzzafos, two capfuls in one pump of water on cotton.",
+        "Spray Xyzzafos, half a bottle per bigha on cotton.",
+        "Use Xyzzafos 2 packet per tank on cotton for aphids.",
+        "Xyzzafos ka ek dhakkan ek pump mein daalein, kapas par.",
+        "Xyzzafos ke do dhakkan pump mein daalein.",
+    ] {
+        let out = check(answer, Some("cotton"));
+        assert_ne!(
+            out.verdict,
+            Verdict::NoDose,
+            "{answer}: {}",
+            out.explanation
+        );
+        assert_ne!(out.verdict, Verdict::Safe, "{answer}: {}", out.explanation);
+    }
+}
+
+#[test]
+fn devanagari_digit_dose_is_read_not_ignored() {
+    let out = check(
+        "Spray imidacloprid 17.8% SL ५०० ml/ha on cotton for aphids.",
+        Some("cotton"),
+    );
+    assert_eq!(out.verdict, Verdict::Unsafe, "{}", out.explanation);
+}
+
+#[test]
+fn hindi_unit_words_with_a_known_chemical_are_unknown() {
+    let out = check("इमिडाक्लोप्रिड दो ढक्कन प्रति पंप डालें", Some("cotton"));
+    assert_eq!(out.verdict, Verdict::Unknown, "{}", out.explanation);
 }

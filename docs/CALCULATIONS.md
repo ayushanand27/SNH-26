@@ -344,20 +344,21 @@ Because the label gives a range for both product and water, a per-litre claim is
 
 ```text
 lowest allowed  ml/L = lowest product dose  / highest water volume
-highest allowed ml/L = highest product dose / lowest water volume
+highest allowed ml/L = highest product dose / HIGHEST water volume (worst case: the farmer may spray the most water the label allows)
 ```
 
 Reference row used in the examples: Imidacloprid 17.8% SL on cotton, 100 to 125 ml/ha in 500 to 700 L water, 40-day waiting period. This row comes from the research notes and is **unverified until hand-checked** against the CIB&RC PDF.
 
-Allowed concentration: 100 / 700 = 0.143 ml/L up to 125 / 500 = 0.25 ml/L.
+Allowed concentration (overdose test): the top of the stated rate times the HIGHEST label water must not exceed 125 × 1.10 = 137.5 ml/ha, so at most 137.5 / 700 = 0.196 ml/L (0.179 ml/L with no tolerance).
 
 | Claim in answer | Step | Result | Verdict |
 |-----------------|------|--------|---------|
 | 50 ml per acre | 50 × 2.471 | 123.55 ml/ha, inside 100 to 125 | Safe |
 | 60 ml per acre | 60 × 2.471 | 148.26 ml/ha, above 125 | Unsafe |
-| 0.3 ml per litre | compare with 0.143 to 0.25 | above 0.25 | Unsafe |
-| 3 ml per 15 L tank | 3 / 15 | 0.20 ml/L, inside 0.143 to 0.25 | Safe |
-| 5 ml per 15 L tank | 5 / 15 | 0.333 ml/L, above 0.25 | Unsafe |
+| 0.3 ml per litre | 0.3 × 700 | 210 ml/ha, above 137.5 | Unsafe |
+| 3 ml per 15 L tank | 3 / 15 = 0.2 ml/L; × 700 | 140 ml/ha, above 137.5 | Unsafe |
+| 2.5 ml per 15 L tank | 2.5 / 15 = 0.167 ml/L; × 700 | 116.7 ml/ha, inside the label | Safe |
+| 5 ml per 15 L tank | 5 / 15 = 0.333 ml/L; × 700 | 233 ml/ha | Unsafe |
 | any dose, chemical not in table | no row | cannot check | Unknown (blocked) |
 | any dose, crop not registered for that chemical | no row for that pair | cannot check | Unknown (blocked) |
 

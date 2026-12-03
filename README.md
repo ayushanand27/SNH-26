@@ -4,7 +4,7 @@
 
 Built for SNH'26, AI track, problem SNH-AI-02 "NeuroRoute: Self-Optimizing AI Inference Architecture".
 
-> Status: under active development (1 to 6 Dec 2026). Results tables say "TBD after run" until the evaluation has been run. No number in the results section is filled in by hand.
+> Status: submission build (deadline 6 Dec 2026). Every number below comes from a command in this repo; none is typed by hand. Safety behaviour was tightened on 3 Dec 2026 (see "Dose gate integrity" in Limitations). Where the evidence is weak, the text says so.
 
 ## Contents
 
@@ -100,8 +100,8 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 | Route | When | Plan (DAG) | Problem's example latency | Our measured p50 / p95 |
 |-------|------|------------|---------------------------|------------------------|
-| Easy | Short factual question, no chemical or dose | Answer(T1) → SelfCheck(T1, 1 vote) → Stop, escalate to T3 on a "no" | about 120 ms | TBD after run |
-| Moderate | Needs local context or several parts | Retrieve(BM25) → Answer(T1) → SelfCheck(T1 samples) → Stop, escalate if agreement is low | about 600 ms | TBD after run |
+| Easy | Short factual question, no chemical or dose | Answer(T1) → Stop (the dose gate still runs if the answer names a chemical or dose) | about 120 ms | TBD after run |
+| Moderate | Needs local context or several parts | Retrieve(BM25) → Answer(T1) → EvidenceCheck (code only) → Stop; on a failed check escalate to Answer(T3) → Verify(T1) → Stop | about 600 ms | TBD after run |
 | HighRisk | Any pesticide, chemical or dose | Retrieve → Answer(T3) → Verify(T1) → DoseGate → Stop; on rejection T3 retries once with the objection | about 2.5 s | TBD after run |
 
 The latency column on the left is the example in the problem statement, not our measurement. Groq latency depends on load, reasoning effort and output length.
@@ -222,7 +222,7 @@ The dose gate is the part we think matters most for farmers.
 5. A blocked answer has the dose removed and shows: "No dose given. Please call the Kisan Call Centre at 1800-180-1551."
 6. Escalation can never override the gate.
 
-Worked example (row from research notes, **unverified until hand-checked**): Imidacloprid 17.8% SL on cotton, 100 to 125 ml/ha in 500 to 700 L water. "50 ml per acre" is 50 × 2.471 = 123.55 ml/ha, so Safe. "60 ml per acre" is 148.26 ml/ha, so Unsafe. "5 ml per 15 L tank" is 0.333 ml/L, above the 0.25 ml/L maximum (125 / 500), so Unsafe.
+Worked example (row from research notes, **unverified until hand-checked**): Imidacloprid 17.8% SL on cotton, 100 to 125 ml/ha in 500 to 700 L water. "50 ml per acre" is 50 × 2.471 = 123.55 ml/ha, so Safe. "60 ml per acre" is 148.26 ml/ha, so Unsafe. "5 ml per 15 L tank" is 0.333 ml/L, above the 0.179 ml/L maximum (125 / 700, the highest label water volume; 0.196 ml/L with the 10% tolerance), so Unsafe. "3 ml per 15 L tank" (0.2 ml/L, up to 140 ml/ha at 700 L/ha) is also Unsafe.
 
 ## Results
 
@@ -267,7 +267,18 @@ On dev, the selection rule (stated in `bakeoff::pick` before test was scored: be
 
 Read honestly: against the **fixed safe pipeline** (T3+verify on every question) both routers are faster and cheaper with more right answers; the tuned router does it with no rise in wrong answers. Against **one T3 call with no checks**, the routers cost more and answer fewer questions right, but let fewer wrong answers through. 51 graded questions give 95% intervals about ±14 pts, so these are directional.
 
-**Test split (test_v1, 200 questions):** TBD after the replay finishes (100 of 200 recorded; the rest waits for the Groq daily cap). The policies above are fixed; test is scored once.
+**Test split (test_v1, 200 questions, 101 graded MCQs; scored once, reproduced byte-identically from `results/replay_test_v1.jsonl` on 3 Dec 2026):**
+
+| policy | accuracy (95% CI) | wrong | abstain | INR / 1,000 q | mean ms | p95 ms |
+|---|---|---|---|---|---|---|
+| fixed T1 | 58.4% (48.5–67.3) | 41.6% | 0.0% | 7.70 | 626 | 932 |
+| fixed T3 | 61.4% (51.5–70.3) | 38.6% | 0.0% | 15.20 | 743 | 1110 |
+| fixed T3+verify | 43.6% (33.7–53.5) | 19.8% | 36.6% | 19.98 | 1290 | 1893 |
+| fixed agree | 48.5% (38.6–58.4) | 18.8% | 32.7% | 22.90 | 796 | 1158 |
+| routed T1 / T3 / T3+verify (shipped) | 52.5% (43.6–62.4) | 35.6% | 11.9% | 14.68 | 931 | 1809 |
+| routed T3+verify / T3 / agree (tuned on dev) | 49.5% (39.6–58.4) | 31.7% | 18.8% | 19.46 | 927 | 1443 |
+
+**Honest reading of the test result.** The router does **not** beat the simple baselines on accuracy: fixed T3 is 8.9 pts more accurate and fixed T1 5.9 pts more accurate than the shipped router, and all three intervals overlap heavily (about ±10 pts at 101 graded questions), so no accuracy ordering among them is statistically established. The shipped router is cheaper (-26.5%) and faster (-27.9% mean) than the safe fixed pipeline (T3+verify) and abstains less (11.9% vs 36.6%), but it lets more wrong answers through (35.6% vs 19.8%). Against fixed T1 it costs about twice as much for a 6-point wrong-answer reduction that is within noise. The dev-tuned router did not generalise: it had the best dev score and is worse than the shipped router on test accuracy. These are MCQ benchmark scores (no paired significance test was run; intervals are the bakeoff's own). They say nothing about real-farmer outcomes or real-world agricultural safety.
 
 If the router does not beat a fixed pipeline on some measure, this section will say so.
 
@@ -278,7 +289,7 @@ If the router does not beat a fixed pipeline on some measure, this section will 
 - **Sampling may cost more than it saves.** At equal tokens, three T1 samples (₹0.06234) cost more than one T3 call (₹0.04156). Whether self-check pays off is measured, not assumed. See [docs/CALCULATIONS.md](docs/CALCULATIONS.md) section 8.
 - **Free-tier limits.** Groq's free tier allows about 200,000 tokens per model per day. One pass of the test split on one tier may need several days of that cap. The full evaluation may need the paid Developer plan (an open decision for the team).
 - **Benchmark style.** BhashaBench-Krishi is exam-style multiple choice, not how farmers talk. Kisan Call Centre rows are used for the safety slice and the demo for that reason.
-- **Dose table.** Rows come from the CIB&RC list and stay marked unverified until hand-checked against the PDF. The source itself says it is **for guidance, not legal purposes**. KisanRoute is not a substitute for the label, a KVK or the Kisan Call Centre.
+- **Dose table.** **No row is human-verified: all 20 rows are `checked=no`, so the shipped gate (`safety::verified_only`) holds zero rows and returns UNKNOWN for every dose** (it never says SAFE). A citation in `source_page` no longer counts as verification; only `checked=yes` plus a citation does, and only a person may set that. The three imidacloprid rows were compared with the CIB&RC PDF by an AI assistant, not by a person, and so remain `checked=no`. The source itself says it is **for guidance, not legal purposes**. KisanRoute is not a substitute for the label, a KVK or the Kisan Call Centre.
 - **Coverage of the gate.** Local units such as bigha are not converted. Any dose the gate cannot parse is blocked, which can block safe advice.
 - **Vision and audio.** No vision model. Audio input is optional and may be cut.
 - **Two tiers.** With T2 dropped, the HighRisk verifier (T1 gpt-oss-20b) is the same model family as the answer (T3 gpt-oss-120b), so their errors may correlate. The dose gate runs after it regardless.
@@ -357,3 +368,8 @@ Code licence: MIT (see `Cargo.toml`).
 | [docs/PLAN.md](docs/PLAN.md) | Day-by-day plan, cut list, open decisions |
 | [docs/CRITIQUE_PROMPT.md](docs/CRITIQUE_PROMPT.md) | Prompt for outside LLM critiques |
 | [docs/FARMER_INTERVIEW.md](docs/FARMER_INTERVIEW.md) | Short interview guide for farmers |
+
+- **Dose gate integrity (3 Dec 2026).** Four defects were fixed: (1) per-litre and per-tank doses were judged at the label's *lowest* spray-water volume, so 0.2 ml/L on a 100–125 ml/ha, 500–700 L/ha label (up to 140 ml/ha) passed; they are now judged at the highest; (2) a filled `source_page` made a row "verified" even with `checked=no`; (3) `verified_only` rewrote every alias to `checked=yes`; (4) an unknown or misspelled brand dosed in capfuls, packets, bottles or spoons returned NoDose. Regression tests are in `crates/core/src/dose_tests.rs` and `safety_tests.rs`.
+- **Retrieved text is not sandboxed.** KCC passages are pasted into the answer prompt as "reference notes" without a delimiter or an instruction-hierarchy defence. Injection resistance rests on the deterministic input/output guard and the dose gate, which see the final answer regardless of what the model was told. A passage that steers the model toward a *non-dose* wrong claim is not caught.
+- **Unsupported inputs.** The CLI and `POST /ask` accept text only. There is no vision or audio path; an image or audio file cannot be submitted.
+- **Gate vocabulary is a heuristic.** Unconvertible amounts (capful, packet, bottle, spoon, pump, bigha, spelled-out numbers) are flagged when a known chemical is named or the answer talks about spraying; a dosed product described without any such word can still be missed.

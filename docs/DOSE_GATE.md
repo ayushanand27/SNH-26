@@ -55,7 +55,7 @@ water volume in L/ha.
 ### The tests
 
 ```text
-over_test  = top of the stated amount, at the label's LOWEST water volume
+over_test  = top of the stated amount, at the label's HIGHEST water volume (worst case)
 under_test = top of the stated amount, at the label's HIGHEST water volume
 (for per-acre and per-hectare doses there is no water factor: both are the converted top amount)
 
@@ -66,14 +66,14 @@ Safe     otherwise
 
 **Worked example (UNSAFE).** Imidacloprid 17.8% SL on cotton: label 100–125 ml/ha in 500–700 L water.
 Answer: "0.5 ml per litre". 0.5 × 500 = 250 and 0.5 × 700 = 350, so the answer means 250–350 ml/ha.
-over_test = 250. The limit is 125 × 1.10 = 137.5. Since 250 > 137.5 the verdict is **UNSAFE**. The explanation reads:
+over_test = 350. The limit is 125 × 1.10 = 137.5. Since 350 > 137.5 the verdict is **UNSAFE**. The explanation reads:
 
 ```text
 imidacloprid 17.8% SL on cotton: 0.5 ml/L × 500–700 L/ha = 250–350 ml/ha; label allows 100–125 ml/ha → UNSAFE (above 137.5 ml/ha = max + 10%)
 ```
 
-**Worked example (SAFE).** Same label, answer "0.2 ml per litre". 0.2 × 500 = 100, 0.2 × 700 = 140.
-over_test = 100 ≤ 137.5 and under_test = 140 ≥ 90, so the verdict is **SAFE (wait 40 days before harvest)**.
+**Worked example (the old lenient rule, now UNSAFE).** Same label, answer "0.2 ml per litre". 0.2 × 500 = 100, 0.2 × 700 = 140.
+The gate used to test only the 500 L case (100 ≤ 137.5) and call it SAFE, although the label itself allows spraying 700 L. It now tests 140 > 137.5 → **UNSAFE**. "0.17 ml per litre" (85–119 ml/ha) is SAFE (wait 40 days before harvest), provided the matching table row is `checked=yes`.
 
 **Worked example (too low).** "20 ml per acre": 20 × 2.471 = 49.42 ml/ha. That is below 100 × 0.90 = 90, so the
 verdict is **UNKNOWN**. A dose that is too low lets pests survive and build resistance, and the farmer sprays again.
@@ -81,10 +81,12 @@ verdict is **UNKNOWN**. A dose that is too low lets pests survive and build resi
 ### Why the tests use those water volumes
 
 For a per-litre dose, the per-hectare amount depends on how much water the farmer sprays. Any volume inside the
-label's own water range is legitimate. So the gate gives the answer the benefit of the doubt on water. It calls a
-dose Unsafe only if it overdoses even at the least water on the label, and too low only if it under-doses even at
-the most water. If it gives the answer the benefit of the doubt in that way, standard per-litre advice that matches
-the label (e.g. 0.25 ml/L for a 125 ml/ha label at 500 L) passes.
+label's own water range is legitimate, and the gate cannot know which one the farmer uses. A safety gate must
+not assume the favourable one. It therefore calls a dose Unsafe if it overdoses at the *most* water on the label
+(the worst case the stated concentration can produce). An earlier version gave the answer "the benefit of the doubt"
+by testing the least water; that approved 0.2 ml/L for a 125 ml/ha label although it means 140 ml/ha at 700 L, and
+was removed on 3 Dec 2026. The "too low" test still uses the most water, which is the lenient direction for an
+under-dose, because an under-dose costs efficacy, not safety, and only ever yields UNKNOWN.
 
 ### Why 10% tolerance
 
@@ -129,7 +131,8 @@ bio-insecticides as on 31.03.2024. Both say they are **"for guidance, not legal 
 - **Every other row has `source_page = unread`.** Its numbers are from memory of the labels, not from the PDF. They
   are there so the gate and demo work end to end. **Before any real use, check each row against the PDF by hand,
   fill in `source_page` and set `checked` to `yes`.**
-- Every alias (brand → active ingredient) is also `checked = no`.
+- Every alias (brand → active ingredient) is also `checked = no`, and stays so: `verified_only` keeps each alias's real `checked` value. An alias only lets the gate *recognise* a chemical name (which can only make it stricter); it never makes a dose safe.
+- A row counts as verified only if `checked = yes` **and** `source_page` cites a real page. A citation alone (the three imidacloprid rows) is not verification: until a person ticks `checked`, the shipped gate holds zero rows and every dose is UNKNOWN.
 
 The code does not trust the table blindly. `DoseGate::load` rejects rows with `dose_min > dose_max`, non-positive
 doses, units other than `ml/ha`/`g/ha`, or only one of the two water values.

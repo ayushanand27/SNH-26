@@ -2,15 +2,7 @@
 
 How each requirement of SNH-AI-02 NeuroRoute ([PS_NEUROROUTE.md](PS_NEUROROUTE.md)) and each SNH'26 judging criterion ([SNH26_RULES.md](SNH26_RULES.md)) maps to this repo.
 
-**Basis.** Read from git on 1 Dec 2026. "main" means `origin/main` at `8af0a11`. Work on other branches is named explicitly and is **not** on main until merged:
-
-| Branch | State | Adds |
-|--------|-------|------|
-| `t3-matching` (origin) | not merged | Stricter dose gate: SAFE only on a full checked match, banned-chemical list (`data/banned.csv`), pre-harvest interval check |
-| `t4-budget` (origin) | not merged | Hard per-question rupee budget (`crates/core/src/budget.rs`, `[budget]` in `config.toml`, decision D31) |
-| `deepseek-client` (origin) | not merged | DeepSeek client and `base_url` for an OpenAI-compatible gateway; T3 on DeepSeek is opt-in, commented out in `config.toml` |
-| `t5-scoring` | **local only, not on origin** | `bakeoff` command: scores always-T1, always-T3, cascade and KisanRoute offline from a replay file (`crates/app/src/bakeoff.rs`) |
-| local `main` | 2 commits ahead of origin, not pushed | `replay` command (`crates/app/src/replay.rs`) and `results/replay_dev_v1.jsonl` (100 rows) |
+**Basis.** Re-audited 3 Dec 2026 on `main` (working tree, including uncommitted safety fixes described in README "Dose gate integrity"). Branch names that appear in older notes (`t3-matching`, `t4-budget`, `t5-scoring`, `deepseek-client`) are no longer a reliable description of state: check `git branch` and `git log` rather than this file. The `replay` and `bakeoff` commands and the committed `test_v1` replay are in the tree.
 
 Status key: **done** = on main with tests or a committed result; **partial** = exists but incomplete, unmerged or unmeasured; **missing** = not in the repo.
 
@@ -45,7 +37,7 @@ Status key: **done** = on main with tests or a committed result; **partial** = e
 | Confidence estimation | `evidence.rs`, `confidence.rs`; ECE code in `crates/core/src/eval.rs` | unit tests only; no committed calibration (ECE) result | partial |
 | Cost / latency tracking | `crates/core/src/cost.rs`: every call logged with tokens, ms, USD, INR and DAG node (`results/calls.jsonl`, git-ignored) | `cost_tests.rs`; per-step cost and ms in `results/demo_traces.json` and `results/freeform_eval.json` | done |
 | Automatic escalation | `executor.rs` (Moderate T1 → T3; HighRisk retry and recheck) | `executor_tests.rs`; escalated steps in committed traces | done |
-| Measurable improvement over a fixed pipeline | Free-form comparison (`kisanroute eval`) on main; offline bakeoff with paired bootstrap on `t5-scoring` (local only) | `results/freeform_eval.json`: 12 hand-written questions, routed vs one-T3-call vs HighRisk-graph-for-all. Routed was 21.8% cheaper than the safe fixed graph but 8.3 pp less accurate; against one T3 call it was dearer and slower, 8.3 pp more accurate, and showed 0 of the 5 doses that pipeline let through. No frozen-split result: `results/replay_dev_v1.jsonl` exists only on local main, the `test_v1` replay is not committed, and no bakeoff output is committed | **not yet shown.** A cost/accuracy improvement on the frozen test split has not been demonstrated; the 12-question run is a smoke-level comparison only |
+| Measurable improvement over a fixed pipeline | Free-form comparison (`kisanroute eval`) on main; offline `bakeoff` on the committed replays | `results/freeform_eval.json`: 12 hand-written questions, routed vs one-T3-call vs HighRisk-graph-for-all. Routed was 21.8% cheaper than the safe fixed graph but 8.3 pp less accurate; against one T3 call it was dearer and slower, 8.3 pp more accurate, and showed 0 of the 5 doses that pipeline let through. The frozen-split replays and their scores are committed (`results/replay_dev_v1.*`, `results/replay_test_v1.*`) | **Not shown on the frozen test split.** `results/replay_test_v1.scores.json` (200 questions, 101 graded MCQs): shipped router 52.5% accuracy / 35.6% wrong / 11.9% abstain / ₹14.68 per 1,000, vs fixed T1 58.4% / 41.6% / 0% / ₹7.70 and fixed T3 61.4% / 38.6% / 0% / ₹15.20. It is cheaper and faster than the safe fixed pipeline (T3+verify, ₹19.98) but not more accurate than either single-model baseline; CIs overlap (about ±10 pts). |
 
 ## 4. Judging criteria
 
