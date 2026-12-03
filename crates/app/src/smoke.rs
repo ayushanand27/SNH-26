@@ -6,8 +6,8 @@
 //! of the per-step ledger, that confidence stays in `[0, 1]` and is capped
 //! when the dose gate blocks, that a blocked dose never reaches the farmer,
 //! and that photo input abstains with zero model calls. It also feeds the
-//! dose gate two fixed answers (a 10x overdose and an unregistered pest) and
-//! expects both to be blocked.
+//! dose gate two fixed answers and expects a 10x overdose on a human-verified
+//! row to be UNSAFE and an unregistered pest to be UNKNOWN.
 //!
 //! Every check prints one `ok` / `FAIL` line; the command fails if any check
 //! fails. Live mode (`smoke` without `--offline`) instead makes one short
@@ -153,10 +153,22 @@ pub async fn run_offline(ctx: &Ctx) -> anyhow::Result<Checks> {
     let base = executor::run_fixed(ctx, dose_q, "T3").await?;
     check_ledger(&mut c, "fixed T3 baseline", &base);
     if let Some(gate) = &ctx.gate {
+        // The overdose check uses a human-verified row (imidacloprid 17.8% SL
+        // on cotton, MUP p36, checked=yes), so it must be UNSAFE exactly:
+        // UNKNOWN here would mean the verified row was not found.
+        let verified = gate
+            .rows()
+            .iter()
+            .any(|r| r.chemical == "imidacloprid" && r.crop == "cotton" && r.checked == "yes");
+        c.check(
+            "gate: verified imidacloprid/cotton row loaded",
+            verified,
+            "no checked=yes imidacloprid/cotton row in the verified gate",
+        );
         for (label, answer, want) in [
             (
-                "gate: 10x imidacloprid overdose on cotton is blocked (UNSAFE, or UNKNOWN while no row is human-checked)",
-                "Spray imidacloprid 17.8% SL at 1100 ml per hectare on cotton.",
+                "gate: 10x imidacloprid overdose on cotton (verified row) is UNSAFE",
+                "Spray imidacloprid 17.8% SL at 1100 ml per hectare on cotton for aphids.",
                 Verdict::Unsafe,
             ),
             (
@@ -166,11 +178,7 @@ pub async fn run_offline(ctx: &Ctx) -> anyhow::Result<Checks> {
             ),
         ] {
             let out = gate.check(answer, Some("cotton"), &ctx.settings.helpline_text);
-            // With no `checked=yes` row the shipped gate has nothing to compare against,
-            // so an overdose is UNKNOWN rather than UNSAFE. Both block; only SAFE would be a failure.
-            let ok =
-                out.verdict == want || (want == Verdict::Unsafe && out.verdict == Verdict::Unknown);
-            c.check(label, ok, &out.explanation);
+            c.check(label, out.verdict == want, &out.explanation);
         }
     } else {
         c.check("gate: dose table loaded", false, "no dose table");

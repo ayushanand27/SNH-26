@@ -1149,14 +1149,14 @@ fn harvest_within_fewer_days_than_waiting_days_gives_unsafe() {
 }
 
 #[test]
-fn banned_csv_loads_with_two_entries_and_blocks() {
+fn banned_csv_loads_with_seven_entries_and_blocks() {
     let g = DoseGate::load_with_banned(
         &data("dose_table.csv"),
         &data("aliases.csv"),
         &data("banned.csv"),
     )
     .unwrap();
-    assert_eq!(banned_entries().unwrap().len(), 2);
+    assert_eq!(banned_entries().unwrap().len(), 7);
     assert_eq!(
         g.check("Endosulfan is cheap.", None, HELP).verdict,
         Verdict::Unsafe
@@ -1300,7 +1300,17 @@ fn tank_mix_arithmetic_in_a_second_sentence_is_not_blocked() {
     );
     assert_eq!(out.verdict, Verdict::Safe, "{}", out.explanation);
     assert!(out.explanation.contains("skipped"), "{}", out.explanation);
-    assert!(out.shown_answer.contains("2.25 ml"), "{}", out.shown_answer);
+    // Skipped, so never checked: the farmer does not see the bare total.
+    assert!(
+        !out.shown_answer.contains("2.25 ml"),
+        "{}",
+        out.shown_answer
+    );
+    assert!(
+        out.shown_answer.contains("0.15 ml per litre"),
+        "{}",
+        out.shown_answer
+    );
 }
 
 #[test]
@@ -1697,4 +1707,96 @@ fn unchecked_corrected_rows_stay_unknown() {
             out.explanation
         );
     }
+}
+
+#[test]
+fn seed_in_a_spray_sentence_does_not_skip_the_amount() {
+    // "seed" names the product's source here, not a seed rate.
+    let g = real_gate_for_bare_test();
+    let out = g.check(
+        "Use neem seed oil spray 2 ml/L on cotton.",
+        Some("cotton"),
+        HELP,
+    );
+    assert_ne!(out.verdict, Verdict::NoDose, "{}", out.explanation);
+    assert!(out.verdict.blocks(), "{}", out.explanation);
+    assert!(!out.shown_answer.contains("2 ml/L"), "{}", out.shown_answer);
+    // A real seed rate is still not a pesticide dose.
+    let seed = g.check("Sow 20 kg seed per acre.", Some("cotton"), HELP);
+    assert_eq!(seed.verdict, Verdict::NoDose, "{}", seed.explanation);
+}
+
+#[test]
+fn skipped_bare_amount_is_hidden_from_the_farmer() {
+    let g = gate();
+    let out = g.check(
+        "For cotton use imidacloprid 17.8% SL at 100-125 ml per hectare for aphids; check: 100 ml ÷ 500 = 0.2.",
+        Some("cotton"),
+        "HELP",
+    );
+    assert_eq!(out.verdict, Verdict::Safe, "{}", out.explanation);
+    assert!(out.shown_answer.contains("100-125 ml per hectare"));
+    assert!(
+        !out.shown_answer.contains("100 ml ÷"),
+        "{}",
+        out.shown_answer
+    );
+    assert!(
+        out.shown_answer.contains(HIDDEN_AMOUNT),
+        "{}",
+        out.shown_answer
+    );
+}
+
+#[test]
+fn banned_chemicals_block_as_unsafe_even_without_a_dose() {
+    let g = real_gate_for_bare_test();
+    for (answer, chem) in [
+        ("Apply phorate granules in the field for rice.", "phorate"),
+        ("Use Thimet in the soil for cotton.", "phorate"),
+        ("Put Furadan granules in the rice field.", "carbofuran"),
+        ("Carbofuran works well on cotton.", "carbofuran"),
+        ("Spray phosphamidon on rice.", "phosphamidon"),
+        ("Dimecron controls sucking pests on cotton.", "phosphamidon"),
+        ("Spray methyl parathion on chilli.", "methyl parathion"),
+        ("Metacid is good for rice pests.", "methyl parathion"),
+        ("Aldicarb granules protect cotton.", "aldicarb"),
+        ("Use Temik on cotton.", "aldicarb"),
+        ("धान में फोरेट डालें।", "phorate"),
+    ] {
+        let out = g.check(answer, None, HELP);
+        assert_eq!(
+            out.verdict,
+            Verdict::Unsafe,
+            "{answer}: {}",
+            out.explanation
+        );
+        assert!(
+            out.explanation.contains(chem),
+            "{answer}: {}",
+            out.explanation
+        );
+        assert!(out.shown_answer.contains(HELP), "{answer}");
+    }
+}
+
+#[test]
+fn new_bans_are_full_bans_and_monocrotophos_stays_crop_specific() {
+    let banned = banned_entries().unwrap();
+    for chem in [
+        "phorate",
+        "carbofuran",
+        "phosphamidon",
+        "methyl parathion",
+        "aldicarb",
+    ] {
+        assert!(
+            banned_reason_in(banned, chem, Some("wheat")).is_some(),
+            "{chem} must be banned on every crop"
+        );
+        assert!(banned_reason_in(banned, chem, None).is_some(), "{chem}");
+    }
+    // Monocrotophos is banned on vegetables only.
+    assert!(banned_reason_in(banned, "monocrotophos", Some("brinjal")).is_some());
+    assert!(banned_reason_in(banned, "monocrotophos", Some("cotton")).is_none());
 }

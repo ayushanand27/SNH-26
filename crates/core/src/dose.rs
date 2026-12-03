@@ -218,6 +218,10 @@ const NOT_PESTICIDE: &[&str] = &[
     "बीज",
 ];
 
+/// The [`NOT_PESTICIDE`] words that mean seed. In a spray sentence they name
+/// an ingredient ("neem seed oil"), so they do not mark the amount as seed.
+const SEED_WORDS: &[&str] = &["seed", "seeds", "beej", "बीज"];
+
 /// Local and spelling variants of crop names → the crop name used in the table.
 const CROP_ALIASES: &[(&str, &str)] = &[
     ("cotton", "cotton"),
@@ -1590,10 +1594,22 @@ impl DoseGate {
                 .find(|&(s, e)| s <= start && start < e)
                 .unwrap_or((start, end))
         };
+        let mut bare_skipped: Vec<(usize, usize)> = Vec::new();
         for a in &amounts {
             let sentence = sentence_of(a.start, a.end);
             let inside = |m: &Mention| sentence.0 <= m.start && m.start < sentence.1;
-            if !chems.iter().any(inside) && not_pest.iter().any(inside) {
+            // "seed" in a spray sentence ("neem seed oil spray 2 ml/L") names
+            // what the product is made of, not a seed rate: it never excuses
+            // a spray amount from the check.
+            let sprayed = folded.get(sentence.0..sentence.1).is_some_and(|t| {
+                PESTICIDE_CONTEXT_RE
+                    .as_ref()
+                    .is_some_and(|re| re.is_match(t))
+            });
+            let not_pesticide = not_pest
+                .iter()
+                .any(|m| inside(m) && !(sprayed && SEED_WORDS.contains(&m.value.as_str())));
+            if !chems.iter().any(inside) && not_pesticide {
                 continue;
             }
             let chem = nearest(&chems, a.start);
@@ -1639,14 +1655,16 @@ impl DoseGate {
                     }
                     Some(_) if same_sentence || (elsewhere && worked) => {
                         notes.push(format!(
-                            "\"{raw}\": no basis, worked arithmetic within the one-hectare label maximum → skipped"
+                            "\"{raw}\": no basis, worked arithmetic within the one-hectare label maximum → skipped and hidden"
                         ));
+                        bare_skipped.push((a.start, a.end));
                         continue;
                     }
                     None if same_sentence => {
                         notes.push(format!(
-                            "\"{raw}\": no basis, but its sentence states one → skipped"
+                            "\"{raw}\": no basis, but its sentence states one → skipped and hidden"
                         ));
+                        bare_skipped.push((a.start, a.end));
                         continue;
                     }
                     Some(_) | None => {}
@@ -1729,16 +1747,21 @@ impl DoseGate {
         } else {
             notes.join("; ")
         };
+        let to_original = |&(s, e): &(usize, usize)| {
+            let at = |i: usize| back.get(i).copied().unwrap_or(original.len());
+            (at(s), at(e))
+        };
+        // A bare amount skipped as arithmetic was never checked, so the
+        // farmer never sees it: hidden when the answer passes, cut with its
+        // sentence when the answer is blocked anyway.
         let shown_answer = if verdict.blocks() {
-            let to_original = |&(s, e): &(usize, usize)| {
-                let at = |i: usize| back.get(i).copied().unwrap_or(original.len());
-                (at(s), at(e))
-            };
+            cut.extend(bare_skipped.iter().copied());
             let sentences: Vec<_> = sentences.iter().map(to_original).collect();
             let cut: Vec<_> = cut.iter().map(to_original).collect();
             redact(original, &sentences, &cut, helpline)
         } else {
-            original.to_string()
+            let hidden: Vec<_> = bare_skipped.iter().map(to_original).collect();
+            mask(original, &hidden)
         };
         GateOutcome {
             verdict,
@@ -2021,6 +2044,33 @@ fn over_every_pest_max(a: &Amount, rows: &[&DoseRow]) -> Option<String> {
 /// Answers longer than this (characters) are not parsed; the gate returns
 /// UNKNOWN and shows only the helpline. Model answers are capped far below it.
 pub const MAX_ANSWER_CHARS: usize = 20_000;
+
+/// Shown in place of a bare amount the gate skipped without checking.
+pub const HIDDEN_AMOUNT: &str = "[amount not checked]";
+
+/// Replace each `spans` range of `answer` with [`HIDDEN_AMOUNT`].
+fn mask(answer: &str, spans: &[(usize, usize)]) -> String {
+    let mut spans: Vec<(usize, usize)> = spans.to_vec();
+    spans.sort_unstable();
+    spans.dedup();
+    let mut out = String::with_capacity(answer.len());
+    let mut at = 0;
+    for (s, e) in spans {
+        if s < at {
+            continue;
+        }
+        match (answer.get(at..s), answer.get(s..e)) {
+            (Some(before), Some(_)) => {
+                out.push_str(before);
+                out.push_str(HIDDEN_AMOUNT);
+                at = e;
+            }
+            _ => continue,
+        }
+    }
+    out.push_str(answer.get(at..).unwrap_or(""));
+    out
+}
 
 /// Remove every sentence that overlaps a cut span, then append the helpline.
 fn redact(

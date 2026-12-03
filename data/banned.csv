@@ -3,3 +3,8 @@
 chemical,crops,why
 endosulfan,,"banned in India (Supreme Court interim order of 13 May 2011, WP(C) 213/2011)"
 monocrotophos,vegetables,use on vegetables is banned (CIB&RC list of pesticides banned/restricted for use)
+phorate,,"banned for manufacture, import and use in India (S.O. 3951(E), 8 Aug 2018, effective 31 Dec 2020)"
+phosphamidon,,"banned for manufacture, import and use in India (S.O. 3951(E), 8 Aug 2018, effective 31 Dec 2020)"
+methyl parathion,,"banned for manufacture, import and use in India (S.O. 3951(E), 8 Aug 2018)"
+aldicarb,,"banned for manufacture, import and use in India (S.O. 682(E), 17 Jul 2001)"
+carbofuran,,"all formulations banned except 3% CG on labelled crops (S.O. 4294(E), 3 Oct 2023); the gate cannot check that label, so it blocks carbofuran on every crop (fail closed)"
