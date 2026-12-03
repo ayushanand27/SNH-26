@@ -15,7 +15,7 @@
 - Dose parser misses "1e9 ml" and Devanagari digits (ignored tests).
 - Config validation accepts NaN and infinity (ignored test).
 - Percentile breaks at extreme values; CachedClient has no single-flight; Groq response body has no size limit.
-- 19 of 20 dose-table rows are unverified (source PDFs blocked here); only imidacloprid on cotton is checked.
+- Only 12 dose-table rows are human-verified (`checked=yes`, MUP 30.09.2026); every other row is `checked=no`.
 - Gemini free-tier limits not verified.
 - Adaptive voting (2nd vote only in a borderline band) not built.
 - Punjab wheat regression test not written.

@@ -42,5 +42,5 @@ What a national-level judge is likely to check, scored against SNH'26 weights, a
 
 1. Why doesn't the router beat fixed T3? (Weak same-family verifier; see diagnosis.)
 2. Was test_v1 used for tuning? (No: tuned on dev_v1, test scored once.)
-3. Is the dose table verified? (Fails closed on unverified rows; 3 rows cite the CIB&RC page; human check pending.)
+3. Is the dose table verified? (12 rows are human-verified against the CIB&RC MUP, `checked=yes`; every other row is `checked=no` and the gate fails closed on it.)
 4. What third-party models and data are used? (Disclosures in `docs/PS_ALIGNMENT.md` §5 and `NOTICE`.)

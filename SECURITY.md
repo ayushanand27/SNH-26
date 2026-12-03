@@ -20,7 +20,7 @@ Audit of 3 Dec 2026 on `origin/main` `2daf5ee`. Scope: secrets, HTTP server, web
 
 1. **No per-client rate limit, body-size cap or request timeout on `/ask`.** Safe while bound to localhost; if it is ever hosted publicly, anyone can spend API credit (bounded per question, not per day). Add a tower rate limit and a daily ₹ cap before hosting.
 2. **No authentication** on `/ask`. Same condition as above.
-3. **Dose table provenance**: rows were typed without the CIB&RC PDF reachable; most are `checked=no`. The gate fails closed on unverified rows, but a wrong *verified* row would pass. Needs the human check in `docs/VERIFY_DOSE_ROWS.md`.
+3. **Dose table provenance**: rows were typed without the CIB&RC PDF reachable; 12 rows are human-verified (`checked=yes`) and the rest are `checked=no`. The gate fails closed on unverified rows, but a wrong *verified* row would pass. Needs the human check in `docs/VERIFY_DOSE_ROWS.md`.
 4. **NaN config values** pass validation (ignored test `config_nan_values_are_invalid`): every cost becomes NaN, and how the budget check behaves on NaN is untested. Config is local and trusted, so low risk, but fix it.
 5. **Third-party LLM data flow**: farmer questions go to Groq (and DeepSeek/Velona if enabled). Disclose this; do not send personal data.
 6. **`.env` handling**: a malformed line (e.g. hyphenated name) breaks parsing. Never print `.env` in logs or chat.

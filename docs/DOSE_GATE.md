@@ -140,7 +140,7 @@ bio-insecticides as on 31.03.2024. Both say they are **"for guidance, not legal 
   are there so the gate and demo work end to end. **Before any real use, check each row against the PDF by hand,
   fill in `source_page` and set `checked` to `yes`.**
 - Every alias (brand → active ingredient) is also `checked = no`, and stays so: `verified_only` keeps each alias's real `checked` value. An alias only lets the gate *recognise* a chemical name (which can only make it stricter); it never makes a dose safe.
-- A row counts as verified only if `checked = yes` **and** `source_page` cites a real page. A citation alone (the three imidacloprid rows) is not verification: until a person ticks `checked`, the shipped gate holds zero rows and every dose is UNKNOWN.
+- A row counts as verified only if `checked = yes` **and** `source_page` cites a real page. A citation alone is not verification: only the 12 rows a person has ticked `checked=yes` are held by the shipped gate; a dose on any other row is UNKNOWN.
 
 The code does not trust the table blindly. `DoseGate::load` rejects rows with `dose_min > dose_max`, non-positive
 doses, units other than `ml/ha`/`g/ha`, or only one of the two water values.
