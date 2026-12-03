@@ -51,12 +51,9 @@ New in this audit (uncommitted): `crates/core/tests/ps_coverage.rs` (28 pass, 2 
 - Tuned config: wrong 19.8% (same as T3+verify), +1.9 pts vs T3+verify, 37% dearer; vs fixed T3 −15.8 pts and 1.8× cost.
 - Main cause (thread diagnosis 3 Dec): T3+verify on HighRisk. The T1 verifier accepts 71% of right and 51% of wrong T3 answers.
 
-## Known bugs (tests marked `#[ignore = "BUG..."]`; all 4 re-run with `--ignored` on the reconciled tree and still fail)
+## Known bugs
 
-1. **Pest match** (`ps_coverage::every_listed_pest_is_recognised_for_its_row`). Root cause: `row_pests` (`crates/core/src/dose.rs` ~line 1234) splits `"aphids, jassids, thrips, whitefly"` on `,` without trimming, so row pests are `" whitefly"`; the answer matcher (`prepare`, ~line 801) trims, so `"whitefly" != " whitefly"`. Every pest after the first in every multi-pest row is affected. Fails closed: verdict UNKNOWN, dose withheld. Fix: `fold(p.trim())`.
-2. **10× overdose without a pest** (`ps_coverage::overdose_above_every_pest_max_is_unsafe_even_without_pest`): returns UNKNOWN at the "target pest not stated" early return (~line 1841) before any magnitude check. Fails closed (blocked). Fix: before returning UNKNOWN, if the amount exceeds the max of every formulation row for that crop, return UNSAFE.
-3. **NaN config** (`edge_cases::config_nan_values_are_invalid`): `Settings::validate` (`crates/core/src/config.rs:153`, `:166`) uses `x <= 0.0`, which is false for NaN. Fix: reject `!x.is_finite() || x <= 0.0`.
-4. **Percentile overflow** (`edge_cases::percentile_opposite_extremes_stays_finite`): `crates/core/src/cost.rs:96` `a + (b - a) * frac`; `b - a` overflows to inf for `[-MAX, MAX]`, and `inf - inf = NaN` when `lo == hi` on `[1, inf]`. Empty slice already returns 0; index rounding is in bounds. Fix: return `a` when `lo == hi`, else `a * (1 - f) + b * f`.
+All four bugs found by the audit (whitefly pest match, overdose without pest, NaN config, percentile overflow) are fixed and their tests un-ignored (DECISIONS D41, D42). SonarCloud gate failure on `main` fixed (D40).
 
 ## Documentation drift
 

@@ -93,7 +93,19 @@ pub fn percentile(values: &[f64], q: f64) -> f64 {
     let lo = rank.floor() as usize;
     let hi = rank.ceil() as usize;
     match (v.get(lo), v.get(hi)) {
-        (Some(a), Some(b)) => a + (b - a) * (rank - lo as f64),
+        // a + (b - a) * f is kept for finite gaps so committed p95 figures
+        // stay bit-identical; `b - a` overflows for [-MAX, MAX] (use the
+        // weighted mean), and inf - inf is NaN when lo == hi (return a).
+        (Some(a), Some(_)) if lo == hi => *a,
+        (Some(a), Some(b)) => {
+            let f = rank - lo as f64;
+            let gap = b - a;
+            if gap.is_finite() {
+                a + gap * f
+            } else {
+                a * (1.0 - f) + b * f
+            }
+        }
         _ => 0.0,
     }
 }

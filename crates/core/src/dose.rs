@@ -1234,7 +1234,7 @@ fn banned_reason_in<'a>(
 fn row_pests(pest_field: &str) -> Vec<String> {
     pest_field
         .split(',')
-        .map(fold)
+        .map(|p| fold(p.trim()))
         .filter(|p| !p.is_empty())
         .collect()
 }
@@ -1839,6 +1839,19 @@ impl DoseGate {
             return Judged::unknown(format!("{name} {form} is not in our table for {crop}"));
         }
         let Some(pest_mention) = pest else {
+            // No pest named: still UNSAFE when the amount is above the
+            // highest label max for this chemical, formulation and crop
+            // (every pest), since no pest could make it legal.
+            if let Some(over) = over_every_pest_max(a, &form_rows) {
+                return Judged {
+                    verdict: Verdict::Unsafe,
+                    note: format!(
+                        "{name} {form} on {crop}: {over}; target pest not stated → {}",
+                        Verdict::Unsafe.label()
+                    ),
+                    per_ha: None,
+                };
+            }
             return Judged::unknown(format!(
                 "{name} {form} on {crop}: target pest not stated in the answer"
             ));
@@ -1937,6 +1950,36 @@ impl DoseGate {
             per_ha: Some(per_ha),
         }
     }
+}
+
+/// When the answer names no pest: the reason the amount `a` is above the
+/// largest `dose_max` (+10%) of every same-unit row in `rows`, or `None` if
+/// it is not, the unit differs, or the amount cannot be turned into a
+/// per-hectare figure. Only ever upgrades a block (UNKNOWN → UNSAFE).
+fn over_every_pest_max(a: &Amount, rows: &[&DoseRow]) -> Option<String> {
+    let same_unit: Vec<&DoseRow> = rows
+        .iter()
+        .copied()
+        .filter(|r| (r.dose_unit.starts_with('g')) == (a.kind == Kind::Mass))
+        .collect();
+    if same_unit.is_empty() {
+        return None;
+    }
+    let dmax = same_unit.iter().map(|r| r.dose_max).fold(0.0, f64::max);
+    let water = same_unit
+        .iter()
+        .filter_map(|r| r.water_l_min.zip(r.water_l_max))
+        .reduce(|x, y| (x.0.min(y.0), x.1.max(y.1)));
+    let per_ha = to_per_hectare(a, water).ok()?;
+    let limit = dmax * OVER_TOLERANCE;
+    (dmax > 0.0 && per_ha.over_test.is_finite() && per_ha.over_test > limit).then(|| {
+        format!(
+            "{} is above {} {}/ha (highest label max for any pest + 10%)",
+            per_ha.working,
+            num_text(limit),
+            a.kind.base_unit()
+        )
+    })
 }
 
 /// Remove every sentence that overlaps a cut span, then append the helpline.

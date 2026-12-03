@@ -150,7 +150,7 @@ impl Settings {
     /// # Errors
     /// Returns [`ConfigError::Invalid`] naming the first bad value.
     pub fn validate(&self) -> Result<(), ConfigError> {
-        if self.usd_to_inr <= 0.0 {
+        if !(self.usd_to_inr.is_finite() && self.usd_to_inr > 0.0) {
             return Err(ConfigError::Invalid("usd_to_inr must be above 0".into()));
         }
         let limit = self.budget.max_inr_per_question;
@@ -163,7 +163,8 @@ impl Settings {
             return Err(ConfigError::Invalid("at least one tier is needed".into()));
         }
         for (name, t) in self.tiers.iter().chain(&self.second_opinion) {
-            if t.price_in_per_1m_usd <= 0.0 || t.price_out_per_1m_usd <= 0.0 {
+            let priced = |x: f64| x.is_finite() && x > 0.0;
+            if !(priced(t.price_in_per_1m_usd) && priced(t.price_out_per_1m_usd)) {
                 return Err(ConfigError::Invalid(format!(
                     "tier {name}: prices must be above 0"
                 )));

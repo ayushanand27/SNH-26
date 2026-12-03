@@ -630,7 +630,7 @@ fn percentile_huge_input_is_fast() {
 }
 
 #[test]
-#[ignore = "BUG: percentile's a + (b - a) * frac overflows: [-MAX, MAX] p50 = inf (want 0), [1, inf] p100 = NaN (want inf)"]
+
 fn percentile_opposite_extremes_stays_finite() {
     let v = [-f64::MAX, f64::MAX];
     let p = percentile(&v, 50.0);
@@ -738,7 +738,7 @@ fn config_nonsense_values_are_invalid() {
 }
 
 #[test]
-#[ignore = "BUG: Settings::validate lets usd_to_inr = nan / price = nan through (NaN <= 0.0 is false), so every cost is NaN"]
+
 fn config_nan_values_are_invalid() {
     for text in [
         GOOD_TOML.replace("usd_to_inr = 92.35", "usd_to_inr = nan"),

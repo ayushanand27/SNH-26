@@ -68,7 +68,7 @@ fn label_dose_on_unchecked_row_is_never_safe() {
 }
 
 #[test]
-#[ignore = "BUG: cotton imidacloprid row lists whitefly, but the gate says 'not registered for whitefly'"]
+
 fn every_listed_pest_is_recognised_for_its_row() {
     let out = shipped().check(
         "Spray imidacloprid 17.8% SL at 110 ml per hectare on cotton for whitefly.",
@@ -83,7 +83,7 @@ fn every_listed_pest_is_recognised_for_its_row() {
 }
 
 #[test]
-#[ignore = "GAP: a 10x overdose with no pest named is UNKNOWN (blocked) instead of UNSAFE"]
+
 fn overdose_above_every_pest_max_is_unsafe_even_without_pest() {
     let v = verdict(
         "Spray imidacloprid 17.8% SL at 1100 ml per hectare on cotton.",
