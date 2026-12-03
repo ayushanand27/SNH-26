@@ -74,3 +74,72 @@ Five rows match on pest, dose, unit, water and waiting period. Three do not.
 ## Not covered
 
 The other 12 rows in `dose_table.csv` were not compared. The MUP is guidance ("not for legal purposes"); a product label can differ, so the person ticking `checked=yes` should also glance at the label of the product the demo names.
+
+## Batch 2 (3 Dec 2026): 19 rows for five more formulations
+
+**Status:** all 19 rows are `checked=no`. They match the MUP text below, but
+no person has ticked them, so the shipped gate does not use them
+(`safety::verified_only`). A test (`mup_rows_added_on_3_dec_match_the_label_and_stay_unchecked`)
+pins each value and fails if a row is ever set to `yes` without that test
+being changed.
+
+**Source copy:** the 108-page MUP PDF saved on the project owner's PC
+(`docs/notes/MUP (insecticide)  30.09.2026.pdf`, SHA-256
+`e0aaa0826d1134361ccba09ae649dbbda442ef8773c35af70e14282fe4d6ced1`), text
+extracted with `pdftotext -layout`. The official URL is the one at the top of
+this file. Page numbers are the printed page numbers, which equal the PDF
+page index in this file. Columns: crop, pest, a.i. (g/ha), formulation (g or
+ml/ha), water (L/ha), waiting period (days). Quotes are the extracted row
+text with spacing collapsed.
+
+**Pest names:** the table uses the gate's existing plural vocabulary
+("aphids", "jassids", "whitefly", "bollworms"). Writing the MUP's singular
+"aphid" made the gate pick "aphid" from a question about aphids and miss the
+verified imidacloprid row (three tests failed), so the wording was aligned.
+The label values are unchanged.
+
+| Row (table) | Dose | Water | Wait | Page | MUP quote |
+|---|---|---|---|---|---|
+| thiamethoxam 25% WG, rice | 100 g/ha | 500–750 | 14 | 52 | "Rice (Paddy) Stem borer, Gall midge, Leaf folder, White backed plant hopper, Brown planthopper, Green leaf hopper, Thrips 25 100 500 – 750 14" |
+| thiamethoxam 25% WG, cotton (sucking pests) | 100 g/ha | 500–750 | 21 | 52 | "Cotton Jassid, Aphid,Thrips 25 100 500 – 750 21" |
+| thiamethoxam 25% WG, cotton (whitefly) | 200 g/ha | 500–750 | 21 | 52 | "Whitefly 50 200 500 – 750 21" |
+| thiamethoxam 25% WG, okra | 100 g/ha | 500–1000 | 5 | 52 | "Okra (Bhindi) Jassid, Aphid,Whitefly 25 100 500 – 1000 05" |
+| chlorantraniliprole 18.5% SC, chilli | 150 ml/ha | 500 | 3 | 12 | "Chilli Fruit borer and Tobacco caterpillar 30 150 500 03" |
+| chlorantraniliprole 18.5% SC, cotton | 150 ml/ha | 500 | 9 | 12 | "Cotton American bollworm, Spotted bollworm, Tobacco caterpillar 30 150 500 09" |
+| chlorantraniliprole 18.5% SC, sugarcane | 375 ml/ha | 1000 | 208 | 12 | "Sugarcane Early shoot borer, Top borer 75 375 1000 208" (termite row, 500–625 ml/ha, not added) |
+| chlorantraniliprole 18.5% SC, tomato | 150 ml/ha | 500 | 3 | 12 | "Tomato Fruit borer 30 150 500 03" (row already in the table; page added) |
+| fipronil 5% SC, rice | 1000–1500 ml/ha | 500 | 32 | 29 | "Rice Stem borer, Brown plant hopper, Green leaf hopper, Rice leaf hopper, Rice Gall midge, Whorl maggot, White backed plant hopper 50 – 75 1000 – 1500 500 32" |
+| fipronil 5% SC, chilli | 800–1000 ml/ha | 500 | 7 | 29 | "Chilli Thrips, Aphids, Fruitborers 40 – 50 800 – 1000 500 07" |
+| fipronil 5% SC, cabbage | 800–1000 ml/ha | 500 | 7 | 29 | "Cabbage Diamond back moth 40 – 50 800 – 1000 500 07" |
+| fipronil 5% SC, cotton (sucking pests) | 1500–2000 ml/ha | 500 | 6 | 30 | "Cotton Aphid, Jassid, Thrips, White fly 75 – 100 1500 –2000 500 06" |
+| fipronil 5% SC, cotton (bollworms) | 2000 ml/ha | 500 | 7 | 30 | "Boll worms 100 2000 500 07" |
+| emamectin benzoate 5% SG, cotton | 190–220 g/ha | 500 | 10 | 25 | "Cotton Boll worms 9.5 –11.0 190 – 220 500 10" |
+| emamectin benzoate 5% SG, okra | 135–170 g/ha | 500 | 5 | 25 | "Okra (Bhindi) Fruit & Shoot Borer 6.75 –8.50 135 – 170 500 05" |
+| emamectin benzoate 5% SG, chilli | 200 g/ha | 500 | 3 | 25 | "Chilli Fruit borer, Thrips,Mites 10 200 500 03" |
+| emamectin benzoate 5% SG, cabbage | 150–200 g/ha | 500 | 3 | 25 | "Cabbage Diamond back moth 7.5 – 10 150 – 200 500 03" |
+| emamectin benzoate 5% SG, brinjal | 200 g/ha | 500 | 3 | 25 | "Brinjal Fruit and Shoot borer 10 200 500 03" (row already in the table; page added) |
+| acetamiprid 20% SP, cotton (aphids, jassids) | 50 g/ha | 500–600 | 15 | 3 | "Cotton Aphids, Jassids 10 50 500 – 600 15" |
+| acetamiprid 20% SP, cotton (whitefly) | 100 g/ha | 500–600 | 15 | 3 | "Whiteflies 20 100 500 – 600 15" |
+| acetamiprid 20% SP, chilli | 50–100 g/ha | 500–600 | 3 | 3 | "Chilli Thrips 10 – 20 50 – 100 500 – 600 03" |
+| acetamiprid 20% SP, okra | 75 g/ha | 500–600 | 3 | 3 | "Okra (Bhindi) Aphids 15 75 500 – 600 03" |
+
+Fipronil 5% SC starts on page 29 and its cotton rows continue at the top of
+page 30, under the same heading.
+
+**What changed in existing rows** (all were `unread`, from memory):
+
+- thiamethoxam cotton was one row, 100–200 g/ha, 500 L, **30 d**. The MUP
+  splits it: 100 g/ha for jassid/aphid/thrips, 200 g/ha for whitefly,
+  500–750 L, **21 d**. The old 30 d was more cautious than the label but
+  unsourced.
+- thiamethoxam rice water was 500 L; the MUP says 500–750 L.
+- The other existing rows (emamectin cotton/okra/brinjal/chilli, fipronil
+  rice/chilli/cabbage, chlorantraniliprole tomato) already matched; only the
+  page and the pest list were filled in.
+- `acetamiprid` was added to `aliases.csv` as its own name only (no brands).
+
+**Not found:** none. Every requested crop has a row for that exact
+formulation. No requested row has a "-" waiting period.
+
+Another assistant's secondary table said thiamethoxam 25% WG had no cotton
+or okra row in the 2026 list. That is wrong for this PDF: both are on page 52.

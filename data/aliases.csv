@@ -2,6 +2,7 @@
 # Matching is case-insensitive and treats "-" like a space, so "lambda cyhalothrin" also matches.
 name,chemical,checked
 imidacloprid,imidacloprid,no
+acetamiprid,acetamiprid,no
 imida,imidacloprid,no
 confidor,imidacloprid,no
 admire,imidacloprid,no
