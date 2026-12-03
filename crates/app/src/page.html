@@ -197,7 +197,8 @@
   .panel { min-width: 0; overflow: hidden; border: 1px solid rgba(255,255,255,.65); border-radius: var(--card-radius); background: var(--paper); box-shadow: var(--raised); }
   .ph { display: flex; align-items: center; gap: .625rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   .ph h2 { margin: 0; color: var(--ink); font-size: 1.5rem; font-weight: 750; }
-  .ph .sub { color: var(--muted); font-size: .875rem; }
+  .ph h2.compare-heading { flex: 0 0 auto; font-size: .875rem; font-weight: 700; line-height: 1.25; white-space: nowrap; }
+  .ph .sub { flex: 1 1 12rem; min-width: 0; color: var(--muted); font-size: .875rem; }
   .pb { padding: 1.5rem; }
   .split { display: grid; grid-template-columns: minmax(0,1.55fr) minmax(0,1fr); gap: 1rem; }
   .stack { display: grid; grid-template-columns: minmax(0,1fr); gap: 1rem; align-content: start; min-width: 0; }
@@ -207,13 +208,13 @@
   .t-moderate, .t-high_risk, .t-unknown { color: #654809; background: #FBF1D9; border-color: #E6CB88; }
   .t-unsafe { color: #842F28; background: #FBEFEB; border-color: #DFA69D; }
   .t-none { color: var(--muted); background: var(--clay-50); border-color: var(--line); }
-  .dagwrap { overflow-x: auto; padding: .5rem 0; }
-  .dagwrap svg { display: block; max-width: none; height: auto; }
+  .dagwrap { min-width: 0; max-width: 100%; overflow: hidden; padding: .75rem 1.25rem; }
+  .dagwrap svg { display: block; width: 100%; max-width: 100%; height: auto; }
   .metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 1px; border-top: 1px solid var(--line); background: var(--line); }
   .metric { min-width: 0; padding: .875rem 1rem; background: var(--paper); }
-  .metric span { display: block; color: var(--muted); font-size: .875rem; font-weight: 700; letter-spacing: .035em; text-transform: uppercase; }
+  .metric span { display: block; color: var(--muted); font-size: .875rem; font-weight: 700; letter-spacing: .035em; text-transform: uppercase; white-space: nowrap; }
   .metric b { display: block; margin-top: .25rem; color: var(--ink); font-family: var(--mono); font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-  .metric small { color: var(--muted); font-size: .875rem; }
+  .metric small { display: block; color: var(--muted); font-size: .875rem; }
   .meter { height: .25rem; overflow: hidden; margin-top: .5rem; border-radius: 9999px; background: var(--clay-200); }
   .meter i { display: block; height: 100%; border-radius: inherit; }
   .answer { color: var(--body); font-size: 1rem; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -238,8 +239,21 @@
   .chip { min-height: 44px; display: inline-flex; align-items: center; padding: .375rem .75rem; border: 1px solid var(--clay-200); border-radius: 9999px; color: var(--muted); font-size: .875rem; }
   .chip.on { border-color: #A9C6AE; background: #EAF3E9; color: #1F5534; }
   ul.reasons { margin: .625rem 0 0; padding-left: 1.25rem; color: var(--muted); font-size: .875rem; }
-  .tw { width: 100%; overflow-x: auto; }
+  .tw { width: 100%; min-width: 0; max-width: 100%; overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+  .execution-table { width: 100%; min-width: 68rem; table-layout: fixed; }
+  .execution-table .c-step { width: 11rem; }
+  .execution-table .c-tier { width: 8rem; }
+  .execution-table .c-model { width: 11rem; }
+  .execution-table .c-tokens { width: 6.5rem; }
+  .execution-table .c-ms { width: 4.5rem; }
+  .execution-table .c-cost { width: 5.5rem; }
+  .execution-table .c-note { width: 20rem; }
+  .execution-table-wrap { max-width: 100%; overflow-x: auto; }
+  .execution-table th, .execution-table td { padding-inline: .75rem; }
+  .execution-table th { white-space: nowrap; }
+  .execution-table td { overflow-wrap: break-word; word-break: normal; }
+  .execution-table td.execution-note { min-width: 20rem; white-space: normal; overflow-wrap: break-word; }
   caption { padding: .5rem .625rem; color: var(--muted); text-align: left; font-weight: 650; }
   th { color: #5D503D; font-size: .875rem; font-weight: 750; letter-spacing: .035em; text-align: left; }
   td, th { padding: .625rem; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -249,7 +263,9 @@
   details>summary::-webkit-details-marker { display: none; }
   details>summary::before { margin-right: .4rem; color: var(--forest); content: "▸"; }
   details[open]>summary::before { content: "▾"; }
-  .audit-drawer { margin-top: 1.5rem; }
+  .audit-drawer { width: 100%; max-width: none; margin: 1.5rem 0 0; }
+  .execution-steps { margin: .75rem 1.25rem 1.25rem; border: 1px solid var(--clay-200); border-radius: 16px; background: var(--surface); box-shadow: none; }
+  .execution-steps .execution-table-wrap { padding: 0 1rem 1rem; }
   .audit-drawer h3 { margin: 1rem 1.25rem .5rem; color: var(--ink); font-size: 1rem; }
   pre.json { max-height: 26rem; overflow: auto; margin: 0; padding: 1rem 1.25rem; border-top: 1px solid var(--line); background: var(--clay-50); color: var(--body); font-family: var(--mono); font-size: .8125rem; white-space: pre; }
   .err { border-color: #D9A39D; color: var(--bad); }
@@ -299,6 +315,9 @@
     .dockbar { align-items: stretch; }
     .dockbar .primary { margin-left: 0; }
     .tele-card { padding: .75rem; }
+    .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .metric { padding: .75rem; }
+    .ph h2.compare-heading { font-size: .875rem; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
@@ -393,6 +412,7 @@
       <summary data-i18n="technical_drawer">Technical Audit &amp; Trace</summary>
       <div class="pb muted" title="Fixed T3" data-i18n="fixed_definition" data-i18n-title="fixed_definition_tooltip">The comparison uses one call to a large model, without retrieval, a second opinion or a dose check.</div>
       <h3 data-i18n="needs_matrix">Needs matrix (this session)</h3><div class="tw" id="needs"><div class="empty" data-i18n="run_first">Run a question first.</div></div>
+      <div id="executionSteps"></div>
       <h3 data-i18n="raw_trace">Raw JSON trace (last reply)</h3>      <pre class="json" id="raw" data-i18n="no_reply">No reply yet.</pre>
     </details>
   </section>
