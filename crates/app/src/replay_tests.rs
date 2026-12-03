@@ -48,6 +48,7 @@ fn ctx_with_counter() -> (Ctx, Arc<AtomicUsize>) {
         log: None,
         stt: None,
         vision: None,
+        calibrated: Err("not configured in this test".into()),
     };
     (ctx, calls)
 }

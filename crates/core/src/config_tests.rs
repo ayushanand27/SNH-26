@@ -309,6 +309,50 @@ fn three_tier_without_t2_is_rejected() {
 #[test]
 fn image_without_vision_table_is_rejected() {
     let base = std::fs::read_to_string(real_config()).unwrap();
-    let err = load_text(&format!("{base}\n[media]\nimage = true\n")).unwrap_err();
+    let start = base.find("\n[vision]\n").unwrap();
+    let no_vision = &base[..start];
+    let err = load_text(no_vision).unwrap_err();
     assert!(err.to_string().contains("[vision]"), "{err}");
+}
+
+#[test]
+fn policy_defaults_to_shipped_and_parses_names() {
+    let s = load(
+        &real_config(),
+        &PathBuf::from("/nonexistent.env"),
+        &empty_env,
+        false,
+    )
+    .unwrap();
+    assert_eq!(s.policy.default, LivePolicy::Shipped);
+    assert_eq!(s.policy.second_opinion, "DS");
+    assert_eq!(
+        "calibrated".parse::<LivePolicy>(),
+        Ok(LivePolicy::Calibrated)
+    );
+    assert_eq!("routed".parse::<LivePolicy>(), Ok(LivePolicy::Shipped));
+    assert!("fast".parse::<LivePolicy>().is_err());
+    assert_eq!(LivePolicy::Calibrated.as_str(), "calibrated");
+}
+
+#[test]
+fn calibrated_default_needs_its_second_opinion_table() {
+    let base = std::fs::read_to_string(real_config()).unwrap();
+    let text = base
+        .replace(
+            "[policy]\ndefault = \"shipped\"",
+            "[policy]\ndefault = \"calibrated\"",
+        )
+        .replace("second_opinion = \"DS\"", "second_opinion = \"NOPE\"");
+    assert_ne!(text, base, "config.toml must have a [policy] table");
+    let err = load_text(&text).unwrap_err();
+    assert!(err.to_string().contains("[second_opinion.NOPE]"), "{err}");
+    let ok = base.replace(
+        "[policy]\ndefault = \"shipped\"",
+        "[policy]\ndefault = \"calibrated\"",
+    );
+    assert_eq!(
+        load_text(&ok).unwrap().policy.default,
+        LivePolicy::Calibrated
+    );
 }

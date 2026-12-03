@@ -40,6 +40,7 @@ fn offline_ctx() -> Ctx {
             kisanroute_llm::whisper::MockTranscriber::new(),
         )),
         vision: None,
+        calibrated: Err("not configured in this test".into()),
     }
 }
 

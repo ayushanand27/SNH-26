@@ -111,9 +111,39 @@ requests_per_min = 30
 tokens_per_min = 8000
 requests_per_day = 1000
 
-# Voice notes and photos are OFF by default: they fail closed to KCC with
-# zero model calls. To turn them on, and for the opt-in 3-tier ladder
-# ([routing] three_tier), see config.three_tier.toml.
-# [media]
-# voice = false
-# image = false
+# Live policy. `shipped` (default) is the routed Groq ladder T1 -> T3 -> KCC
+# with the dose gate. `calibrated` runs T1 and T3, asks [second_opinion.DS]
+# when the vote is not trusted enough, and abstains to KCC below the risk
+# class threshold; cell probabilities come from dev_v2 (`fit-calibrated`).
+# It cost about 4.3x fixed T3 on test_v2 (Rs 56.58 vs 13.23 per 1,000 MCQs,
+# mean 3,489 ms vs 644 ms). Requests can pick it per question
+# (`ask --policy calibrated`, POST /api/ask {"policy": "calibrated"}).
+# It fails closed (refuses, no answer) if DEEPSEEK_API_KEY is not set.
+[policy]
+default = "shipped"
+calibrated_cells = "data/calibrated_cells_dev_v2.json"
+second_opinion = "DS"
+
+# Voice notes (Groq Whisper, same GROQ_API_KEY as the tiers) and photos (the
+# [vision] model below, GEMINI_API_KEY). Each is used only when its key is
+# set; without the key, or with `--ollama`, a voice note or photo fails
+# closed to KCC with zero model calls. `--offline` uses deterministic mocks
+# (marked `mock` in the trace and in GET /api/capabilities), never the network.
+# Set either to false to refuse that input outright.
+[media]
+voice = true
+image = true
+
+# The vision model that reads a farmer's photo into words. Model id and
+# prices are UNVERIFIED placeholders (not called from the cloud sandbox);
+# check them on Google's pricing page before a live demo.
+[vision]
+provider = "openai"
+model = "gemini-3.5-flash-lite"
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
+api_key_env = "GEMINI_API_KEY"
+price_in_per_1m_usd = 0.10
+price_out_per_1m_usd = 0.40
+requests_per_min = 10
+tokens_per_min = 8000
+requests_per_day = 250

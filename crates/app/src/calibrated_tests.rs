@@ -116,3 +116,48 @@ fn ece_is_zero_when_cells_match_the_data_exactly() {
     assert_eq!(n, 2);
     assert!(e.abs() < 1e-12);
 }
+
+/// The committed live cells are exactly what `fit-calibrated` gives on the
+/// committed dev_v2 split and replay, so the live policy cannot drift from
+/// the bakeoff's held-out numbers.
+#[test]
+fn committed_cells_match_a_refit_on_dev_v2() {
+    let repo = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let settings = kisanroute_core::config::load(
+        &repo.join("config.toml"),
+        &std::path::PathBuf::from("/nonexistent.env"),
+        &|_| None,
+        false,
+    )
+    .unwrap();
+    let (items, _) = crate::bakeoff::load(
+        &settings,
+        &repo.join("data/splits/dev_v2.jsonl"),
+        &repo.join("results/replay_dev_v2.jsonl"),
+    )
+    .unwrap();
+    let stored = CellsFile::read(&repo.join("data/calibrated_cells_dev_v2.json")).unwrap();
+    assert_eq!(stored.cells, Calibrated::fit(&items));
+    assert_eq!(stored.graded, 240);
+    assert!(stored.fitted_on.contains("dev_v2"));
+    // The same counts the test_v2 report prints for the held-out fit.
+    assert_eq!(
+        (stored.cells.stage1[0].n, stored.cells.stage1[0].right),
+        (162, 122)
+    );
+    assert_eq!(
+        (stored.cells.stage2[3].n, stored.cells.stage2[3].right),
+        (28, 5)
+    );
+}
+
+#[test]
+fn cells_file_rejects_a_probability_above_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("c.json");
+    let mut f = CellsFile::fit(&[item("easy", 'A', 'A', Some('A'), Some('A'))], "dev", "r");
+    f.cells.stage1[0].p = 1.5;
+    std::fs::write(&p, serde_json::to_string(&f).unwrap()).unwrap();
+    assert!(CellsFile::read(&p).is_err());
+    assert!(CellsFile::read(&dir.path().join("missing.json")).is_err());
+}

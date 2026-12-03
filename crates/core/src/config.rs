@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use secrecy::SecretString;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Keys the Rust program cannot run without.
 ///
@@ -94,6 +94,78 @@ pub struct Media {
     /// Read photos with the `[vision]` model (needs that table).
     #[serde(default)]
     pub image: bool,
+}
+
+/// Which live policy answers a text question.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LivePolicy {
+    /// The routed ladder (T1 → T3 → KCC) with the dose gate: Groq only,
+    /// fast, the default. `routed` is accepted as an alias.
+    #[default]
+    #[serde(alias = "routed")]
+    Shipped,
+    /// T1 ‖ T3 vote, a second model family when the vote is not trusted
+    /// enough, or abstain, by cell probabilities fitted on dev_v2. Needs the
+    /// `[second_opinion]` tier named in `[policy] second_opinion` and its key.
+    Calibrated,
+}
+
+impl LivePolicy {
+    /// `shipped` or `calibrated`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Shipped => "shipped",
+            Self::Calibrated => "calibrated",
+        }
+    }
+}
+
+impl std::str::FromStr for LivePolicy {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim() {
+            "shipped" | "routed" => Ok(Self::Shipped),
+            "calibrated" => Ok(Self::Calibrated),
+            other => Err(format!(
+                "unknown policy {other:?}: use \"shipped\" or \"calibrated\""
+            )),
+        }
+    }
+}
+
+/// `[policy]`: the live policy and what `calibrated` needs. Absent = shipped.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PolicyCfg {
+    /// Policy used when a request does not name one.
+    #[serde(default)]
+    pub default: LivePolicy,
+    /// Fitted cell probabilities for `calibrated` (written by `fit-calibrated`).
+    #[serde(default = "default_cells")]
+    pub calibrated_cells: PathBuf,
+    /// The `[second_opinion.NAME]` tier `calibrated` asks.
+    #[serde(default = "default_second")]
+    pub second_opinion: String,
+}
+
+fn default_cells() -> PathBuf {
+    PathBuf::from("data/calibrated_cells_dev_v2.json")
+}
+
+fn default_second() -> String {
+    "DS".into()
+}
+
+impl Default for PolicyCfg {
+    fn default() -> Self {
+        Self {
+            default: LivePolicy::default(),
+            calibrated_cells: default_cells(),
+            second_opinion: default_second(),
+        }
+    }
 }
 
 /// How questions are routed. Every field has a default, so a config file
@@ -189,6 +261,9 @@ pub struct Settings {
     /// Ladder shape; see [`Routing`]. Absent = the 2-tier default.
     #[serde(default)]
     pub routing: Routing,
+    /// Live policy choice; see [`PolicyCfg`]. Absent = `shipped`.
+    #[serde(default)]
+    pub policy: PolicyCfg,
     /// The vision model that reads a farmer's photo (provider `openai`).
     /// Absent: photos fail closed to the Kisan Call Centre.
     #[serde(default)]
@@ -247,6 +322,16 @@ impl Settings {
             return Err(ConfigError::Invalid(
                 "media.image needs a [vision] table".into(),
             ));
+        }
+        if self.policy.default == LivePolicy::Calibrated
+            && !self
+                .second_opinion
+                .contains_key(self.policy.second_opinion.trim())
+        {
+            return Err(ConfigError::Invalid(format!(
+                "policy.default = \"calibrated\" needs [second_opinion.{}]",
+                self.policy.second_opinion.trim()
+            )));
         }
         if self.routing.three_tier {
             for need in ["T1", "T2", "T3"] {

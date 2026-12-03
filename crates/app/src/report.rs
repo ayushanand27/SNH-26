@@ -87,6 +87,13 @@ pub fn trace_text(t: &Trace, settings: &Settings) -> String {
         if t.escalated { "  (escalated)" } else { "" }
     );
     let _ = writeln!(s, "Stop       : {}", t.stop_reason);
+    if let Some(c) = &t.calibrated {
+        let _ = writeln!(
+            s,
+            "Calibrated : {} (λ {}, τ {:.2}), cells from {}, shown from {}\n             cost: {}\n             note: {}",
+            c.route, c.lambda, c.tau, c.fitted_on, c.shown_from, c.cost_note, c.transfer_note
+        );
+    }
     let _ = writeln!(
         s,
         "Totals     : {} model calls, {:.0} ms, ₹{:.6} (at ₹{} per $, {})",

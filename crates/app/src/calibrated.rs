@@ -47,7 +47,7 @@
 use std::fmt::Write as _;
 
 use kisanroute_core::eval::ece;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::bakeoff::{Item, SECOND_ROLE, Shown};
 
@@ -72,7 +72,7 @@ pub fn tau(route: &str) -> f64 {
 }
 
 /// One cell's fitted probability and its support.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Cell {
     /// Laplace-smoothed P(shown letter is right).
     pub p: f64,
@@ -93,7 +93,7 @@ impl Cell {
 }
 
 /// Fitted cell probabilities.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Calibrated {
     /// `agree`, `split`.
     pub stage1: [Cell; 2],
@@ -205,6 +205,55 @@ impl Calibrated {
             let _ = writeln!(s, "| {name} | {} | {} | {:.3} |", c.n, c.right, c.p);
         }
         s
+    }
+}
+
+/// The fitted cells as stored on disk for the live `calibrated` policy
+/// (`data/calibrated_cells_dev_v2.json`, written by `fit-calibrated`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CellsFile {
+    /// Split the cells were fitted on (a dev split, never a test split).
+    pub fitted_on: String,
+    /// Replay the cells were fitted from.
+    pub replay: String,
+    /// Graded items used (MCQs with a gold letter).
+    pub graded: usize,
+    /// The cells.
+    pub cells: Calibrated,
+}
+
+impl CellsFile {
+    /// Fit on `items` and label the result with its sources.
+    pub fn fit(items: &[Item], fitted_on: &str, replay: &str) -> Self {
+        CellsFile {
+            fitted_on: fitted_on.to_string(),
+            replay: replay.to_string(),
+            graded: items.iter().filter(|i| i.gold.is_some()).count(),
+            cells: Calibrated::fit(items),
+        }
+    }
+
+    /// Read a cells file and check every probability is in [0, 1].
+    ///
+    /// # Errors
+    /// Fails if the file is missing, not JSON of this shape, or has a
+    /// probability outside [0, 1].
+    pub fn read(path: &std::path::Path) -> anyhow::Result<Self> {
+        use anyhow::Context as _;
+        let text = std::fs::read_to_string(path)
+            .with_context(|| format!("reading calibrated cells {}", path.display()))?;
+        let f: CellsFile = serde_json::from_str(&text)
+            .with_context(|| format!("parsing calibrated cells {}", path.display()))?;
+        let ok = f
+            .cells
+            .stage1
+            .iter()
+            .chain(&f.cells.stage2)
+            .all(|c| c.p.is_finite() && (0.0..=1.0).contains(&c.p));
+        if !ok {
+            anyhow::bail!("{}: a cell probability is outside [0, 1]", path.display());
+        }
+        Ok(f)
     }
 }
 

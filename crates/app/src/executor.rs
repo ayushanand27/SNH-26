@@ -81,6 +81,11 @@ use kisanroute_llm::{ChatRequest, Message};
 use serde::Serialize;
 
 use crate::backend::{Backend, NoProvider, Provider};
+use kisanroute_core::config::LivePolicy;
+
+#[path = "live_calibrated.rs"]
+pub mod live_calibrated;
+pub use live_calibrated::{CalibratedStep, LiveCalibrated};
 
 /// Shown when no model can be reached (see [`NoProvider`]).
 pub const NO_PROVIDER_MESSAGE: &str = "Our advisor can't be reached right now, so we won't \
@@ -132,6 +137,9 @@ pub struct Ctx {
     pub stt: Option<SpeechToText>,
     /// Vision model for photos; `None` means photos fail closed.
     pub vision: Option<Vision>,
+    /// The live `calibrated` policy, or why it is unavailable (it then
+    /// refuses: fail closed, never a silent fallback to `shipped`).
+    pub calibrated: Result<LiveCalibrated, String>,
 }
 
 /// One executed step.
@@ -214,6 +222,8 @@ pub struct Trace {
     pub input: InputKind,
     /// What the question needs: vision/audio, retrieval, tool, verifier, budget, steps.
     pub needs: Needs,
+    /// The `calibrated` policy's cells, p, τ and cost note; `None` for other policies.
+    pub calibrated: Option<CalibratedStep>,
 }
 
 impl Trace {
@@ -543,6 +553,72 @@ pub async fn run_input(ctx: &Ctx, question: &str, kind: InputKind) -> anyhow::Re
         .map(|t| with_budget(t, &ctx.settings))
 }
 
+/// [`run_input`] under `policy`: `shipped` is the routed ladder,
+/// `calibrated` the cross-family vote ([`live_calibrated`]). A photo or
+/// voice kind without its media abstains to KCC under either policy.
+///
+/// # Errors
+/// As [`run`]; and when `calibrated` is asked for but unavailable
+/// ([`Ctx::calibrated`] is `Err`), so the caller can refuse.
+pub async fn run_policy(
+    ctx: &Ctx,
+    question: &str,
+    kind: InputKind,
+    policy: LivePolicy,
+) -> anyhow::Result<Trace> {
+    if policy == LivePolicy::Shipped || kind != InputKind::Text {
+        return run_input(ctx, question, kind).await;
+    }
+    if let Err(why) = &ctx.calibrated {
+        anyhow::bail!("policy calibrated is not available: {why}");
+    }
+    let started = Instant::now();
+    let est = estimate(question);
+    let plan = ctx
+        .calibrated
+        .as_ref()
+        .map(|l| live_calibrated::calibrated_plan(&est, &ctx.settings, &l.ds_tier))
+        .ok();
+    let res = live_calibrated::run(ctx, question, plan.clone(), Vec::new()).await;
+    let plan = plan.unwrap_or_else(|| plan_for(&est, &ctx.settings));
+    kcc_if_no_provider(res, question, "calibrated", est, plan, started)
+        .map(|t| with_budget(t, &ctx.settings))
+}
+
+/// [`run_audio`] with the routed text answered under `policy`.
+///
+/// # Errors
+/// As [`run_policy`].
+pub async fn run_audio_with(
+    ctx: &Ctx,
+    clip: &AudioClip,
+    policy: LivePolicy,
+) -> anyhow::Result<Trace> {
+    if policy == LivePolicy::Calibrated
+        && let Err(why) = &ctx.calibrated
+    {
+        anyhow::bail!("policy calibrated is not available: {why}");
+    }
+    audio_inner(ctx, clip, policy).await
+}
+
+/// [`run_image`] with the read text answered under `policy`.
+///
+/// # Errors
+/// As [`run_policy`].
+pub async fn run_image_with(
+    ctx: &Ctx,
+    image: &ImageClip,
+    policy: LivePolicy,
+) -> anyhow::Result<Trace> {
+    if policy == LivePolicy::Calibrated
+        && let Err(why) = &ctx.calibrated
+    {
+        anyhow::bail!("policy calibrated is not available: {why}");
+    }
+    image_inner(ctx, image, policy).await
+}
+
 /// Answer a recorded voice note: transcribe it, then route the words like
 /// a typed question.
 ///
@@ -560,7 +636,12 @@ pub async fn run_input(ctx: &Ctx, question: &str, kind: InputKind) -> anyhow::Re
 ///
 /// # Errors
 /// As [`run`].
+#[cfg(test)]
 pub async fn run_audio(ctx: &Ctx, clip: &AudioClip) -> anyhow::Result<Trace> {
+    audio_inner(ctx, clip, LivePolicy::Shipped).await
+}
+
+async fn audio_inner(ctx: &Ctx, clip: &AudioClip, policy: LivePolicy) -> anyhow::Result<Trace> {
     let started = Instant::now();
     let Some(stt) = &ctx.stt else {
         return run_input(ctx, "", InputKind::Voice).await;
@@ -619,7 +700,7 @@ pub async fn run_audio(ctx: &Ctx, clip: &AudioClip) -> anyhow::Result<Trace> {
             }
         }
     };
-    route_after(ctx, pre, started).await
+    route_after(ctx, pre, started, policy).await
 }
 
 /// Answer a photo: a vision model reads it into words (crop, symptoms,
@@ -634,7 +715,12 @@ pub async fn run_audio(ctx: &Ctx, clip: &AudioClip) -> anyhow::Result<Trace> {
 ///
 /// # Errors
 /// As [`run`].
+#[cfg(test)]
 pub async fn run_image(ctx: &Ctx, image: &ImageClip) -> anyhow::Result<Trace> {
+    image_inner(ctx, image, LivePolicy::Shipped).await
+}
+
+async fn image_inner(ctx: &Ctx, image: &ImageClip, policy: LivePolicy) -> anyhow::Result<Trace> {
     let started = Instant::now();
     let Some(vision) = &ctx.vision else {
         return run_input(ctx, "", InputKind::Image).await;
@@ -681,7 +767,7 @@ pub async fn run_image(ctx: &Ctx, image: &ImageClip) -> anyhow::Result<Trace> {
             pre
         }
     };
-    route_after(ctx, pre, started).await
+    route_after(ctx, pre, started, policy).await
 }
 
 /// The result of reading a voice note or photo, before routing.
@@ -717,7 +803,11 @@ impl PreStep {
     }
 
     fn plan(&self, est: &Estimate, settings: &Settings) -> Plan {
-        let plan = plan_for(est, settings);
+        self.plan_on(plan_for(est, settings))
+    }
+
+    /// `plan` with this step's node in front.
+    fn plan_on(&self, plan: Plan) -> Plan {
         match self.kind {
             InputKind::Image => plan.with_describe(&self.model, self.inr),
             InputKind::Voice | InputKind::Text => plan.with_transcribe(&self.model, self.inr),
@@ -746,7 +836,12 @@ impl PreStep {
 }
 
 /// Route the text a [`PreStep`] produced, or abstain to KCC if it failed.
-async fn route_after(ctx: &Ctx, pre: PreStep, started: Instant) -> anyhow::Result<Trace> {
+async fn route_after(
+    ctx: &Ctx,
+    pre: PreStep,
+    started: Instant,
+    policy: LivePolicy,
+) -> anyhow::Result<Trace> {
     let limit = ctx.settings.budget.max_inr_per_question;
     let kind = pre.kind;
     let tag = |mut t: Trace| {
@@ -786,16 +881,26 @@ async fn route_after(ctx: &Ctx, pre: PreStep, started: Instant) -> anyhow::Resul
     let est = estimate(&text);
     let plan = pre.plan(&est, &ctx.settings);
     let event = pre.event(&plan, note);
-    let res = match run_plan_from(
-        ctx,
-        &text,
-        est.clone(),
-        plan.clone(),
-        "routed",
-        vec![event.clone()],
-    )
-    .await
-    {
+    let walk = if policy == LivePolicy::Calibrated {
+        // The calibrated plan, with the transcribe/describe node in front.
+        let base = ctx.calibrated.as_ref().map_or_else(
+            |_| plan_for(&est, &ctx.settings),
+            |l| live_calibrated::calibrated_plan(&est, &ctx.settings, &l.ds_tier),
+        );
+        let shifted = pre.plan_on(base);
+        live_calibrated::run(ctx, &text, Some(shifted), vec![event.clone()]).await
+    } else {
+        run_plan_from(
+            ctx,
+            &text,
+            est.clone(),
+            plan.clone(),
+            "routed",
+            vec![event.clone()],
+        )
+        .await
+    };
+    let res = match walk {
         Err(e) if e.downcast_ref::<NoProvider>().is_some() => {
             tracing::warn!(error = %e, "no model reachable; showing the KCC message");
             Ok(finish(
@@ -1182,6 +1287,61 @@ async fn run_plan_from(
         return Ok(trace);
     }
 
+    let walked = Walked {
+        t,
+        answer,
+        gate_outcome,
+        confidence,
+        passages,
+        escalated: escalations > 0,
+        stop_reason,
+        path,
+    };
+    Ok(finalize(ctx, question, est, plan, policy, walked, started))
+}
+
+/// What a walk left behind, for [`finalize`].
+struct Walked {
+    /// Steps and the budget.
+    t: Totals,
+    /// The answer as the walk left it.
+    answer: String,
+    /// The dose gate's outcome if a `DoseGate` step already ran.
+    gate_outcome: Option<GateOutcome>,
+    /// The model confidence (judge, evidence or calibrated cell).
+    confidence: Option<f64>,
+    /// Retrieved passages (for evidence support).
+    passages: Vec<Hit>,
+    /// True if the walk escalated.
+    escalated: bool,
+    /// Why the walk stopped.
+    stop_reason: String,
+    /// Tiers that produced answers.
+    path: Vec<String>,
+}
+
+/// After any walk: the dose-gate safety net, the final confidence
+/// `min(model, evidence, gate)`, the output guard and the abstain decision.
+/// Shared by every live policy, so none of them can skip it.
+fn finalize(
+    ctx: &Ctx,
+    question: &str,
+    est: Estimate,
+    plan: Plan,
+    policy: &str,
+    w: Walked,
+    started: Instant,
+) -> Trace {
+    let Walked {
+        mut t,
+        mut answer,
+        mut gate_outcome,
+        mut confidence,
+        passages,
+        escalated,
+        mut stop_reason,
+        path,
+    } = w;
     // Safety net: an Easy or Moderate answer can still volunteer a pesticide
     // dose (a leaf-curl answer may suggest a spray). The gate checks every
     // answer that has a dose or names a chemical, whatever the route, so a
@@ -1253,7 +1413,7 @@ async fn run_plan_from(
         answer,
         gate_outcome,
         Some(final_conf),
-        escalations > 0,
+        escalated,
         stop_reason,
         path,
         started,
@@ -1263,7 +1423,7 @@ async fn run_plan_from(
     trace.budget_limit_inr = Some(t.budget.limit_inr());
     trace.output_issues = output_issues;
     trace.abstention = abstention;
-    Ok(trace)
+    trace
 }
 
 /// The abstention shown when the budget stopped a run.
@@ -1543,6 +1703,7 @@ fn finish(
         // The hard limit is filled in by the caller once known; the plan's
         // planned spend is the floor here.
         needs,
+        calibrated: None,
     }
 }
 

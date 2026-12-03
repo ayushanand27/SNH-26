@@ -71,6 +71,10 @@ tr.esc td{background:rgba(183,121,31,.12)}
 .tablewrap{overflow-x:auto}
 details summary{cursor:pointer;color:var(--mute);font-size:14px}
 .err{border-color:var(--bad);color:var(--bad)}
+.caps{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.cap{font-size:12px;padding:2px 8px;border-radius:6px;border:1px solid var(--line);background:var(--soft)}
+.cap.live{border-color:var(--ok);color:var(--ok);font-weight:600}.cap.mock{border-color:var(--warn);color:var(--warn);font-weight:600}.cap.off{color:var(--mute)}
+input[type=file]{font-size:13px;color:var(--mute)}
 footer{max-width:1120px;margin:0 auto;padding:0 16px 30px;font-size:12px;color:var(--mute)}
 </style>
 </head>
@@ -83,10 +87,15 @@ footer{max-width:1120px;margin:0 auto;padding:0 16px 30px;font-size:12px;color:v
 <main>
 <section class="card" aria-label="Ask">
 <h2>Ask a question</h2>
+<div class="caps" id="caps" aria-label="What this server can do"></div>
 <textarea id="q" aria-label="Question">Confidor kitna ml per litre dalna hai kapas me safed makhi ke liye?</textarea>
 <div class="ctl">
 <div class="seg" role="group" aria-label="Input mode">
 <button data-k="text" aria-pressed="true">Text</button><button data-k="image" aria-pressed="false">Photo</button><button data-k="voice" aria-pressed="false">Voice note</button>
+</div>
+<input type="file" id="media" accept="audio/*,image/jpeg,image/png,image/webp" aria-label="Voice note or photo file" hidden>
+<div class="seg" role="group" aria-label="Policy">
+<button data-p="shipped" aria-pressed="true">Shipped</button><button data-p="calibrated" aria-pressed="false">Calibrated</button>
 </div>
 <label class="chk"><input type="checkbox" id="cmp" checked> Compare with Fixed T3</label>
 <button class="go" id="go">Route it</button>

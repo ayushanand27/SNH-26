@@ -39,6 +39,7 @@ fn offline_ctx(with_gate: bool) -> Ctx {
         log: None,
         stt: None,
         vision: None,
+        calibrated: Err("not configured in this test".into()),
     }
 }
 

@@ -36,6 +36,7 @@ fn offline_ctx() -> Arc<Ctx> {
             kisanroute_llm::whisper::MockTranscriber::new(),
         )),
         vision: None,
+        calibrated: Err("not configured in this test".into()),
     })
 }
 
@@ -46,6 +47,7 @@ async fn ask_api(question: &str, input: InputKind, compare: bool) -> Result<ApiA
             question: question.into(),
             input,
             compare_baseline: compare,
+            policy: None,
         }),
     )
     .await
@@ -192,10 +194,15 @@ fn ct(v: &str) -> axum::http::HeaderMap {
 #[tokio::test]
 async fn audio_endpoint_transcribes_and_routes() {
     let body = axum::body::Bytes::from_static(b"When should I sow wheat in Punjab?");
-    let r = api_ask_audio(State(offline_ctx()), ct("audio/webm;codecs=opus"), body)
-        .await
-        .ok()
-        .unwrap();
+    let r = api_ask_audio(
+        State(offline_ctx()),
+        Query(PolicyQuery::default()),
+        ct("audio/webm;codecs=opus"),
+        body,
+    )
+    .await
+    .ok()
+    .unwrap();
     assert_eq!(r.routed.input, InputKind::Voice);
     assert!(r.routed.events[0].step.starts_with("Transcribe"));
     assert!(r.baseline.is_none());
@@ -203,13 +210,19 @@ async fn audio_endpoint_transcribes_and_routes() {
 
 #[tokio::test]
 async fn audio_endpoint_refuses_non_audio_and_empty_bodies() {
-    let e = api_ask_audio(State(offline_ctx()), ct("text/plain"), "hi".into())
-        .await
-        .err()
-        .unwrap();
+    let e = api_ask_audio(
+        State(offline_ctx()),
+        Query(PolicyQuery::default()),
+        ct("text/plain"),
+        "hi".into(),
+    )
+    .await
+    .err()
+    .unwrap();
     assert_eq!(e.status_code(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
     let e = api_ask_audio(
         State(offline_ctx()),
+        Query(PolicyQuery::default()),
         ct("audio/wav"),
         axum::body::Bytes::new(),
     )
@@ -221,15 +234,25 @@ async fn audio_endpoint_refuses_non_audio_and_empty_bodies() {
 
 #[tokio::test]
 async fn image_endpoint_without_vision_fails_closed() {
-    let r = api_ask_image(State(offline_ctx()), ct("image/jpeg"), "leaf".into())
-        .await
-        .ok()
-        .unwrap();
+    let r = api_ask_image(
+        State(offline_ctx()),
+        Query(PolicyQuery::default()),
+        ct("image/jpeg"),
+        "leaf".into(),
+    )
+    .await
+    .ok()
+    .unwrap();
     assert_eq!(r.routed.calls, 0);
     assert_eq!(r.routed.input, InputKind::Image);
-    let e = api_ask_image(State(offline_ctx()), ct("audio/wav"), "x".into())
-        .await
-        .err()
-        .unwrap();
+    let e = api_ask_image(
+        State(offline_ctx()),
+        Query(PolicyQuery::default()),
+        ct("audio/wav"),
+        "x".into(),
+    )
+    .await
+    .err()
+    .unwrap();
     assert_eq!(e.status_code(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
 }

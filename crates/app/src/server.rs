@@ -12,6 +12,13 @@
 //! - `POST /api/ask-image` with a photo as the raw body (`image/jpeg`,
 //!   `image/png`, `image/webp`) reads it with the `[vision]` model and routes
 //!   the words; an unreadable photo abstains to KCC.
+//! - `POST /api/ask` also takes `"policy": "shipped" | "calibrated"`
+//!   (default: `[policy] default` in config.toml); the audio and image
+//!   endpoints take `?policy=`. `calibrated` without its cells or
+//!   second-opinion key is refused with 503 (fail closed), never silently
+//!   answered by `shipped`.
+//! - `GET /api/capabilities` says whether voice, photo and each policy are
+//!   `live`, `mock` (offline) or `off`, and why.
 //! - `GET /api/presets` returns the four demo questions.
 //! - `POST /ask` with `{"question": "..."}` returns the routed trace alone (kept for scripts).
 //! - `GET /health` returns `ok`.
@@ -32,12 +39,13 @@
 use std::sync::Arc;
 
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Request, State};
+use axum::extract::{DefaultBodyLimit, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use kisanroute_core::config::LivePolicy;
 use kisanroute_core::needs::InputKind;
 use kisanroute_llm::vision::{ImageClip, ImageFormat, MAX_IMAGE_BYTES};
 use kisanroute_llm::whisper::{AudioClip, AudioFormat, MAX_AUDIO_BYTES};
@@ -94,6 +102,29 @@ pub struct ApiAskBody {
     /// Also run the fixed T3 baseline (one call, no checks) on the same question.
     #[serde(default)]
     pub compare_baseline: bool,
+    /// `shipped` or `calibrated`; absent: the config's default.
+    #[serde(default)]
+    pub policy: Option<LivePolicy>,
+}
+
+/// `?policy=` on the audio and image endpoints.
+#[derive(Debug, Default, Deserialize)]
+pub struct PolicyQuery {
+    /// `shipped` or `calibrated`; absent: the config's default.
+    #[serde(default)]
+    pub policy: Option<LivePolicy>,
+}
+
+/// The policy to run, or 503 if it is `calibrated` and unavailable.
+fn pick_policy(ctx: &Ctx, asked: Option<LivePolicy>) -> Result<LivePolicy, AppError> {
+    let p = asked.unwrap_or(ctx.settings.policy.default);
+    match (&ctx.calibrated, p) {
+        (Err(why), LivePolicy::Calibrated) => Err(AppError {
+            status: StatusCode::SERVICE_UNAVAILABLE,
+            message: format!("policy calibrated is not available: {why}"),
+        }),
+        _ => Ok(p),
+    }
 }
 
 /// Reply of `POST /api/ask`.
@@ -146,7 +177,7 @@ pub const PRESETS: [Preset; 4] = [
         label: "Photo: fail closed",
         question: "",
         input: InputKind::Image,
-        watch: "A photo needs a vision model we do not run: zero model calls, KCC referral, reason in the trace.",
+        watch: "Photo mode with no photo attached (or no vision key): zero model calls, KCC referral, reason in the trace.",
     },
 ];
 
@@ -194,7 +225,8 @@ pub async fn api_ask(
 ) -> Result<Json<ApiAskReply>, AppError> {
     let q = body.question.trim();
     check_question(q, body.input)?;
-    let routed = executor::run_input(&ctx, q, body.input)
+    let policy = pick_policy(&ctx, body.policy)?;
+    let routed = executor::run_policy(&ctx, q, body.input, policy)
         .await
         .map_err(|e| gateway(&e))?;
     let baseline = if body.compare_baseline && body.input == InputKind::Text {
@@ -225,6 +257,7 @@ pub async fn api_ask(
 /// failure is **not** an error: the reply abstains to KCC.
 pub async fn api_ask_audio(
     State(ctx): State<Arc<Ctx>>,
+    Query(pq): Query<PolicyQuery>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Json<ApiAskReply>, AppError> {
@@ -240,7 +273,8 @@ pub async fn api_ask_audio(
         status: StatusCode::BAD_REQUEST,
         message: e.to_string(),
     })?;
-    let routed = executor::run_audio(&ctx, &clip)
+    let policy = pick_policy(&ctx, pq.policy)?;
+    let routed = executor::run_audio_with(&ctx, &clip, policy)
         .await
         .map_err(|e| gateway(&e))?;
     Ok(Json(ApiAskReply {
@@ -261,6 +295,7 @@ pub async fn api_ask_audio(
 /// reply abstains to KCC.
 pub async fn api_ask_image(
     State(ctx): State<Arc<Ctx>>,
+    Query(pq): Query<PolicyQuery>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Json<ApiAskReply>, AppError> {
@@ -276,7 +311,8 @@ pub async fn api_ask_image(
         status: StatusCode::BAD_REQUEST,
         message: e.to_string(),
     })?;
-    let routed = executor::run_image(&ctx, &image)
+    let policy = pick_policy(&ctx, pq.policy)?;
+    let routed = executor::run_image_with(&ctx, &image, policy)
         .await
         .map_err(|e| gateway(&e))?;
     Ok(Json(ApiAskReply {
@@ -284,6 +320,11 @@ pub async fn api_ask_image(
         baseline: None,
         baseline_unsafe_dose_shown: false,
     }))
+}
+
+/// `GET /api/capabilities`: voice, photo and policy status for the indicator.
+pub async fn capabilities(State(ctx): State<Arc<Ctx>>) -> Json<crate::capabilities::Capabilities> {
+    Json(ctx.capabilities())
 }
 
 /// `GET /api/presets`: the four demo questions.
@@ -381,6 +422,7 @@ pub fn app_with_limit(ctx: Arc<Ctx>, in_flight: usize) -> Router {
         .route("/app.js", get(script))
         .route("/health", get(|| async { "ok" }))
         .route("/api/presets", get(presets))
+        .route("/api/capabilities", get(capabilities))
         .merge(asks)
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .layer(middleware::from_fn(security_headers))
@@ -405,3 +447,7 @@ pub async fn serve(ctx: Ctx, port: u16) -> anyhow::Result<()> {
 #[cfg(test)]
 #[path = "server_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "media_e2e_tests.rs"]
+mod media_e2e_tests;

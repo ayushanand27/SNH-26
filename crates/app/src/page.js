@@ -7,8 +7,21 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const inr=v=>'₹'+(v||0).toFixed(4);
 const ms=v=>Math.round(v||0).toLocaleString()+' ms';
 const toks=t=>t.events.reduce((a,e)=>a+e.tokens_in+e.tokens_out,0);
-function setKind(k){kind=k;document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===k)));}
-document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>setKind(b.dataset.k));
+let policy='shipped';
+function setKind(k){kind=k;document.querySelectorAll('.seg button[data-k]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===k)));$('media').hidden=(k==='text');}
+function setPolicy(p){policy=p;document.querySelectorAll('.seg button[data-p]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.p===p)));}
+document.querySelectorAll('.seg button[data-k]').forEach(b=>b.onclick=()=>setKind(b.dataset.k));
+document.querySelectorAll('.seg button[data-p]').forEach(b=>b.onclick=()=>setPolicy(b.dataset.p));
+async function loadCaps(){
+  try{
+    const c=await (await fetch('/api/capabilities')).json();
+    const chip=(name,s)=>'<span class="cap '+esc(s.mode)+'" title="'+esc(s.detail)+'">'+name+': '+(s.available?esc(s.mode):'off')+'</span>';
+    $('caps').innerHTML=chip('Voice',c.voice)+chip('Photo',c.image)+chip('Calibrated',c.calibrated)+'<span class="cap" title="Policy used when none is picked">default: '+esc(c.default_policy)+'</span>';
+    setPolicy(c.default_policy);
+    const cb=document.querySelector('.seg button[data-p=calibrated]');
+    if(!c.calibrated.available){cb.disabled=true;cb.title=c.calibrated.detail;}
+  }catch(e){$('caps').textContent='Capabilities unavailable: '+e;}
+}
 function bar(v,c){v=Math.max(0,Math.min(1,v||0));return '<div class="bar"><i style="width:'+(v*100).toFixed(0)+'%;background:'+c+'"></i></div>';}
 const confColor=c=>c>=0.8?'var(--ok)':c>=0.5?'var(--warn)':'var(--bad)';
 const isEsc=e=>/retry|recheck|escalat/i.test(e.step+' '+e.note);
@@ -74,6 +87,17 @@ function cmpCard(d){
    '</div><div class="delta">KisanRoute is <b>'+word(cs,'cheaper','dearer')+'</b> and <b>'+word(ls,'faster','slower')+'</b> than Fixed T3 here'+(leak?', and it does not show the dose Fixed T3 shows.':'.')+
    ' <span class="mute">One question is a demo, not an evaluation: see README Results for the frozen-split numbers.</span></div></section>';
 }
+function calCard(t){
+  const c=t.calibrated;if(!c)return '';
+  const p=(x)=>x==null?'–':x.toFixed(3);
+  return '<section class="card" style="margin-top:12px"><h2>Calibrated policy</h2><div class="kv">'+
+   '<span>Route · λ · τ</span><span>'+esc(c.route)+' · '+c.lambda+' · '+c.tau.toFixed(2)+'</span>'+
+   '<span>Stage 1 (T1 ‖ T3)</span><span>'+esc(c.stage1_cell||'–')+' p '+p(c.p1)+'</span>'+
+   '<span>Second opinion asked</span><span>'+(c.ds_asked?'yes':'no')+'</span>'+
+   '<span>Stage 2</span><span>'+esc(c.stage2_cell||'–')+' p '+p(c.p2)+'</span>'+
+   '<span>Shown from</span><span>'+esc(c.shown_from)+'</span></div>'+
+   '<div class="mute" style="margin-top:6px">Cost: '+esc(c.cost_note)+'.<br>'+esc(c.transfer_note)+'. Cells: '+esc(c.fitted_on)+'.</div></section>';
+}
 function eventsCard(t){
   const rows=t.events.map(e=>'<tr'+(isEsc(e)?' class="esc"':'')+'><td>'+esc(e.step)+'</td><td>'+esc(e.tier||'-')+'</td><td>'+esc(e.model||e.provider||'tool')+(e.cached?' (cache)':'')+'</td><td class="n">'+e.tokens_in+'/'+e.tokens_out+'</td><td class="n">'+Math.round(e.ms)+'</td><td class="n">'+e.inr.toFixed(5)+'</td><td>'+esc(e.note)+'</td></tr>').join('');
   return '<section class="card" style="margin-top:12px"><details><summary>Every step ('+t.events.length+')</summary><div class="tablewrap"><table><tr><th>step</th><th>tier</th><th>model</th><th>tokens in/out</th><th>ms</th><th>₹</th><th>note</th></tr>'+rows+'</table></div></details></section>';
@@ -81,15 +105,19 @@ function eventsCard(t){
 async function run(){
   const o=$('out'),go=$('go');go.disabled=true;o.innerHTML='<div class="card grid">Routing…</div>';
   try{
-    const r=await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:$('q').value,input:kind,compare_baseline:$('cmp').checked})});
+    const f=$('media').files&&$('media').files[0];
+    const r=(kind!=='text'&&f)
+      ?await fetch((kind==='voice'?'/api/ask-audio':'/api/ask-image')+'?policy='+encodeURIComponent(policy),{method:'POST',headers:{'Content-Type':f.type||'application/octet-stream'},body:f})
+      :await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:$('q').value,input:kind,compare_baseline:$('cmp').checked,policy:policy})});
     const d=await r.json();
     if(!r.ok){o.innerHTML='<div class="card err grid">'+esc(d.error)+'</div>';return;}
     const t=d.routed;
     o.innerHTML='<div class="grid g2">'+estimatorCard(t)+gateCard(t)+'</div><div class="grid">'+dagCard(t)+
-      '<section class="card"><h2>Answer shown to the farmer</h2>'+(t.input_refused?'<div class="mute">Input refused: '+esc(t.input_refused)+'</div>':'')+'<div class="answer"></div></section></div>'+cmpCard(d)+eventsCard(t);
+      '<section class="card"><h2>Answer shown to the farmer</h2>'+(t.input_refused?'<div class="mute">Input refused: '+esc(t.input_refused)+'</div>':'')+'<div class="answer"></div></section></div>'+cmpCard(d)+calCard(t)+eventsCard(t);
     o.querySelector('.answer').textContent=t.answer;
   }catch(e){o.innerHTML='<div class="card err grid">'+esc(e)+'</div>';}
   finally{go.disabled=false;}
 }
 $('go').onclick=()=>{void run();};
+void loadCaps();
 void loadPresets();

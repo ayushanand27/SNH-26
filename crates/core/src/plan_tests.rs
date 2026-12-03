@@ -259,11 +259,12 @@ fn three_tier_settings() -> Settings {
 }
 
 #[test]
-fn default_config_keeps_every_new_flag_off() {
+fn default_config_keeps_the_two_tier_ladder() {
+    // Voice and photo are on in config.toml but key-gated (no key: KCC);
+    // they add a node in front of a plan, never change a text plan.
     let s = settings();
     assert!(!s.routing.three_tier);
-    assert!(!s.media.voice && !s.media.image);
-    assert!(s.vision.is_none());
+    assert!(s.media.voice && s.media.image && s.vision.is_some());
     assert!(!s.tiers.contains_key("T2"));
 }
 

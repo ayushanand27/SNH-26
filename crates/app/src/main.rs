@@ -21,6 +21,7 @@
 mod backend;
 mod bakeoff;
 mod calibrated;
+mod capabilities;
 mod demo;
 mod executor;
 mod freeform;
@@ -96,6 +97,10 @@ enum Cmd {
         /// route; needs `media.image = true`.
         #[arg(long)]
         image: Option<PathBuf>,
+        /// `shipped` (routed Groq ladder) or `calibrated` (T1 ‖ T3 vote, DS
+        /// second opinion, abstain); default: `[policy] default` in config.toml.
+        #[arg(long)]
+        policy: Option<kisanroute_core::config::LivePolicy>,
     },
     /// Run the easy / moderate / high-risk demo against a fixed pipeline.
     Demo {
@@ -204,6 +209,19 @@ enum Cmd {
         #[arg(long, requires = "fit_split")]
         fit_replay: Option<PathBuf>,
     },
+    /// Fit the live `calibrated` policy's cells on a dev split's replay
+    /// (offline, deterministic) and write them as JSON.
+    FitCalibrated {
+        /// Dev split; a test split is refused.
+        #[arg(long, default_value = "data/splits/dev_v2.jsonl")]
+        split: PathBuf,
+        /// Replay recorded on that split with `--extra DS`.
+        #[arg(long, default_value = "results/replay_dev_v2.jsonl")]
+        replay: PathBuf,
+        /// Where to write the cells.
+        #[arg(long, default_value = "data/calibrated_cells_dev_v2.json")]
+        out: PathBuf,
+    },
     /// Grid-search router knobs on dev_v1 from a replay (offline) and write config.tuned.toml.
     Tune {
         /// Dev split; test_v1 is refused.
@@ -261,6 +279,18 @@ async fn main() -> anyhow::Result<()> {
     };
     let ctx = build_ctx(&cli.config, &cli.env, mode, needs_safety_tables(&cli.cmd))?;
     eprintln!("providers: {}", ctx.backend.describe());
+    eprintln!("{}", ctx.capabilities().summary());
+    // Fail closed before any call: a farmer-facing command that would run
+    // `calibrated` (asked for, or the config default) without its cells or
+    // second-opinion key refuses to start.
+    let wants_calibrated = match &cli.cmd {
+        Cmd::Ask { policy, .. } => policy.unwrap_or(ctx.settings.policy.default),
+        Cmd::Serve { .. } => ctx.settings.policy.default,
+        _ => kisanroute_core::config::LivePolicy::Shipped,
+    } == kisanroute_core::config::LivePolicy::Calibrated;
+    if wants_calibrated && let Err(why) = &ctx.calibrated {
+        anyhow::bail!("policy calibrated is not available: {why}");
+    }
 
     match cli.cmd {
         Cmd::Ask {
@@ -269,11 +299,17 @@ async fn main() -> anyhow::Result<()> {
             input,
             audio,
             image,
+            policy,
         } => {
+            let policy = policy.unwrap_or(ctx.settings.policy.default);
             let trace = match (audio, image) {
-                (Some(path), _) => executor::run_audio(&ctx, &read_clip(&path)?).await?,
-                (None, Some(path)) => executor::run_image(&ctx, &read_image(&path)?).await?,
-                (None, None) => executor::run_input(&ctx, &question, input).await?,
+                (Some(path), _) => {
+                    executor::run_audio_with(&ctx, &read_clip(&path)?, policy).await?
+                }
+                (None, Some(path)) => {
+                    executor::run_image_with(&ctx, &read_image(&path)?, policy).await?
+                }
+                (None, None) => executor::run_policy(&ctx, &question, input, policy).await?,
             };
             if json {
                 println!("{}", serde_json::to_string_pretty(&trace)?);
@@ -347,6 +383,9 @@ async fn main() -> anyhow::Result<()> {
             search,
             fit_split.as_deref().zip(fit_replay.as_deref()),
         )?,
+        Cmd::FitCalibrated { split, replay, out } => {
+            fit_calibrated(&ctx.settings, &split, &replay, &out)?;
+        }
         Cmd::Tune { split, replay, out } => tune::run(&ctx.settings, &split, &replay, &out)?,
         Cmd::TuneEval {
             tuned,
@@ -356,6 +395,44 @@ async fn main() -> anyhow::Result<()> {
         } => tune::run_eval(&ctx.settings, &tuned, &split, &replay, &report)?,
         Cmd::RunTiers { split, limit } => mcq::run_tiers(&ctx, &split, limit).await?,
     }
+    Ok(())
+}
+
+/// `fit-calibrated`: fit the cells on a dev replay and write them as JSON.
+///
+/// # Errors
+/// Fails on a test split, unreadable files, or a replay without DS calls.
+fn fit_calibrated(
+    settings: &kisanroute_core::Settings,
+    split: &Path,
+    replay: &Path,
+    out: &Path,
+) -> anyhow::Result<()> {
+    let name = split.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    if name.starts_with("test") {
+        anyhow::bail!(
+            "{}: fit on a dev split, never a test split",
+            split.display()
+        );
+    }
+    let (items, skipped) = bakeoff::load(settings, split, replay)?;
+    if !calibrated::has_second(&items) {
+        anyhow::bail!("{}", calibrated::missing_note());
+    }
+    let file = calibrated::CellsFile::fit(
+        &items,
+        &split.display().to_string().replace('\\', "/"),
+        &replay.display().to_string().replace('\\', "/"),
+    );
+    let mut text = serde_json::to_string_pretty(&file)?;
+    text.push('\n');
+    std::fs::write(out, text).with_context(|| format!("writing {}", out.display()))?;
+    println!(
+        "{} graded items ({skipped} skipped), cells written to {}\n\n{}",
+        file.graded,
+        out.display(),
+        file.cells.table()
+    );
     Ok(())
 }
 
@@ -544,6 +621,13 @@ fn build_ctx(
             .map(|d| d.as_secs())
             .unwrap_or(0)
     );
+    // The live calibrated policy: its cells (relative to the config's
+    // folder) and a reachable second opinion, or why not.
+    let root = config_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let calibrated = executor::LiveCalibrated::load(&settings, &backend, mode, root);
     Ok(Ctx {
         settings,
         backend,
@@ -554,6 +638,7 @@ fn build_ctx(
         log,
         stt,
         vision,
+        calibrated,
     })
 }
 
