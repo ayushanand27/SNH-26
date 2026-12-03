@@ -129,7 +129,7 @@ Kept short, and only for bans we can cite:
 
 ## Data provenance (read this)
 
-Source format: CIB&RC "Major Uses of Pesticides (Insecticides)", as on 30.09.2025 (JAU mirror), and PPQS
+Source format: CIB&RC "Major Uses of Pesticides (Insecticides)", as on 30.09.2026 (ppqs.gov.in PDF), and PPQS
 bio-insecticides as on 31.03.2024. Both say they are **"for guidance, not legal purposes"**, and so is this gate.
 
 **The build sandbox couldn't download either PDF (the network proxy refused both hosts).** So:

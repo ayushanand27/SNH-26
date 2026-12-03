@@ -34,4 +34,8 @@ Data and models
   for guidance, not legal purposes.
 - openai/gpt-oss-20b and openai/gpt-oss-120b (Apache-2.0 open weights),
   served by Groq.
-- DeepSeek via the Velona OpenAI-compatible gateway (optional client).
+- Groq Whisper (whisper-large-v3-turbo), for optional voice transcription.
+- Google Gemini (gemini-3.5-flash-lite), for optional leaf-photo reading.
+- DeepSeek (deepseek/deepseek-v4.1-flash) via the Velona OpenAI-compatible
+  gateway, as the second-opinion model in the cross-family policies.
+- Hugging Face, which hosts and gates the BhashaBench-Krishi and KCC datasets.

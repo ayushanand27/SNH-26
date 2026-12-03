@@ -48,6 +48,7 @@ New in this audit (uncommitted): `crates/core/tests/ps_coverage.rs` (28 pass, 2 
 
 - Shipped router vs fixed T3: accuracy −8.9 pts (CI −16.8 to −1.0), cost ratio 0.966 (0.915–1.016, not significant).
 - Shipped router vs fixed T3+verify: 26.5% cheaper, 27.9% faster mean, +8.9 pts accuracy, but wrong answers 35.6% vs 19.8%.
+- test_v2 (180 MCQs, scored once, results/bakeoff_test_v2.md): routed vs fixed T3 is 58.3% vs 63.3% (−5.0 pts, −10.0 to +0.0), cost ratio 0.999 (0.939–1.052). Routed vs fixed T3+verify: 27.0% cheaper, 32.0% faster mean, but wrong answers 33.3% vs 16.1%.
 - Tuned config: wrong 19.8% (same as T3+verify), +1.9 pts vs T3+verify, 37% dearer; vs fixed T3 −15.8 pts and 1.8× cost.
 - Main cause (thread diagnosis 3 Dec): T3+verify on HighRisk. The T1 verifier accepts 71% of right and 51% of wrong T3 answers.
 

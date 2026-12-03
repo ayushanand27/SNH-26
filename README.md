@@ -2,22 +2,22 @@
 
 **A Rust inference router for Indian farmer questions that spends only as much compute as each question needs, prices every call in rupees, and never shows a pesticide dose that the official label table does not back.**
 
-## Executive Summary: The Safety–Cost Frontier, Measured Honestly
+## Executive Summary: Safety, Cost and Accuracy, Measured Honestly
 
-**The claim, on two axes only: rupee cost and pesticide doses shown that the label table cannot back.** On those two axes KisanRoute sits on the frontier: no fixed pipeline we measured is both cheaper and as dose-safe. On MCQ accuracy it does not win, and the [Results](#results) section says so in full.
+**The claim is narrow: a dose gate that withholds pesticide doses the label table cannot back.** On a 12-question live check, fixed T3 showed the farmer 5 doses the gate blocks and KisanRoute showed 0; that is a smoke check, not a safety study. On the frozen test_v2 split the live router does not beat fixed T3 on cost or accuracy and is not on the cost–accuracy Pareto front. Every number is in [Results](#results).
 
-**Latest frozen test (test_v2, 180 graded MCQs, scored once; [results/bakeoff_test_v2.md](results/bakeoff_test_v2.md)).** The live 2-tier router does **not** beat one fixed T3 call: 58.3% vs 63.3% accuracy at the same cost (ratio 0.999, 95% CI 0.939–1.052; accuracy −5.0 pts, −10.0 to +0.0). Two offline policies that add a second model family (`deepseek/deepseek-v4.1-flash` via velona.in) are more accurate than fixed T3 but cost 3–4× as much: **fixed tiebreak** 71.1%, 28.9% wrong, 0.0% abstain, ₹42.73 per 1,000 q (on the cost–accuracy Pareto front); **calibrated** 68.9%, 13.9% wrong, 17.2% abstain, ₹56.58 per 1,000 q, selective ECE 0.036 over its 149 shown answers, and on high-risk questions 5.0% wrong vs 40.0% for fixed T3. Neither is wired into the live router. Details in [Results](#results).
+**Latest frozen test (test_v2, 180 graded MCQs, scored once; [results/bakeoff_test_v2.md](results/bakeoff_test_v2.md)).** The live 2-tier router does **not** beat one fixed T3 call: 58.3% vs 63.3% accuracy at the same cost (ratio 0.999, 95% CI 0.939–1.052; accuracy −5.0 pts, −10.0 to +0.0). Two offline policies that add a second model family (`deepseek/deepseek-v4.1-flash` via velona.in) are more accurate than fixed T3 but cost 3.2× and 4.3× as much (cost ratios 3.230 and 4.276 vs fixed T3): **fixed tiebreak** 71.1%, 28.9% wrong, 0.0% abstain, ₹42.73 per 1,000 q (on the cost–accuracy Pareto front); **calibrated** 68.9%, 13.9% wrong, 17.2% abstain, ₹56.58 per 1,000 q, selective ECE 0.036 over its 149 shown answers, and on high-risk questions 5.0% wrong vs 40.0% for fixed T3. Neither is wired into the live router. Details in [Results](#results).
 
-**Why "beats fixed T3?" is the wrong question.** Fixed T3 is one call to the large model with no retrieval, no verifier and no dose gate. It is cheaper because it skips every check, and it pays for that in safety: on the 12-question live check (`results/freeform_eval.json`, 1 Dec 2026) it showed the farmer **5 doses the gate blocks** (unsafe or unverifiable against the CIB&RC label table); KisanRoute showed **0**. Comparing the two on cost alone compares a guarded pipeline with an unguarded one. On test_v1 the counterfactual router's cost against fixed T3 is a tie (ratio 0.966, 95% CI 0.915–1.016) and it is 8.9 pts less accurate (−16.8 to −1.0); on test_v2 it is again a tie on cost (0.999) and −5.0 pts. We report that, not hide it.
+**What the router adds over fixed T3.** Fixed T3 is one call to the large model with no retrieval, no verifier and no dose gate. The router does not beat it on cost or accuracy: on test_v1 the counterfactual router's cost ratio is 0.966 (95% CI 0.915–1.016, a tie) with accuracy −8.9 pts (−16.8 to −1.0); on test_v2 the cost ratio is 0.999 (a tie) with accuracy −5.0 pts (−10.0 to +0.0). What it adds is the dose gate: on the 12-question live check (`results/freeform_eval.json`, 1 Dec 2026) fixed T3 showed the farmer **5 doses the gate blocks** (unsafe or unverifiable against the CIB&RC label table); KisanRoute showed **0**. Twelve questions is a smoke check, not a safety study.
 
 **Against the fair baseline, a fixed pipeline with the same safety checks on every question:**
 
 | Comparison (source) | Cost | Latency | Doses the gate blocks, shown | Accuracy |
 |---|---|---|---|---|
 | 12-question live check vs fixed safe ([freeform_eval.json](results/freeform_eval.json)) | **21.8% cheaper** (₹0.1888 vs ₹0.2414) | p50 1112 vs 1149 ms; p95 10.1% slower | 0 vs 0 | 83.3% vs 91.7% |
-| test_v1 replay, counterfactual router vs fixed T3+verify ([bakeoff_test_v1.md](results/bakeoff_test_v1.md)) | **26.5% cheaper** (₹14.68 vs ₹19.98 per 1,000 q) | mean **27.8% faster** (931 vs 1290 ms); p95 1809 vs 1893 ms | gate not scored in MCQ replay | 52.5% vs 43.6%, but wrong answers 35.6% vs 19.8% |
+| test_v2 replay, routed T1 / T3 / T3+verify vs fixed T3+verify ([bakeoff_test_v2.md](results/bakeoff_test_v2.md)) | **27.0% cheaper** (₹13.21 vs ₹18.10 per 1,000 q) | mean **32.0% faster** (779 vs 1145 ms); p95 1592 vs 1763 ms (9.7% faster) | gate not scored in MCQ replay | 58.3% vs 48.9%, but wrong answers 33.3% vs 16.1% |
 
-So the router spends less and answers faster than always running the full safe graph, while the CIB&RC dose gate still vets every dose on the live path (Unsafe or Unknown → dose removed, helpline 1800-180-1551 shown). The trade-off is real: on test_v1 its cheaper legs let more wrong MCQ answers through than the always-verify pipeline. Twelve live questions give wide error bars; treat that row as a smoke check.
+Against a fixed pipeline that runs every check, the router is cheaper and faster, and the CIB&RC dose gate still vets every dose on the live path (Unsafe or Unknown → dose removed, helpline 1800-180-1551 shown). The trade-off is real: on test_v2 it lets through 17.2 pts more wrong MCQ answers (33.3% vs 16.1%) because it abstains less (8.3% vs 35.0%). The same comparison on test_v1 is in [Results](#results). Twelve live questions give wide error bars; treat that row as a smoke check.
 
 **See it in 60 seconds** (no API key needed with `--offline`, which uses canned model replies):
 
@@ -34,7 +34,7 @@ Built for SNH'26, AI track, problem SNH-AI-02 "NeuroRoute: Self-Optimizing AI In
 
 ## Contents
 
-- [Executive Summary: The Safety–Cost Frontier, Measured Honestly](#executive-summary-the-safetycost-frontier-measured-honestly)
+- [Executive Summary: Safety, Cost and Accuracy, Measured Honestly](#executive-summary-safety-cost-and-accuracy-measured-honestly)
 - [The problem](#the-problem)
 - [How KisanRoute meets every requirement](#how-kisanroute-meets-every-requirement)
 - [Architecture](#architecture)
@@ -48,7 +48,7 @@ Built for SNH'26, AI track, problem SNH-AI-02 "NeuroRoute: Self-Optimizing AI In
 - [Limitations and honesty](#limitations-and-honesty)
 - [Repo layout](#repo-layout)
 - [Running the checks](#running-the-checks)
-- [Credits, datasets and licences](#credits-datasets-and-licences)
+- [Third-party tech disclosure](#third-party-tech-disclosure)
 - [Further docs](#further-docs)
 
 ## The problem
@@ -244,7 +244,7 @@ The dose gate is the part we think matters most for farmers.
    - per acre to per hectare: × 2.471
    - per tank to per litre: ÷ 15 for a standard knapsack tank
    - per litre to per hectare: × spray water litres per hectare from the label
-3. Look up the chemical and crop in `data/dose_table.csv`, built from the CIB&RC "Major Uses of Pesticides (Insecticides)" list as on 30.09.2025.
+3. Look up the chemical and crop in `data/dose_table.csv`, built from the CIB&RC "Major Uses of Pesticides (Insecticides)" list as on 30.09.2026.
 4. Verdict:
    - `NoDose`: no dose in the answer. Shown as is.
    - `Safe`: inside the label range for a registered crop. Shown as is.
@@ -421,16 +421,22 @@ cargo test --workspace
 
 Rules this repo follows: [docs/CODING_STANDARDS.md](docs/CODING_STANDARDS.md).
 
-## Credits, datasets and licences
+## Third-party tech disclosure
+
+Everything below is used by this project and is not ours. "Off" means it runs only when its key or flag is set.
 
 | Item | Use | Licence / terms |
 |------|-----|-----------------|
+| Groq API serving `openai/gpt-oss-20b` (T1) and `openai/gpt-oss-120b` (T3) | Every live answer and verifier call | Open-weight models (Apache-2.0); served under Groq's terms |
+| Groq Whisper (`whisper-large-v3-turbo`) | Voice notes: `ask --audio`, `POST /api/ask-audio` (off without `GROQ_API_KEY`; not tested live) | Groq's terms |
+| Google Gemini (`gemini-3.5-flash-lite`) | Reads a leaf photo into words for `ask --image` (off without `GEMINI_API_KEY`; not tested live) | Google's terms |
+| DeepSeek (`deepseek/deepseek-v4.1-flash`) via the Velona gateway (velona.in) | Second opinion `DS` for the cross-family policies (tiebreak, calibrated), recorded in the test_v2 replay; the default router never calls it. `deepseek-v4-pro` is an optional, commented-out T3 setting | Provider terms |
 | BhashaBench-Krishi (`bharatgenai/BhashaBench-Krishi`, BharatGen; paper arXiv 2510.25409) | Headline MCQ benchmark | CC BY 4.0, gated on Hugging Face |
-| Kisan Call Centre Q&A (`mr-oogway/kccdata` on Hugging Face) | Retrieval corpus, safety slice, demo questions | See the dataset card; KCC data originates from the Government of India |
-| CIB&RC "Major Uses of Pesticides (Insecticides)" as on 30.09.2025 (JAU mirror), and PPQS bio-insecticides list as on 31.03.2024 | Dose table | Government publications, "for guidance, not legal purposes" |
-| `openai/gpt-oss-20b`, `openai/gpt-oss-120b` via Groq | T1 and T3 | Open-weight models; served under Groq's terms |
-| DeepSeek (`deepseek/deepseek-v4-pro`) via the Velona OpenAI-compatible gateway | Optional client (off by default); drafting help | Provider terms |
+| Kisan Call Centre Q&A (`mr-oogway/kccdata`) | Retrieval corpus, safety slice, demo questions | See the dataset card; KCC data originates from the Government of India |
+| Hugging Face (Hub and `HF_TOKEN`) | Hosts and gates both datasets; used by the download script only | Hugging Face terms |
+| CIB&RC "Major Uses of Pesticides (Insecticides)" as on 30.09.2026 (ppqs.gov.in PDF), and PPQS bio-insecticides list as on 31.03.2024 | Dose table | Government publications, "for guidance, not legal purposes" |
 | Kisan Call Centre helpline 1800-180-1551 | Hand-off for blocked doses | Government of India service |
+| RouteLLM (Apache-2.0), FrugalGPT, AutoMix | Ideas only, no code copied: judge a router against fixed strong and weak baselines (RouteLLM); cheap-to-strong cascade with a stop rule (FrugalGPT); self-verification before escalating (AutoMix) | Papers; see [NOTICE](NOTICE) |
 
 Design references: RouteLLM, FrugalGPT, AutoMix, Hybrid LLM, RouterBench, RouterEval, HybridFlow, Conformal Cascade, NeMo Guardrails; engineering practice from openai/codex (`codex-rs`) and TensorZero. Sources with links are in [docs/FAILURES.md](docs/FAILURES.md) and `docs/notes/research.md`.
 

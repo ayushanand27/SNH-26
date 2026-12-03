@@ -19,7 +19,7 @@ What a national-level judge is likely to check, scored against SNH'26 weights, a
 ## Impact (20)
 
 - ✅ Farmer-facing KCC hand-off; Hindi/Hinglish names handled (tests).
-- ⚠️ Measurable improvement: **not shown** on test_v1 vs fixed T3 (−8.9 pts, cost n.s.). Present honestly: cheaper, faster and more accurate than fixed T3+verify, at a higher wrong rate; tunable safety/cost dial. Never claim "no wrong answers".
+- ⚠️ Measurable improvement: **not shown** vs fixed T3 on test_v1 (−8.9 pts, cost n.s.) or test_v2 (−5.0 pts, cost ratio 0.999). Present honestly: cheaper and faster than fixed T3+verify, at a higher wrong rate (test_v2: 33.3% vs 16.1%); tunable safety/cost dial. Never claim "no wrong answers".
 - ❌ No farmer interview results.
 
 ## User experience (15)

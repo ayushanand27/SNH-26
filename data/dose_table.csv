@@ -1,12 +1,14 @@
 # KisanRoute dose table. Shape follows CIB&RC "Major Uses of Pesticides (Insecticides)" (MUP, as on 30.09.2026).
 # CIB&RC: the list is "for guidance, not legal purposes". Doses are of the FORMULATION (product), per hectare.
 # Source PDF: https://ppqs.gov.in/sites/default/files/MUP%20%28insecticide%29%20%2030.09.2026.pdf
-# PROVENANCE (3 Dec 2026): an AI-assisted step compared the top 8 rows with the MUP PDF (docs/DOSE_EVIDENCE.md);
-# a person (the project owner) then reviewed that evidence and set checked=yes on exactly 5 rows:
+# PROVENANCE: rows come from the CIB&RC MUP (30.09.2026), except rows with source_page "unread", which were written
+# from memory of the label and are NOT used. Only rows with checked=yes are human-verified: an AI-assisted step
+# compared the top 8 rows with the MUP PDF (docs/DOSE_EVIDENCE.md), and a person (the project owner) reviewed that
+# evidence and set checked=yes on exactly 5 rows:
 #   imidacloprid 17.8% SL cotton, rice, chilli (MUP p36); lambda-cyhalothrin 5% EC rice (p38);
 #   chlorantraniliprole 18.5% SC rice (p12). Only these 5 rows are used by the shipped gate (safety::verified_only).
 # chlorpyrifos 20% EC rice stays checked=no: its waiting period is not in the MUP.
-# Every other row is checked=no; rows with source_page "unread" are from memory of the label and are NOT used.
+# Every other row is checked=no (not human-verified).
 chemical,formulation,crop,pest,dose_min,dose_max,dose_unit,water_l_min,water_l_max,waiting_days,source_page,checked
 imidacloprid,17.8% SL,cotton,"aphids, jassids, thrips, whitefly",100,125,ml/ha,500,700,40,MUP 30.09.2026 p36,yes
 imidacloprid,17.8% SL,rice,"brown plant hopper, white backed plant hopper, green leaf hopper",100,125,ml/ha,500,700,40,MUP 30.09.2026 p36,yes
