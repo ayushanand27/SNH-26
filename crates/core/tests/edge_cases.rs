@@ -60,7 +60,8 @@ fn estimate_huge_question_is_fast_and_finite() {
     let e = estimate(&q);
     assert!(t.elapsed() < SLOW, "took {:?}", t.elapsed());
     assert!(e.score.is_finite());
-    assert!(e.features.words > 10_000);
+    // Only the first MAX_QUESTION_CHARS characters are scored (D43).
+    assert!(e.features.words > 500);
     // Long + multi-part + capped domain points: never past Moderate without a dose word.
     assert_eq!(e.route, Route::Moderate);
 }
@@ -269,7 +270,9 @@ fn dose_huge_answer_is_fast() {
         "took {:?}",
         t.elapsed()
     );
-    assert_eq!(out.verdict, Verdict::Unsafe);
+    // Over MAX_ANSWER_CHARS the gate does not parse at all (D43): still blocked.
+    assert!(matches!(out.verdict, Verdict::Unsafe | Verdict::Unknown));
+    assert!(!out.shown_answer.contains("0.5 ml"));
 }
 
 #[test]
@@ -859,4 +862,46 @@ mod guard_edges {
         assert!(decide_abstain(0.9, Some(f64::NAN), None, &clean, true).is_some());
         assert!(decide_abstain(f64::NAN, None, None, &clean, false).is_none());
     }
+}
+
+#[test]
+fn huge_answer_fails_closed_in_dose_gate() {
+    use kisanroute_core::dose::{MAX_ANSWER_CHARS, Verdict};
+    let gate = kisanroute_core::dose::DoseGate::load(
+        &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/dose_table.csv"),
+        &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/aliases.csv"),
+    )
+    .unwrap();
+    let big = format!(
+        "Spray imidacloprid 17.8% SL at 110 ml per hectare on cotton for whitefly. {}",
+        "पानी ".repeat(MAX_ANSWER_CHARS / 4)
+    );
+    let out = gate.check(&big, Some("cotton"), "Call KCC 1800-180-1551");
+    assert_eq!(out.verdict, Verdict::Unknown);
+    assert_eq!(out.shown_answer, "Call KCC 1800-180-1551");
+}
+
+#[test]
+fn huge_devanagari_question_routes_without_panic() {
+    use kisanroute_core::estimator::{MAX_QUESTION_CHARS, Route, estimate};
+    let q = format!(
+        "इमिडाक्लोप्रिड कितना ml {}",
+        "क".repeat(MAX_QUESTION_CHARS * 3)
+    );
+    let e = estimate(&q);
+    assert_eq!(e.route, Route::HighRisk);
+    assert!(e.score.is_finite());
+}
+
+#[test]
+fn huge_bm25_query_is_capped() {
+    use kisanroute_core::bm25::Bm25Index;
+    use kisanroute_core::data::Doc;
+    let docs = vec![Doc {
+        id: "1".into(),
+        text: "aphid control on mustard".into(),
+    }];
+    let idx = Bm25Index::build(&docs);
+    let q = format!("aphid {}", "zz ".repeat(100_000));
+    assert_eq!(idx.search(&q, 3).len(), 1);
 }

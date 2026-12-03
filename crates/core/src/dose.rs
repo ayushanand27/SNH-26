@@ -1530,6 +1530,17 @@ impl DoseGate {
         crop_hint: Option<&str>,
         helpline: &str,
     ) -> GateOutcome {
+        // Pathological length: refuse to parse, fail closed (UNKNOWN, helpline).
+        if original.chars().count() > MAX_ANSWER_CHARS {
+            return GateOutcome {
+                verdict: Verdict::Unknown,
+                claims: Vec::new(),
+                explanation: format!(
+                    "answer longer than {MAX_ANSWER_CHARS} characters: not checked → UNKNOWN"
+                ),
+                shown_answer: helpline.trim().to_string(),
+            };
+        }
         // Read Devanagari digits as ASCII; `back` maps spans to `original`.
         let (normalised, back) = ascii_digits(original);
         let answer = normalised.as_str();
@@ -1981,6 +1992,10 @@ fn over_every_pest_max(a: &Amount, rows: &[&DoseRow]) -> Option<String> {
         )
     })
 }
+
+/// Answers longer than this (characters) are not parsed; the gate returns
+/// UNKNOWN and shows only the helpline. Model answers are capped far below it.
+pub const MAX_ANSWER_CHARS: usize = 20_000;
 
 /// Remove every sentence that overlaps a cut span, then append the helpline.
 fn redact(

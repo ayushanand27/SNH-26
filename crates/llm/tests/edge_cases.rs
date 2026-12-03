@@ -674,3 +674,15 @@ fn cache_key_is_stable_for_odd_requests() {
     assert_eq!(empty.cache_key().len(), 64);
     assert_eq!(empty.last_user_text(), "");
 }
+
+#[test]
+fn client_debug_output_never_contains_the_key() {
+    use secrecy::SecretString;
+    let key = "gsk_THIS_IS_A_TEST_KEY_123";
+    let groq = kisanroute_llm::GroqClient::new(SecretString::from(key)).unwrap();
+    let gem = kisanroute_llm::GeminiClient::new(SecretString::from(key)).unwrap();
+    let ds = kisanroute_llm::DeepSeekClient::new(SecretString::from(key)).unwrap();
+    for dbg in [format!("{groq:?}"), format!("{gem:?}"), format!("{ds:?}")] {
+        assert!(!dbg.contains(key), "{dbg}");
+    }
+}

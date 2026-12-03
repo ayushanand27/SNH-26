@@ -63,6 +63,8 @@ use serde::{Deserialize, Serialize};
 
 /// Points for any dose or pesticide word. Also forces [`Route::HighRisk`].
 pub const DOSE_POINTS: u32 = 100;
+/// Characters of a question the estimator reads; the rest is ignored.
+pub const MAX_QUESTION_CHARS: usize = 4_000;
 /// Points for each pest, disease or symptom word.
 pub const DOMAIN_POINTS_EACH: u32 = 15;
 /// At most this many pest/disease words are counted (so at most 45 points).
@@ -347,6 +349,9 @@ pub struct Estimate {
 /// See the module docs for every rule, its points and three worked examples.
 ///
 /// # Examples
+/// Inputs longer than [`MAX_QUESTION_CHARS`] characters are scored on
+/// their first [`MAX_QUESTION_CHARS`] characters only.
+///
 /// ```
 /// use kisanroute_core::estimator::{estimate, Route};
 ///
@@ -355,6 +360,9 @@ pub struct Estimate {
 /// assert!((e.score - 1.15).abs() < 1e-9);
 /// ```
 pub fn estimate(question: &str) -> Estimate {
+    // Pathological input: only the first MAX_QUESTION_CHARS characters are
+    // scored (the server already refuses more than 1,000).
+    let question = crate::data::truncate_chars(question, MAX_QUESTION_CHARS);
     // Brand, Hinglish and Devanagari pesticide names → active ingredient;
     // Devanagari digits → ASCII. See crate::normalize.
     let aliased = crate::normalize::normalize(question);

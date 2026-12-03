@@ -77,6 +77,11 @@ const STOPWORDS: [&str; 44] = [
 ];
 
 /// One search result.
+/// Characters of a query that [`Bm25Index::search`] reads.
+pub const MAX_QUERY_CHARS: usize = 4_000;
+/// Distinct-or-not words of a query that [`Bm25Index::search`] scores.
+pub const MAX_QUERY_WORDS: usize = 256;
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Hit {
     /// Id of the matching [`Doc`].
@@ -197,6 +202,9 @@ impl Bm25Index {
 
     /// The `k` best documents for `query`, best first.
     ///
+    /// Only the first [`MAX_QUERY_CHARS`] characters and [`MAX_QUERY_WORDS`]
+    /// words of the query are used.
+    ///
     /// Each distinct query word is counted once (asking "aphid aphid" is the
     /// same as asking "aphid"). Only documents sharing at least one word with
     /// the query are returned, so the list can be shorter than `k`. Equal
@@ -205,8 +213,10 @@ impl Bm25Index {
         if k == 0 || self.docs.is_empty() {
             return Vec::new();
         }
+        // Cap the query so a pathological input cannot make scoring slow.
+        let query = crate::data::truncate_chars(query, MAX_QUERY_CHARS);
         let mut words: Vec<String> = Vec::new();
-        for w in tokenize(query) {
+        for w in tokenize(query).into_iter().take(MAX_QUERY_WORDS) {
             if !words.contains(&w) {
                 words.push(w);
             }

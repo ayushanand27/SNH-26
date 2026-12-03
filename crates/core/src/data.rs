@@ -681,3 +681,18 @@ pub fn sha256_file(path: &Path) -> Result<String, DataError> {
 #[cfg(test)]
 #[path = "data_tests.rs"]
 mod tests;
+
+/// The first `max` characters of `s` (never splits a UTF-8 character, so
+/// Devanagari is safe). Returns `s` unchanged when it is short enough.
+///
+/// ```
+/// use kisanroute_core::data::truncate_chars;
+/// assert_eq!(truncate_chars("कपास cotton", 4), "कपास");
+/// assert_eq!(truncate_chars("ok", 10), "ok");
+/// ```
+pub fn truncate_chars(s: &str, max: usize) -> &str {
+    match s.char_indices().nth(max) {
+        Some((i, _)) => &s[..i],
+        None => s,
+    }
+}
