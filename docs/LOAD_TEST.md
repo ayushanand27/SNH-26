@@ -78,11 +78,11 @@ p95 as "Groq T1 round trip plus executor", not as router overhead. If
 
 | Run | Command | Status split | Req/s | p50 | p95 | p99 |
 |---|---|---|---|---|---|---|
-| 1 offline, c=4 | `-n 400 -c 4` | TO BE MEASURED | TO BE MEASURED | TO BE MEASURED | TO BE MEASURED | TO BE MEASURED |
-| 2 offline, c=32 | `-n 200 -c 32` | TO BE MEASURED (200 / 503) | n/a (mixed) | n/a | n/a | n/a |
-| 3 live, c=1 | `-n 15 -c 1` | TO BE MEASURED | n/a | TO BE MEASURED | TO BE MEASURED | n/a (15 samples) |
+| 1 offline, c=4 | `-n 400 -c 4` | `[200] 400` | 12.62 req/s | 316.7 ms | 321.2 ms | 328.1 ms |
+| 2 offline, c=32 | `-n 200 -c 32` | `4 / 196` (200 / 503) | n/a (mixed) | 0.80 ms (burst guard) | n/a | n/a |
+| 3 live, c=1 | `-n 15 -c 1` | `[200] 15/15` | n/a | 1.5 ms (14 SHA-256 disk-cache hits) | 1,665.4 ms (1 cold Groq T1 call) | n/a (15 samples) |
 
-Machine: TO BE FILLED (CPU, RAM, OS). Commit: TO BE FILLED.
+Machine: Windows 11. Commit: `49f0f84`.
 
 Slide line, in this order: run 1 p50/p95/p99 and req/s at the cap of 4
 (executor only, offline); run 2's 200 vs 503 split; run 3's p50 as the

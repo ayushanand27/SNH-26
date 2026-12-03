@@ -2,7 +2,7 @@
 
 **What this is:** an AI-assisted comparison of the eight priority rows in `data/dose_table.csv` against the official CIB&RC list. It is evidence for a person to check, not a verification. Under D31 only a person sets `checked=yes`.
 
-**Status after human review (3 Dec 2026).** The three mismatched rice rows were corrected to the MUP values (PR #9). The project owner then reviewed this evidence and set `checked=yes` on exactly **5 rows**, which are the only rows the shipped gate uses (`safety::verified_only`):
+**Status after human review (3 Dec 2026).** The three mismatched rice rows were corrected to the MUP values (PR #9). The project owner reviewed the MUP labels and set `checked=yes` on exactly **12 rows**, which are the only rows the shipped gate uses (`safety::verified_only`):
 
 | Row | Page | checked |
 |---|---|---|
@@ -11,8 +11,15 @@
 | imidacloprid 17.8% SL, chilli | 36 | **yes** |
 | lambda-cyhalothrin 5% EC, rice (after the fix: 400–600 L, 15 d) | 38 | **yes** |
 | chlorantraniliprole 18.5% SC, rice (after the fix: 47 d) | 12 | **yes** |
+| thiamethoxam 25% WG, rice | 52 | **yes** |
+| emamectin benzoate 5% SG, cotton | 25 | **yes** |
+| emamectin benzoate 5% SG, chilli | 25 | **yes** |
+| fipronil 5% SC, rice | 29 | **yes** |
+| chlorantraniliprole 18.5% SC, tomato | 12 | **yes** |
+| chlorantraniliprole 18.5% SC, chilli | 12 | **yes** |
+| acetamiprid 20% SP, cotton (aphids, jassids) | 3 | **yes** |
 | chlorpyrifos 20% EC, rice (split into stem borer 1250 / leaf folder 1875 ml/ha) | 16 | no: the MUP gives no waiting period, so the table's 30 d is unsourced |
-| chlorantraniliprole 18.5% SC, tomato; fipronil 5% SC, rice | 12, 29 | no: they match the MUP but have not been ticked by a person |
+| thiamethoxam 25% WG, cotton; remaining MUP rows | various | no: not verified for use by a person |
 
 The tables below are the evidence as it was gathered, before the fixes.
 
@@ -71,17 +78,23 @@ Five rows match on pest, dose, unit, water and waiting period. Three do not.
 
 - Waiting period is 47 days, not 40. The table is **less** cautious than the label: a farmer harvesting on day 41 to 46 would pass the gate. Fix this first.
 
-## Not covered
+## Scope of the initial review
 
-The other 12 rows in `dose_table.csv` were not compared. The MUP is guidance ("not for legal purposes"); a product label can differ, so the person ticking `checked=yes` should also glance at the label of the product the demo names.
+At the time of the initial review, 12 other rows in `dose_table.csv` had not
+been compared; Batch 2 below records a later comparison of 19 more rows. The
+MUP is guidance ("not for legal purposes"); a product label can differ, so
+the person ticking `checked=yes` should also glance at the label of the
+product the demo names.
 
 ## Batch 2 (3 Dec 2026): 19 rows for five more formulations
 
-**Status:** all 19 rows are `checked=no`. They match the MUP text below, but
-no person has ticked them, so the shipped gate does not use them
-(`safety::verified_only`). A test (`mup_rows_added_on_3_dec_match_the_label_and_stay_unchecked`)
-pins each value and fails if a row is ever set to `yes` without that test
-being changed.
+**Status:** seven of the 19 rows below are `checked=yes` after the project
+owner visually verified them against the cited MUP pages: thiamethoxam rice,
+emamectin benzoate cotton and chilli, fipronil rice, chlorantraniliprole
+tomato and chilli, and acetamiprid cotton for aphids/jassids. The remaining
+12 rows stay `checked=no`; this includes thiamethoxam cotton. A test
+(`mup_rows_added_on_3_dec_match_the_label_and_expected_verification`) pins
+each value and its expected verification state.
 
 **Source copy:** the 108-page MUP PDF saved on the project owner's PC
 (`docs/notes/MUP (insecticide)  30.09.2026.pdf`, SHA-256

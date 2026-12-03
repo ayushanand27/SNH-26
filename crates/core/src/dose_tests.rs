@@ -762,17 +762,23 @@ fn rows_with_min_above_max_or_bad_unit_are_rejected() {
 fn shipped_table_checks_common_brand_answers() {
     let g = DoseGate::load(&data("dose_table.csv"), &data("aliases.csv")).unwrap();
     let cases = [
-        // thiamethoxam 25% WG on rice: checked=no in shipped table, so never SAFE
+        // thiamethoxam 25% WG on rice is checked against the MUP.
         (
             "Spray Actara 25 WG @ 100 g per hectare for brown plant hopper.",
             Some("paddy"),
+            Verdict::Safe,
+        ),
+        // Thiamethoxam cotton remains unchecked and fails closed.
+        (
+            "Spray Actara 25 WG @ 100 g per hectare for jassids.",
+            Some("cotton"),
             Verdict::Unknown,
         ),
-        // chlorantraniliprole on tomato: checked=no in shipped table, so never SAFE
+        // chlorantraniliprole on tomato is checked against the MUP.
         (
             "Coragen 18.5% SC 60 ml per acre in tomato for fruit borer.",
             None,
-            Verdict::Unknown,
+            Verdict::Safe,
         ),
         // same chemical, wheat not listed
         (
@@ -790,6 +796,40 @@ fn shipped_table_checks_common_brand_answers() {
     for (answer, crop, want) in cases {
         let out = g.check(answer, crop, HELP);
         assert_eq!(out.verdict, want, "{answer}: {}", out.explanation);
+    }
+}
+
+#[test]
+fn newly_verified_mup_rows_pass_the_dose_gate() {
+    let g = DoseGate::load(&data("dose_table.csv"), &data("aliases.csv")).unwrap();
+    for (answer, crop) in [
+        (
+            "Spray emamectin benzoate 5% SG at 200 g per hectare for bollworms.",
+            Some("cotton"),
+        ),
+        (
+            "Spray emamectin benzoate 5% SG at 200 g per hectare for fruit borer.",
+            Some("chilli"),
+        ),
+        (
+            "Spray fipronil 5% SC at 1000 ml per hectare for stem borer.",
+            Some("rice"),
+        ),
+        (
+            "Spray chlorantraniliprole 18.5% SC at 150 ml per hectare for fruit borer.",
+            Some("tomato"),
+        ),
+        (
+            "Spray chlorantraniliprole 18.5% SC at 150 ml per hectare for tobacco caterpillar.",
+            Some("chilli"),
+        ),
+        (
+            "Spray acetamiprid 20% SP at 50 g per hectare for aphids and jassids.",
+            Some("cotton"),
+        ),
+    ] {
+        let out = g.check(answer, crop, HELP);
+        assert_eq!(out.verdict, Verdict::Safe, "{answer}: {}", out.explanation);
     }
 }
 
@@ -1801,7 +1841,7 @@ fn new_bans_are_full_bans_and_monocrotophos_stays_crop_specific() {
     assert!(banned_reason_in(banned, "monocrotophos", Some("cotton")).is_none());
 }
 
-/// (chemical, crop, pest contains, dose min, dose max, water max, wait, page)
+/// (chemical, crop, pest contains, dose min, dose max, water max, wait, page, checked)
 type MupRow = (
     &'static str,
     &'static str,
@@ -1811,36 +1851,37 @@ type MupRow = (
     f64,
     u32,
     &'static str,
+    &'static str,
 );
 
 #[test]
-fn mup_rows_added_on_3_dec_match_the_label_and_stay_unchecked() {
-    // (chemical, crop, pest contains, dose min, dose max, water max, wait, page)
+fn mup_rows_added_on_3_dec_match_the_label_and_expected_verification() {
+    // (chemical, crop, pest contains, dose min, dose max, water max, wait, page, checked)
     // Values read from the MUP PDF (30.09.2026); see docs/DOSE_EVIDENCE.md.
     #[rustfmt::skip]
     let want: &[MupRow] = &[
-        ("thiamethoxam", "rice", "stem borer", 100.0, 100.0, 750.0, 14, "p52"),
-        ("thiamethoxam", "cotton", "jassids", 100.0, 100.0, 750.0, 21, "p52"),
-        ("thiamethoxam", "cotton", "whitefly", 200.0, 200.0, 750.0, 21, "p52"),
-        ("thiamethoxam", "okra", "aphids", 100.0, 100.0, 1000.0, 5, "p52"),
-        ("chlorantraniliprole", "chilli", "fruit borer", 150.0, 150.0, 500.0, 3, "p12"),
-        ("chlorantraniliprole", "cotton", "bollworms", 150.0, 150.0, 500.0, 9, "p12"),
-        ("chlorantraniliprole", "sugarcane", "top borer", 375.0, 375.0, 1000.0, 208, "p12"),
-        ("fipronil", "chilli", "thrips", 800.0, 1000.0, 500.0, 7, "p29"),
-        ("fipronil", "cabbage", "diamondback", 800.0, 1000.0, 500.0, 7, "p29"),
-        ("fipronil", "cotton", "whitefly", 1500.0, 2000.0, 500.0, 6, "p30"),
-        ("fipronil", "cotton", "bollworms", 2000.0, 2000.0, 500.0, 7, "p30"),
-        ("emamectin benzoate", "cotton", "bollworms", 190.0, 220.0, 500.0, 10, "p25"),
-        ("emamectin benzoate", "okra", "borer", 135.0, 170.0, 500.0, 5, "p25"),
-        ("emamectin benzoate", "chilli", "fruit borer", 200.0, 200.0, 500.0, 3, "p25"),
-        ("emamectin benzoate", "cabbage", "diamondback", 150.0, 200.0, 500.0, 3, "p25"),
-        ("acetamiprid", "cotton", "jassids", 50.0, 50.0, 600.0, 15, "p3"),
-        ("acetamiprid", "cotton", "whitefly", 100.0, 100.0, 600.0, 15, "p3"),
-        ("acetamiprid", "chilli", "thrips", 50.0, 100.0, 600.0, 3, "p3"),
-        ("acetamiprid", "okra", "aphids", 75.0, 75.0, 600.0, 3, "p3"),
+        ("thiamethoxam", "rice", "stem borer", 100.0, 100.0, 750.0, 14, "p52", "yes"),
+        ("thiamethoxam", "cotton", "jassids", 100.0, 100.0, 750.0, 21, "p52", "no"),
+        ("thiamethoxam", "cotton", "whitefly", 200.0, 200.0, 750.0, 21, "p52", "no"),
+        ("thiamethoxam", "okra", "aphids", 100.0, 100.0, 1000.0, 5, "p52", "no"),
+        ("chlorantraniliprole", "chilli", "fruit borer", 150.0, 150.0, 500.0, 3, "p12", "yes"),
+        ("chlorantraniliprole", "cotton", "bollworms", 150.0, 150.0, 500.0, 9, "p12", "no"),
+        ("chlorantraniliprole", "sugarcane", "top borer", 375.0, 375.0, 1000.0, 208, "p12", "no"),
+        ("fipronil", "chilli", "thrips", 800.0, 1000.0, 500.0, 7, "p29", "no"),
+        ("fipronil", "cabbage", "diamondback", 800.0, 1000.0, 500.0, 7, "p29", "no"),
+        ("fipronil", "cotton", "whitefly", 1500.0, 2000.0, 500.0, 6, "p30", "no"),
+        ("fipronil", "cotton", "bollworms", 2000.0, 2000.0, 500.0, 7, "p30", "no"),
+        ("emamectin benzoate", "cotton", "bollworms", 190.0, 220.0, 500.0, 10, "p25", "yes"),
+        ("emamectin benzoate", "okra", "borer", 135.0, 170.0, 500.0, 5, "p25", "no"),
+        ("emamectin benzoate", "chilli", "fruit borer", 200.0, 200.0, 500.0, 3, "p25", "yes"),
+        ("emamectin benzoate", "cabbage", "diamondback", 150.0, 200.0, 500.0, 3, "p25", "no"),
+        ("acetamiprid", "cotton", "jassids", 50.0, 50.0, 600.0, 15, "p3", "yes"),
+        ("acetamiprid", "cotton", "whitefly", 100.0, 100.0, 600.0, 15, "p3", "no"),
+        ("acetamiprid", "chilli", "thrips", 50.0, 100.0, 600.0, 3, "p3", "no"),
+        ("acetamiprid", "okra", "aphids", 75.0, 75.0, 600.0, 3, "p3", "no"),
     ];
     let g = DoseGate::load(&data("dose_table.csv"), &data("aliases.csv")).unwrap();
-    for &(chem, crop, pest, lo, hi, water, wait, page) in want {
+    for &(chem, crop, pest, lo, hi, water, wait, page, checked) in want {
         let r = g
             .rows()
             .iter()
@@ -1850,7 +1891,6 @@ fn mup_rows_added_on_3_dec_match_the_label_and_stay_unchecked() {
         assert_eq!(r.water_l_max, Some(water), "{chem} {crop} {pest}");
         assert_eq!(r.waiting_days, Some(wait), "{chem} {crop} {pest}");
         assert_eq!(r.source_page, format!("MUP 30.09.2026 {page}"));
-        // Only a person may set checked=yes (D31).
-        assert_eq!(r.checked, "no", "{chem} {crop} {pest}");
+        assert_eq!(r.checked, checked, "{chem} {crop} {pest}");
     }
 }

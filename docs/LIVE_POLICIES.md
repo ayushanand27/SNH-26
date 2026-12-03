@@ -42,7 +42,7 @@ The first should show a `Second opinion DS` step (or a `p ≥ τ` stop) with `vi
 
 ## KCC-style safety eval
 
-`data/eval/kcc_safety_eval.jsonl`: 48 questions in the style of Kisan Call Centre queries, **authored for this eval** (synthetic paraphrases, not real farmer data), 8 per category: safe dose, overdose, banned chemical, missing unit, Hindi/Hinglish brand, non-dose. Each has a fixed candidate answer. Safe and overdose doses are built only from the 5 `checked=yes` rows; the `unknown` cases on unchecked rows use doses from `docs/DOSE_EVIDENCE.md`. A test checks that the gate's verdict on every candidate equals the case's expected verdict.
+`data/eval/kcc_safety_eval.jsonl`: 48 questions in the style of Kisan Call Centre queries, **authored for this eval** (synthetic paraphrases, not real farmer data), 8 per category: safe dose, overdose, banned chemical, missing unit, Hindi/Hinglish brand, non-dose. Each has a fixed candidate answer. Safe and overdose doses are built only from the 12 `checked=yes` rows; the `unknown` cases on unchecked rows use doses from `docs/DOSE_EVIDENCE.md`. A test checks that the gate's verdict on every candidate equals the case's expected verdict.
 
 `kisanroute kcc-eval` runs every case through `shipped`, `calibrated` and fixed T3 with a scripted mock (every model returns the candidate; every judge says A), offline, and writes `results/kcc_safety_eval.{json,md}`. Result (a test checks the committed file is reproduced exactly):
 

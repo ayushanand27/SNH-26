@@ -55,16 +55,14 @@ fn shipped_table_loads_with_rows_and_aliases() {
 }
 
 #[test]
-fn label_dose_on_unchecked_row_is_never_safe() {
-    // In range (100-125 ml/ha), but every shipped row is checked=no until a
-    // person verifies it against the CIB&RC PDF, so the gate fails closed.
+fn label_dose_on_human_verified_row_is_safe() {
+    // The rice thiamethoxam row was visually checked against MUP page 52.
     let out = shipped().check(
         "Spray thiamethoxam 25% WG at 100 g per hectare on rice for brown plant hopper.",
         Some("rice"),
         HELP,
     );
-    assert_eq!(out.verdict, Verdict::Unknown, "{}", out.explanation);
-    assert!(out.explanation.contains("unchecked"), "{}", out.explanation);
+    assert_eq!(out.verdict, Verdict::Safe, "{}", out.explanation);
 }
 
 #[test]

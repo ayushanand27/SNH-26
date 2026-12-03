@@ -60,7 +60,7 @@ All four bugs found by the audit (whitefly pest match, overdose without pest, Na
 
 - README route table (lines 128-130) still shows the removed `SelfCheck` step and "TBD after run" (still true after PR 4).
 - `docs/PS_ALIGNMENT.md` basis table said t3/t4/deepseek were unmerged; they are merged (updated in this audit).
-- `data/dose_table.csv`: rows have `checked=no`; 3 rows count as verified by citation (`safety::is_verified`). Three top rows await a human check (`docs/VERIFY_DOSE_ROWS.md` on branch `verify-rows`).
+- `data/dose_table.csv`: 12 rows are marked `checked=yes` after visual human verification against the MUP; all other rows remain unchecked and fail closed. See [docs/DOSE_EVIDENCE.md](docs/DOSE_EVIDENCE.md).
 
 ## Next priorities (by judging weight)
 
