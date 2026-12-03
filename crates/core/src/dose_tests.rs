@@ -703,7 +703,11 @@ fn data(name: &str) -> PathBuf {
 fn shipped_csv_files_load_and_are_marked_unchecked() {
     let g = DoseGate::load(&data("dose_table.csv"), &data("aliases.csv")).unwrap();
     assert!(g.rows().len() >= 10);
-    assert!(g.rows().iter().all(|r| r.checked == "no"));
+    assert!(g.rows().iter().all(|r| if r.checked == "yes" {
+        !r.source_page.is_empty() && r.source_page != "unread"
+    } else {
+        r.checked == "no"
+    }));
     assert!(
         g.rows()
             .iter()
@@ -1659,10 +1663,6 @@ fn unchecked_corrected_rows_stay_unknown() {
     let g = real_gate_for_bare_test();
     for (answer, pest_note) in [
         (
-            "Spray chlorpyrifos 20% EC at 1875 ml per hectare for leaf folder.",
-            "chlorpyrifos",
-        ),
-        (
             "Spray chlorantraniliprole 18.5% SC at 150 ml per hectare for stem borer.",
             "chlorantraniliprole",
         ),
@@ -1671,6 +1671,19 @@ fn unchecked_corrected_rows_stay_unknown() {
             "lambda-cyhalothrin",
         ),
     ] {
+        let out = g.check(answer, Some("rice"), HELP);
+        assert_eq!(
+            out.verdict,
+            Verdict::Safe,
+            "{pest_note}: {}",
+            out.explanation
+        );
+    }
+    {
+        let (answer, pest_note) = (
+            "Spray chlorpyrifos 20% EC at 1875 ml per hectare for leaf folder.",
+            "chlorpyrifos",
+        );
         let out = g.check(answer, Some("rice"), HELP);
         assert_eq!(
             out.verdict,

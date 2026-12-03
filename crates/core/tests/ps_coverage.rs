@@ -59,8 +59,8 @@ fn label_dose_on_unchecked_row_is_never_safe() {
     // In range (100-125 ml/ha), but every shipped row is checked=no until a
     // person verifies it against the CIB&RC PDF, so the gate fails closed.
     let out = shipped().check(
-        "Spray imidacloprid 17.8% SL at 110 ml per hectare on cotton for aphids.",
-        Some("cotton"),
+        "Spray thiamethoxam 25% WG at 100 g per hectare on rice for brown plant hopper.",
+        Some("rice"),
         HELP,
     );
     assert_eq!(out.verdict, Verdict::Unknown, "{}", out.explanation);
