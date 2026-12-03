@@ -1381,3 +1381,14 @@ fn arithmetic_markers_are_recognised() {
     assert!(reads_as_arithmetic("per 15 L tank, 3 ml"));
     assert!(!reads_as_arithmetic("Mix 100 ml of imidacloprid."));
 }
+
+#[test]
+fn crop_named_reads_local_crop_names() {
+    let g = real_gate_for_bare_test();
+    assert_eq!(
+        g.crop_named("Confidor kitna ml dalna hai kapas me?")
+            .as_deref(),
+        Some("cotton")
+    );
+    assert_eq!(g.crop_named("no crop here"), None);
+}

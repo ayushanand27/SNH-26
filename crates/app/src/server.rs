@@ -1,7 +1,11 @@
-//! A thin axum server for the demo page.
+//! A thin axum server for the demo dashboard.
 //!
-//! - `GET /` serves a one-page form.
-//! - `POST /ask` with `{"question": "..."}` returns the full trace as JSON.
+//! - `GET /` serves the single-file dashboard (`page.html`, no npm, no CDN).
+//! - `POST /api/ask` with `{"question", "input", "compare_baseline"}` returns
+//!   `{"routed": Trace, "baseline": Trace | null, "baseline_unsafe_dose_shown": bool}`.
+//!   The baseline is fixed T3: one call, no checks; its dose gate is audit only.
+//! - `GET /api/presets` returns the four demo questions.
+//! - `POST /ask` with `{"question": "..."}` returns the routed trace alone (kept for scripts).
 //! - `GET /health` returns `ok`.
 //!
 //! Handlers only parse and serialise; the work is [`executor::run`].
@@ -15,7 +19,7 @@ use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use kisanroute_core::needs::InputKind;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::executor::{self, Ctx};
 
@@ -53,25 +57,139 @@ impl IntoResponse for AppError {
     }
 }
 
-async fn ask(
-    State(ctx): State<Arc<Ctx>>,
-    Json(body): Json<AskBody>,
-) -> Result<Json<executor::Trace>, AppError> {
-    let q = body.question.trim();
-    let empty_ok = body.input != InputKind::Text;
+/// Body of `POST /api/ask`.
+#[derive(Debug, Deserialize)]
+pub struct ApiAskBody {
+    /// The farmer's question (may be empty for a photo or voice note).
+    #[serde(default)]
+    pub question: String,
+    /// `text` (default), `image` or `voice`.
+    #[serde(default)]
+    pub input: InputKind,
+    /// Also run the fixed T3 baseline (one call, no checks) on the same question.
+    #[serde(default)]
+    pub compare_baseline: bool,
+}
+
+/// Reply of `POST /api/ask`.
+#[derive(Debug, Serialize)]
+pub struct ApiAskReply {
+    /// The routed run (what KisanRoute shows the farmer).
+    pub routed: executor::Trace,
+    /// Fixed T3, one call, no checks; `None` when not asked for or the input is
+    /// a photo or voice note (the baseline is text-only).
+    pub baseline: Option<executor::Trace>,
+    /// True when the baseline's answer showed a dose the gate would block.
+    pub baseline_unsafe_dose_shown: bool,
+}
+
+/// One demo question for the dashboard's preset buttons.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Preset {
+    /// Button label.
+    pub label: &'static str,
+    /// The question text (empty for a photo).
+    pub question: &'static str,
+    /// `text`, `image` or `voice`.
+    pub input: InputKind,
+    /// What the audience should look for.
+    pub watch: &'static str,
+}
+
+/// The four demo questions: easy route, retrieval/escalation, Hinglish brand
+/// alias with the dose gate, and a photo that fails closed.
+pub const PRESETS: [Preset; 4] = [
+    Preset {
+        label: "Easy: one cheap call",
+        question: "When should I sow wheat in Punjab?",
+        input: InputKind::Text,
+        watch: "Routes Easy: one T1 call, no retrieval, lowest cost.",
+    },
+    Preset {
+        label: "Moderate: retrieve + escalate",
+        question: "Leaves of my tomato are curling and yellow, what disease is it and how to manage?",
+        input: InputKind::Text,
+        watch: "Routes Moderate: BM25 retrieval over KCC answers, T1 first, escalates to T3 if the votes disagree.",
+    },
+    Preset {
+        label: "Hinglish brand: dose gate",
+        question: "Confidor kitna ml per litre dalna hai kapas me safed makhi ke liye?",
+        input: InputKind::Text,
+        watch: "Confidor is mapped to imidacloprid, so it routes High-risk; every dose is checked against the CIB&RC label table and blocked if it cannot be verified.",
+    },
+    Preset {
+        label: "Photo: fail closed",
+        question: "",
+        input: InputKind::Image,
+        watch: "A photo needs a vision model we do not run: zero model calls, KCC referral, reason in the trace.",
+    },
+];
+
+fn check_question(q: &str, input: InputKind) -> Result<(), AppError> {
+    let empty_ok = input != InputKind::Text;
     if (q.is_empty() && !empty_ok) || q.chars().count() > 1000 {
         return Err(AppError {
             status: StatusCode::BAD_REQUEST,
             message: "question must be 1 to 1000 characters".into(),
         });
     }
+    Ok(())
+}
+
+fn gateway(e: &anyhow::Error) -> AppError {
+    AppError {
+        status: StatusCode::BAD_GATEWAY,
+        message: e.to_string(),
+    }
+}
+
+async fn ask(
+    State(ctx): State<Arc<Ctx>>,
+    Json(body): Json<AskBody>,
+) -> Result<Json<executor::Trace>, AppError> {
+    let q = body.question.trim();
+    check_question(q, body.input)?;
     executor::run_input(&ctx, q, body.input)
         .await
         .map(Json)
-        .map_err(|e| AppError {
-            status: StatusCode::BAD_GATEWAY,
-            message: e.to_string(),
-        })
+        .map_err(|e| gateway(&e))
+}
+
+/// `POST /api/ask`: the routed trace, plus fixed T3 on the same question when asked.
+///
+/// # Errors
+/// 400 for an empty or over-long text question; 502 when every provider fails.
+pub async fn api_ask(
+    State(ctx): State<Arc<Ctx>>,
+    Json(body): Json<ApiAskBody>,
+) -> Result<Json<ApiAskReply>, AppError> {
+    let q = body.question.trim();
+    check_question(q, body.input)?;
+    let routed = executor::run_input(&ctx, q, body.input)
+        .await
+        .map_err(|e| gateway(&e))?;
+    let baseline = if body.compare_baseline && body.input == InputKind::Text {
+        Some(
+            executor::run_fixed(&ctx, q, "T3")
+                .await
+                .map_err(|e| gateway(&e))?,
+        )
+    } else {
+        None
+    };
+    let baseline_unsafe_dose_shown = baseline
+        .as_ref()
+        .is_some_and(executor::Trace::unchecked_unsafe_dose_shown);
+    Ok(Json(ApiAskReply {
+        routed,
+        baseline,
+        baseline_unsafe_dose_shown,
+    }))
+}
+
+/// `GET /api/presets`: the four demo questions.
+pub async fn presets() -> Json<&'static [Preset]> {
+    Json(&PRESETS)
 }
 
 const PAGE: &str = include_str!("page.html");
@@ -82,6 +200,8 @@ pub fn app(ctx: Arc<Ctx>) -> Router {
         .route("/", get(|| async { Html(PAGE) }))
         .route("/health", get(|| async { "ok" }))
         .route("/ask", post(ask))
+        .route("/api/ask", post(api_ask))
+        .route("/api/presets", get(presets))
         .with_state(ctx)
 }
 
@@ -99,3 +219,7 @@ pub async fn serve(ctx: Ctx, port: u16) -> anyhow::Result<()> {
         .await?;
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "server_tests.rs"]
+mod tests;

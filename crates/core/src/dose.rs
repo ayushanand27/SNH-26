@@ -1739,6 +1739,18 @@ impl DoseGate {
         })
     }
 
+    /// The first crop named in `text`, by table name or local name
+    /// (`kapas` → cotton, `dhan`/`धान` → rice), as its table name.
+    ///
+    /// Example: "Confidor kitna ml dalna hai kapas me?" → `Some("cotton")`.
+    pub fn crop_named(&self, text: &str) -> Option<String> {
+        let (ascii, _) = ascii_digits(text);
+        mentions(&fold(&ascii), &self.crops)
+            .into_iter()
+            .min_by_key(|m| m.start)
+            .map(|m| m.value)
+    }
+
     /// The largest label dose for one hectare (`max dose_max`, in ml or g)
     /// over every row for `chemical` on `crop` in the unit kind of `kind`.
     ///

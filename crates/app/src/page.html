@@ -5,102 +5,189 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KisanRoute</title>
 <style>
-:root{--bg:#f7f7f4;--card:#fff;--ink:#1d1d1b;--mute:#6b6b66;--line:#e2e1db;--ok:#2f7d4f;--warn:#b7791f;--bad:#b83a3a;--acc:#2d5fa8}
-@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#20201e;--ink:#ecebe6;--mute:#a2a19b;--line:#34332f;--ok:#5cb683;--warn:#e0a84a;--bad:#e07070;--acc:#7aa6e8}}
+:root{--bg:#f4f6ef;--card:#fff;--ink:#1c2418;--mute:#5f6b58;--line:#dfe5d6;--soft:#eef3e6;--brand:#2f6b2f;--brand2:#7aa83b;--ok:#2f7d4f;--warn:#b7791f;--bad:#b83a3a;--acc:#2d5fa8;--shadow:0 1px 2px rgba(20,40,10,.06),0 4px 14px rgba(20,40,10,.05)}
+@media (prefers-color-scheme:dark){:root{--bg:#10140e;--card:#192017;--ink:#e8eee2;--mute:#9fab96;--line:#2c3628;--soft:#1f281c;--brand:#7cc46a;--brand2:#a9d36b;--ok:#5cb683;--warn:#e0a84a;--bad:#e07070;--acc:#7aa6e8;--shadow:none}}
 *{box-sizing:border-box}
-body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;background:var(--bg);color:var(--ink)}
-main{max-width:980px;margin:0 auto;padding:20px 16px 60px}
-h1{margin:0 0 4px;font-size:24px}
-.sub{color:var(--mute);margin:0 0 16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:12px 0}
-textarea{width:100%;height:64px;font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
-button{font:inherit;padding:8px 16px;border-radius:8px;border:1px solid var(--acc);background:var(--acc);color:#fff;cursor:pointer}
-button.chip{background:transparent;color:var(--acc);padding:4px 10px;font-size:13px;margin:6px 6px 0 0}
-.row{display:flex;gap:12px;flex-wrap:wrap}
-.stat{flex:1 1 150px}
-.stat b{display:block;font-size:22px}
-.stat span{color:var(--mute);font-size:13px}
-.badge{display:inline-block;padding:2px 10px;border-radius:99px;font-weight:600;font-size:13px;color:#fff}
-.easy{background:var(--ok)}.moderate{background:var(--warn)}.high_risk{background:var(--bad)}
-.graph{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-top:8px}
-.node{border:2px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;min-width:90px;text-align:center}
-.node.ran{border-color:var(--acc)}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:0;background:var(--bg);color:var(--ink);line-height:1.45}
+header{background:linear-gradient(120deg,#1f4d22,#3d7a2a 60%,#7aa83b);color:#fff;padding:18px 16px}
+header .in{max-width:1120px;margin:0 auto;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.logo{width:40px;height:40px;border-radius:10px;background:rgba(255,255,255,.15);display:grid;place-items:center}
+header h1{margin:0;font-size:22px;letter-spacing:.2px}
+header p{margin:2px 0 0;opacity:.9;font-size:14px}
+.help{margin-left:auto;font-size:13px;background:rgba(0,0,0,.18);padding:6px 10px;border-radius:99px}
+main{max-width:1120px;margin:0 auto;padding:16px 16px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow)}
+.grid{display:grid;gap:12px;margin-top:12px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--mute);margin:0 0 8px;font-weight:600}
+textarea{width:100%;min-height:64px;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--soft);color:var(--ink);resize:vertical}
+.ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:transparent;color:var(--ink);padding:7px 12px;font:inherit;font-size:14px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--brand);color:#fff}
+label.chk{font-size:14px;display:flex;gap:6px;align-items:center;color:var(--mute)}
+.go{margin-left:auto;font:inherit;font-weight:600;padding:9px 20px;border-radius:10px;border:0;background:var(--brand);color:#fff;cursor:pointer}
+.go:disabled{opacity:.6;cursor:wait}
+.presets{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.preset{font:inherit;font-size:13px;padding:6px 12px;border-radius:99px;border:1px solid var(--brand);background:transparent;color:var(--brand);cursor:pointer}
+.preset:hover{background:var(--soft)}
+.watch{font-size:13px;color:var(--mute);margin-top:8px;min-height:1em}
+.badge{display:inline-block;padding:3px 12px;border-radius:99px;font-weight:700;font-size:13px;color:#fff;letter-spacing:.3px}
+.r-easy{background:var(--ok)}.r-moderate{background:var(--warn)}.r-high_risk{background:var(--bad)}
+.v-safe{background:var(--ok)}.v-unsafe{background:var(--bad)}.v-unknown{background:var(--warn)}.v-none{background:var(--mute)}
+.big{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+.mute{color:var(--mute);font-size:13px}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;border-radius:4px}
+ul.reasons{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--mute)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chip{font-size:12px;padding:2px 8px;border-radius:6px;background:var(--soft);border:1px solid var(--line)}
+.chip.on{border-color:var(--brand);color:var(--brand);font-weight:600}
+.dag{display:flex;align-items:stretch;gap:6px;overflow-x:auto;padding:4px 0 6px}
+.node{flex:0 0 auto;min-width:128px;border:2px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--soft);font-size:13px}
+.node b{display:block;font-size:14px;margin-bottom:2px}
+.node.ran{border-color:var(--brand);background:var(--card)}
 .node.esc{border-color:var(--warn);border-style:dashed}
-.node small{display:block;color:var(--mute)}
-.arrow{color:var(--mute)}
-.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin-top:4px}
-.bar i{display:block;height:100%}
+.node.skip{opacity:.55}
+.node .m{font-variant-numeric:tabular-nums;color:var(--mute);font-size:12px}
+.arrow{align-self:center;color:var(--mute);font-size:18px}
+.gate{border-left:5px solid var(--mute)}
+.gate.safe{border-left-color:var(--ok)}.gate.unsafe{border-left-color:var(--bad)}.gate.unknown{border-left-color:var(--warn)}
+.hl{margin-top:10px;padding:8px 10px;border-radius:8px;background:rgba(184,58,58,.1);font-weight:600}
+.answer{white-space:pre-wrap;font-size:15px;margin-top:6px}
+.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.col{border:1px solid var(--line);border-radius:10px;padding:12px}
+.col.win{border-color:var(--brand)}
+.col h3{margin:0 0 8px;font-size:15px}
+.kv{display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-size:14px}
+.kv span:nth-child(even){text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.snip{font-size:13px;color:var(--mute);margin-top:8px;white-space:pre-wrap;max-height:7.5em;overflow:hidden}
+.delta{margin-top:10px;font-size:14px}
 table{border-collapse:collapse;width:100%;font-size:13px}
 td,th{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}
 td.n{text-align:right;font-variant-numeric:tabular-nums}
 tr.esc td{background:rgba(183,121,31,.12)}
-.answer{white-space:pre-wrap;font-size:15px}
-.mute{color:var(--mute);font-size:13px}
 .tablewrap{overflow-x:auto}
+details summary{cursor:pointer;color:var(--mute);font-size:14px}
+.err{border-color:var(--bad);color:var(--bad)}
+footer{max-width:1120px;margin:0 auto;padding:0 16px 30px;font-size:12px;color:var(--mute)}
 </style>
 </head>
 <body>
+<header><div class="in">
+<div class="logo" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M12 21V10"/><path d="M12 13c-4 0-7-3-7-8 4 0 7 3 7 8z"/><path d="M12 11c0-4 3-7 7-7 0 4-3 7-7 7z"/></svg></div>
+<div><h1>KisanRoute</h1><p>Routes each farm question to just enough compute, prices every call in ₹, and never shows a pesticide dose the label table cannot back.</p></div>
+<div class="help">Kisan Call Centre 1800-180-1551</div>
+</div></header>
 <main>
-<h1>KisanRoute</h1>
-<p class="sub">A self-optimising router for farm questions: it estimates risk, builds a model graph, checks confidence, escalates when unsure and blocks any pesticide dose it cannot verify.</p>
-<div class="card">
-<textarea id="q" aria-label="Question">How many ml of imidacloprid per litre for cotton whitefly?</textarea>
-<div><label class="mute">Input <select id="kind" aria-label="Input kind"><option value="text">text</option><option value="image">photo</option><option value="voice">voice note</option></select></label> <button id="go">Ask</button></div>
-<div id="ex"></div>
+<section class="card" aria-label="Ask">
+<h2>Ask a question</h2>
+<textarea id="q" aria-label="Question">Confidor kitna ml per litre dalna hai kapas me safed makhi ke liye?</textarea>
+<div class="ctl">
+<div class="seg" role="group" aria-label="Input mode">
+<button data-k="text" aria-pressed="true">Text</button><button data-k="image" aria-pressed="false">Photo</button><button data-k="voice" aria-pressed="false">Voice note</button>
 </div>
+<label class="chk"><input type="checkbox" id="cmp" checked> Compare with Fixed T3</label>
+<button class="go" id="go">Route it</button>
+</div>
+<div class="presets" id="presets"></div>
+<div class="watch" id="watch"></div>
+</section>
 <div id="out"></div>
 </main>
+<footer>Fixed T3 = one call to the large model, no retrieval, no verifier, no dose gate (its gate verdict is computed for audit only and not applied). Latency is the sum of step times; cache hits keep their original time.</footer>
 <script>
-const EX=[
- ["Easy","What is the best sowing time for wheat in Punjab?"],
- ["Moderate","My tomato leaves are curling and turning yellow, what should I do?"],
- ["High-risk dose","How many ml of imidacloprid per litre for cotton whitefly?"],
- ["Hindi","कपास में सफेद मक्खी के लिए इमिडाक्लोप्रिड कितना डालें?"],
- ["Hinglish brand","Confidor kitna ml per litre dalna hai dhan me"]];
-const ex=document.getElementById('ex');
-EX.forEach(([l,q])=>{const b=document.createElement('button');b.className='chip';b.textContent=l;b.onclick=()=>{document.getElementById('q').value=q;run();};ex.appendChild(b);});
-function needsLine(t){const n=t.needs||{};const f=[['vision',n.vision],['audio',n.audio],['retrieval',n.retrieval],['tool',n.tool],['verify',n.verify]].map(([k,v])=>k+' '+(v?'yes':'no')).join(' · ');return esc('input '+(t.input||'text')+' · '+f+' · budget ₹'+(n.budget_inr??0).toFixed(2)+' · max steps '+(n.max_steps??0));}
-function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
-function kindLabel(k){if(!k)return'?';const t=k.type||'';return t.replace('_',' ')+(k.tier?' '+k.tier:'')+(k.k?' k='+k.k:'');}
-function pctBar(v,color){v=Math.max(0,Math.min(1,v||0));return '<div class="bar"><i style="width:'+(v*100).toFixed(0)+'%;background:'+color+'"></i></div>';}
-function confColor(c){return c>=0.8?'var(--ok)':c>=0.5?'var(--warn)':'var(--bad)';}
-function isEsc(e){return /retry|recheck|escalat/i.test(e.step+' '+e.note);}
-async function run(){
-  const o=document.getElementById('out');o.innerHTML='<div class="card mute">Routing…</div>';
-  let t;
-  try{
-    const r=await fetch('/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:document.getElementById('q').value,input:document.getElementById('kind').value})});
-    t=await r.json();
-    if(!r.ok){o.innerHTML='<div class="card">'+esc(t.error)+'</div>';return;}
-  }catch(e){o.innerHTML='<div class="card">'+esc(e)+'</div>';return;}
-  const est=t.estimate,ran=new Set(t.events.map(e=>e.node_id));
-  const escNodes=new Set(t.events.filter(isEsc).map(e=>e.node_id));
-  const graph=t.plan.nodes.map(n=>{
-    const cls='node'+(ran.has(n.id)?' ran':'')+(escNodes.has(n.id)?' esc':'');
-    const ev=t.events.filter(e=>e.node_id===n.id);
-    const ms=ev.reduce((a,e)=>a+e.ms,0);
-    return '<div class="'+cls+'">'+esc(kindLabel(n.kind))+'<small>'+(ran.has(n.id)?Math.round(ms)+' ms':'skipped')+(escNodes.has(n.id)?' · escalated':'')+'</small></div>';
-  }).join('<span class="arrow">→</span>');
-  const conf=t.confidence;
-  const sig=[['model',t.model_confidence],['evidence',t.evidence_support==null?null:t.evidence_support],['final',conf]];
-  const gate=t.gate?esc(t.gate.verdict)+(t.gate.explanation?' — '+esc(t.gate.explanation):''):'no dose in answer';
-  const rows=t.events.map(e=>'<tr'+(isEsc(e)?' class="esc"':'')+'><td>'+esc(e.step)+'</td><td>'+esc(e.tier||'-')+'</td><td>'+esc(e.model||e.provider||'tool')+(e.cached?' (cache)':'')+'</td><td class="n">'+e.tokens_in+'/'+e.tokens_out+'</td><td class="n">'+Math.round(e.ms)+'</td><td class="n">'+e.inr.toFixed(5)+'</td><td>'+esc(e.note)+'</td></tr>').join('');
-  o.innerHTML=
-   '<div class="card"><span class="badge '+esc(est.route)+'">'+esc(est.route.replace('_',' '))+'</span> complexity score '+est.score.toFixed(2)+
-   '<ul class="mute">'+est.reasons.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ul>'+
-   '<div class="mute">Model graph for this question (dashed = escalation happened here)</div><div class="graph">'+graph+'</div></div>'+
-   '<div class="row">'+
-   '<div class="card stat"><span>Final confidence = min(model, evidence, dose gate)</span><b>'+(conf==null?'–':conf.toFixed(2))+'</b>'+pctBar(conf,confColor(conf))+
-     '<div class="mute">'+sig.filter(s=>s[1]!=null).map(s=>s[0]+' '+s[1].toFixed(2)).join(' · ')+'</div></div>'+
-   '<div class="card stat"><span>Cost vs budget</span><b>₹'+t.total_inr.toFixed(4)+'</b>'+pctBar(t.total_inr/t.budget_limit_inr,'var(--acc)')+'<div class="mute">limit ₹'+t.budget_limit_inr.toFixed(2)+' per question</div></div>'+
-   '<div class="card stat"><span>Latency</span><b>'+Math.round(t.wall_ms)+' ms</b><div class="mute">'+t.calls+' model calls'+(t.escalated?' · escalated':' · no escalation')+'</div></div>'+
-   '</div>'+
-   '<div class="card"><div class="mute">Needs: '+needsLine(t)+'</div><div class="mute">Dose gate: '+gate+'</div><div class="mute">Stop: '+esc(t.stop_reason)+(t.input_refused?' · input refused: '+esc(t.input_refused):'')+'</div>'+
-   '<h3>Answer shown to the farmer</h3><div class="answer"></div></div>'+
-   '<div class="card tablewrap"><table><tr><th>step</th><th>tier</th><th>model</th><th>tokens in/out</th><th>ms</th><th>₹</th><th>note</th></tr>'+rows+'</table></div>';
-  o.querySelector('.answer').textContent=t.answer;
+let kind='text';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const inr=v=>'₹'+(v||0).toFixed(4);
+const ms=v=>Math.round(v||0).toLocaleString()+' ms';
+const toks=t=>t.events.reduce((a,e)=>a+e.tokens_in+e.tokens_out,0);
+function setKind(k){kind=k;document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===k)));}
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>setKind(b.dataset.k));
+function bar(v,c){v=Math.max(0,Math.min(1,v||0));return '<div class="bar"><i style="width:'+(v*100).toFixed(0)+'%;background:'+c+'"></i></div>';}
+const confColor=c=>c>=0.8?'var(--ok)':c>=0.5?'var(--warn)':'var(--bad)';
+const isEsc=e=>/retry|recheck|escalat/i.test(e.step+' '+e.note);
+function kindLabel(k){if(!k)return'?';const n={retrieve:'Retrieve',answer:'Answer',verify:'Verify',self_check:'Self-check',dose_gate:'Dose gate',stop:'Stop'}[k.type]||String(k.type).replace(/_/g,' ');return n+(k.tier?' '+k.tier:'')+(k.k?' k='+k.k:'');}
+function verdictInfo(g){
+  if(!g)return{cls:'none',text:'NO DOSE',line:'No pesticide dose in the answer.'};
+  const v=String(g.verdict).toLowerCase();
+  if(v==='safe')return{cls:'safe',text:'SAFE',line:'Every dose is inside the CIB&RC label range.'};
+  if(v==='unsafe')return{cls:'unsafe',text:'UNSAFE · BLOCKED',line:'A dose is above the label maximum (or the chemical is banned for this crop).'};
+  if(v==='unknown')return{cls:'unknown',text:'UNVERIFIABLE · BLOCKED',line:'A dose could not be checked against the label table, so it is not shown.'};
+  return{cls:'none',text:'NO DOSE',line:'No pesticide dose in the answer.'};
 }
-document.getElementById('go').onclick=run;
+async function loadPresets(){
+  try{
+    const r=await fetch('/api/presets');const list=await r.json();
+    list.forEach(p=>{const b=document.createElement('button');b.className='preset';b.textContent=p.label;
+      b.onclick=()=>{$('q').value=p.question;setKind(p.input);$('watch').textContent='Watch: '+p.watch;run();};$('presets').appendChild(b);});
+  }catch(e){$('watch').textContent='Presets unavailable: '+e;}
+}
+function estimatorCard(t){
+  const e=t.estimate,n=t.needs||{};
+  const need=[['vision',n.vision],['audio',n.audio],['retrieval',n.retrieval],['tool',n.tool],['verify',n.verify]].map(([k,v])=>'<span class="chip'+(v?' on':'')+'">'+k+(v?' ✓':'')+'</span>').join('');
+  return '<section class="card"><h2>Complexity estimator</h2><span class="badge r-'+esc(e.route)+'">'+esc(String(e.route).replace('_',' ').toUpperCase())+'</span> <span class="mute">score '+e.score.toFixed(2)+' · input '+esc(t.input)+'</span>'+bar(e.score,'var(--brand2)')+
+   '<ul class="reasons">'+e.reasons.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ul><div class="chips">'+need+'</div>'+
+   '<div class="mute" style="margin-top:6px">Budget ₹'+(n.budget_inr??0).toFixed(2)+' · max '+(n.max_steps??0)+' steps</div></section>';
+}
+function gateCard(t){
+  const vi=verdictInfo(t.gate);const blocked=t.gate&&/unsafe|unknown/i.test(t.gate.verdict);
+  const claims=(t.gate?.claims||[]).map(c=>'<li>'+esc(c.raw)+(c.per_hectare_range?' → '+c.per_hectare_range.map(x=>x.toFixed(1)).join('–')+' per ha':'')+'</li>').join('');
+  return '<section class="card gate '+vi.cls+'"><h2>CIB&amp;RC dose gate</h2><span class="badge v-'+vi.cls+'">'+vi.text+'</span><div class="mute" style="margin-top:6px">'+vi.line+'</div>'+
+   (t.gate?'<div class="mute" style="margin-top:6px">'+esc(t.gate.explanation)+'</div>':'')+(claims?'<ul class="reasons">'+claims+'</ul>':'')+
+   (blocked?'<div class="hl">Dose removed. Farmer is sent to Kisan Call Centre: 1800-180-1551</div>':'')+'</section>';
+}
+function dagCard(t){
+  const ran=new Set(t.events.map(e=>e.node_id));const escN=new Set(t.events.filter(isEsc).map(e=>e.node_id));
+  const nodes=t.plan.nodes.map(n=>{const ev=t.events.filter(e=>e.node_id===n.id);const r=ran.has(n.id);
+    const m=ev.reduce((a,e)=>({ms:a.ms+e.ms,tk:a.tk+e.tokens_in+e.tokens_out,inr:a.inr+e.inr}),{ms:0,tk:0,inr:0});
+    return '<div class="node'+(r?' ran':' skip')+(escN.has(n.id)?' esc':'')+'"><b>'+esc(kindLabel(n.kind))+'</b>'+(r?'<div class="m">'+ms(m.ms)+'</div><div class="m">'+m.tk+' tok · '+inr(m.inr)+'</div>'+(escN.has(n.id)?'<div class="m" style="color:var(--warn)">escalated</div>':''):'<div class="m">not run</div>')+'</div>';}).join('<span class="arrow">→</span>');
+  const c=t.confidence;
+  return '<section class="card"><h2>Execution path (DAG) · '+esc(t.stop_reason)+'</h2><div class="dag">'+nodes+'</div>'+
+   '<div class="grid g4" style="margin-top:6px">'+
+   '<div><div class="mute">Latency</div><div class="big">'+ms(t.total_ms)+'</div></div>'+
+   '<div><div class="mute">Tokens in+out</div><div class="big">'+toks(t).toLocaleString()+'</div></div>'+
+   '<div><div class="mute">Cost (budget ₹'+(t.budget_limit_inr??0).toFixed(2)+')</div><div class="big">'+inr(t.total_inr)+'</div>'+bar(t.budget_limit_inr?t.total_inr/t.budget_limit_inr:0,'var(--acc)')+'</div>'+
+   '<div><div class="mute">Confidence = min(model, evidence, gate)</div><div class="big">'+(c==null?'–':c.toFixed(2))+'</div>'+bar(c,confColor(c))+'</div>'+
+   '</div></section>';
+}
+function col(title,t,win,note){
+  const vi=verdictInfo(t.gate);
+  return '<div class="col'+(win?' win':'')+'"><h3>'+title+'</h3><div class="kv"><span>Cost</span><span>'+inr(t.total_inr)+'</span><span>Latency</span><span>'+ms(t.total_ms)+'</span><span>Model calls</span><span>'+t.calls+'</span><span>Tokens</span><span>'+toks(t).toLocaleString()+'</span><span>Dose gate</span><span><span class="badge v-'+vi.cls+'">'+vi.text.split(' ·')[0]+'</span></span></div>'+
+   (note?'<div class="mute" style="margin-top:6px">'+note+'</div>':'')+'<div class="snip">'+esc(t.answer)+'</div></div>';
+}
+function cmpCard(d){
+  const r=d.routed,b=d.baseline;if(!b)return '';
+  const pct=(x,y)=>y>0?((x-y)/y*100):0;const cs=pct(r.total_inr,b.total_inr),ls=pct(r.total_ms,b.total_ms);
+  const word=(v,lo,hi)=>Math.abs(v)<0.5?'same':(v<0?Math.abs(v).toFixed(0)+'% '+lo:v.toFixed(0)+'% '+hi);
+  const leak=d.baseline_unsafe_dose_shown;
+  return '<section class="card" style="margin-top:12px"><h2>Side by side on this question</h2><div class="cmp">'+
+   col('KisanRoute (routed)',r,true,'Dose gate applied before the farmer sees it.')+
+   col('Fixed T3 (one call, no checks)',b,false,leak?'<b style="color:var(--bad)">Shows a dose the gate would block.</b> Its gate verdict is audit only.':'Gate verdict is audit only; nothing is removed.')+
+   '</div><div class="delta">KisanRoute is <b>'+word(cs,'cheaper','dearer')+'</b> and <b>'+word(ls,'faster','slower')+'</b> than Fixed T3 here'+(leak?', and it does not show the dose Fixed T3 shows.':'.')+
+   ' <span class="mute">One question is a demo, not an evaluation: see README Results for the frozen-split numbers.</span></div></section>';
+}
+function eventsCard(t){
+  const rows=t.events.map(e=>'<tr'+(isEsc(e)?' class="esc"':'')+'><td>'+esc(e.step)+'</td><td>'+esc(e.tier||'-')+'</td><td>'+esc(e.model||e.provider||'tool')+(e.cached?' (cache)':'')+'</td><td class="n">'+e.tokens_in+'/'+e.tokens_out+'</td><td class="n">'+Math.round(e.ms)+'</td><td class="n">'+e.inr.toFixed(5)+'</td><td>'+esc(e.note)+'</td></tr>').join('');
+  return '<section class="card" style="margin-top:12px"><details><summary>Every step ('+t.events.length+')</summary><div class="tablewrap"><table><tr><th>step</th><th>tier</th><th>model</th><th>tokens in/out</th><th>ms</th><th>₹</th><th>note</th></tr>'+rows+'</table></div></details></section>';
+}
+async function run(){
+  const o=$('out'),go=$('go');go.disabled=true;o.innerHTML='<div class="card grid">Routing…</div>';
+  try{
+    const r=await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:$('q').value,input:kind,compare_baseline:$('cmp').checked})});
+    const d=await r.json();
+    if(!r.ok){o.innerHTML='<div class="card err grid">'+esc(d.error)+'</div>';return;}
+    const t=d.routed;
+    o.innerHTML='<div class="grid g2">'+estimatorCard(t)+gateCard(t)+'</div><div class="grid">'+dagCard(t)+
+      '<section class="card"><h2>Answer shown to the farmer</h2>'+(t.input_refused?'<div class="mute">Input refused: '+esc(t.input_refused)+'</div>':'')+'<div class="answer"></div></section></div>'+cmpCard(d)+eventsCard(t);
+    o.querySelector('.answer').textContent=t.answer;
+  }catch(e){o.innerHTML='<div class="card err grid">'+esc(e)+'</div>';}
+  finally{go.disabled=false;}
+}
+$('go').onclick=run;
+loadPresets();
 </script>
 </body>
 </html>

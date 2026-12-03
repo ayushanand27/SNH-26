@@ -367,6 +367,8 @@ fn crop_in(question: &str, gate: &DoseGate) -> Option<String> {
         .into_iter()
         .find(|c| !c.is_empty() && q.contains(c))
         .map(str::to_string)
+        // Local names: "kapas" → cotton, "dhan" → rice.
+        .or_else(|| gate.crop_named(question))
 }
 
 /// A short stable id for a question (first 12 hex chars of its cache key).
