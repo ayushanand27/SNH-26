@@ -10,16 +10,28 @@
 //!
 //! Handlers only parse and serialise; the work is [`executor::run`].
 //! Ctrl-C shuts the server down gracefully.
+//!
+//! # Hardening
+//! - Binds `127.0.0.1` only (no LAN exposure, no auth needed for a local demo).
+//! - Request bodies are capped at [`MAX_BODY_BYTES`]; questions at 1,000 chars.
+//! - At most [`MAX_IN_FLIGHT`] ask requests run at once; extra ones get 503
+//!   instead of queueing, so a burst cannot drain the upstream API quota.
+//! - Every response carries a strict Content-Security-Policy (no inline
+//!   script; the page's script is `/app.js`), `nosniff`, `DENY` framing and
+//!   `no-referrer`; API replies are `no-store`.
+//! - Errors from providers are returned as text; keys are never in them.
 
 use std::sync::Arc;
 
-use axum::extract::State;
-use axum::http::StatusCode;
+use axum::extract::{DefaultBodyLimit, Request, State};
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use kisanroute_core::needs::InputKind;
 use serde::{Deserialize, Serialize};
+use tokio::sync::Semaphore;
 
 use crate::executor::{self, Ctx};
 
@@ -193,15 +205,84 @@ pub async fn presets() -> Json<&'static [Preset]> {
 }
 
 const PAGE: &str = include_str!("page.html");
+const SCRIPT: &str = include_str!("page.js");
 
-/// Build the router.
+/// Largest accepted request body (bytes). A 1,000-character Devanagari
+/// question is at most ~3 KB of UTF-8 plus JSON framing.
+pub const MAX_BODY_BYTES: usize = 16 * 1024;
+
+/// Ask requests allowed to run at once; the rest get 503 straight away.
+pub const MAX_IN_FLIGHT: usize = 4;
+
+/// The Content-Security-Policy sent with every response.
+pub const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
+img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+async fn security_headers(req: Request, next: Next) -> Response {
+    let api = req.uri().path().starts_with("/api") || req.uri().path() == "/ask";
+    let mut res = next.run(req).await;
+    let h = res.headers_mut();
+    h.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(CSP),
+    );
+    h.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    h.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    if api {
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+    res
+}
+
+async fn limit_in_flight(
+    State(permits): State<Arc<Semaphore>>,
+    req: Request,
+    next: Next,
+) -> Response {
+    match permits.try_acquire() {
+        Ok(_permit) => next.run(req).await,
+        Err(_) => AppError {
+            status: StatusCode::SERVICE_UNAVAILABLE,
+            message: "busy: too many questions at once, try again in a moment".into(),
+        }
+        .into_response(),
+    }
+}
+
+async fn script() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        SCRIPT,
+    )
+}
+
+/// Build the router with [`MAX_IN_FLIGHT`] concurrent asks.
 pub fn app(ctx: Arc<Ctx>) -> Router {
-    Router::new()
-        .route("/", get(|| async { Html(PAGE) }))
-        .route("/health", get(|| async { "ok" }))
+    app_with_limit(ctx, MAX_IN_FLIGHT)
+}
+
+/// Build the router with `in_flight` concurrent asks (tests use 0 or 1).
+pub fn app_with_limit(ctx: Arc<Ctx>, in_flight: usize) -> Router {
+    let permits = Arc::new(Semaphore::new(in_flight));
+    let asks = Router::new()
         .route("/ask", post(ask))
         .route("/api/ask", post(api_ask))
+        .route_layer(middleware::from_fn_with_state(permits, limit_in_flight));
+    Router::new()
+        .route("/", get(|| async { Html(PAGE) }))
+        .route("/app.js", get(script))
+        .route("/health", get(|| async { "ok" }))
         .route("/api/presets", get(presets))
+        .merge(asks)
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .layer(middleware::from_fn(security_headers))
         .with_state(ctx)
 }
 

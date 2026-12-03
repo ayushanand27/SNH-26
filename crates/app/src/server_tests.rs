@@ -90,3 +90,82 @@ async fn empty_text_question_is_a_bad_request() {
     let err = ask_api("   ", InputKind::Text, false).await.err().unwrap();
     assert_eq!(err.status_code(), StatusCode::BAD_REQUEST);
 }
+
+/// Serve `app_with_limit(ctx, in_flight)` on an ephemeral port and send one
+/// raw HTTP/1.1 request; returns the full response text (headers + body).
+async fn http(in_flight: usize, request: String) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = app_with_limit(offline_ctx(), in_flight);
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    s.write_all(request.as_bytes()).await.unwrap();
+    let mut out = Vec::new();
+    s.read_to_end(&mut out).await.unwrap();
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn get_req(path: &str) -> String {
+    format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+}
+
+fn post_req(path: &str, body: &str) -> String {
+    format!(
+        "POST {path} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+#[tokio::test]
+async fn page_has_strict_csp_and_security_headers() {
+    let r = http(1, get_req("/")).await.to_ascii_lowercase();
+    assert!(r.starts_with("http/1.1 200"), "{r}");
+    assert!(r.contains("content-security-policy: default-src 'none'; script-src 'self';"));
+    assert!(r.contains("x-content-type-options: nosniff"));
+    assert!(r.contains("x-frame-options: deny"));
+    assert!(r.contains("referrer-policy: no-referrer"));
+    // The script is external, so the CSP can forbid inline script.
+    assert!(r.contains("<script src=\"/app.js\"></script>"));
+    assert!(!r.contains("<script>"));
+}
+
+#[tokio::test]
+async fn script_is_served_as_javascript() {
+    let r = http(1, get_req("/app.js")).await.to_ascii_lowercase();
+    assert!(r.starts_with("http/1.1 200"), "{r}");
+    assert!(r.contains("content-type: text/javascript"));
+    assert!(r.contains("const esc="));
+}
+
+#[tokio::test]
+async fn oversized_body_is_rejected_with_413() {
+    let body = format!("{{\"question\":\"{}\"}}", "a".repeat(MAX_BODY_BYTES + 10));
+    let r = http(1, post_req("/api/ask", &body)).await;
+    assert!(r.starts_with("HTTP/1.1 413"), "{}", &r[..r.len().min(200)]);
+}
+
+#[tokio::test]
+async fn ask_is_refused_with_503_when_no_slot_is_free() {
+    let r = http(
+        0,
+        post_req("/api/ask", r#"{"question":"When to sow wheat?"}"#),
+    )
+    .await;
+    assert!(r.starts_with("HTTP/1.1 503"), "{r}");
+    assert!(r.to_ascii_lowercase().contains("cache-control: no-store"));
+}
+
+#[tokio::test]
+async fn ask_runs_when_a_slot_is_free() {
+    let r = http(
+        1,
+        post_req("/api/ask", r#"{"question":"When to sow wheat?"}"#),
+    )
+    .await;
+    assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+}
