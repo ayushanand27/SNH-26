@@ -19,6 +19,7 @@
 
 mod backend;
 mod bakeoff;
+mod calibrated;
 mod demo;
 mod executor;
 mod freeform;
@@ -139,6 +140,21 @@ enum Cmd {
         #[arg(long)]
         force: bool,
     },
+    /// Freeze fresh MCQ-only test_v2 / dev_v2 splits that leave out every v1 row.
+    MakeSplitV2 {
+        /// Test MCQs per route.
+        #[arg(long, default_value_t = split::TEST_V2_PER_ROUTE)]
+        test_per_route: usize,
+        /// Dev MCQs per route.
+        #[arg(long, default_value_t = split::DEV_V2_PER_ROUTE)]
+        dev_per_route: usize,
+        /// Seed for the hash order; defaults to `seed` in config.toml.
+        #[arg(long)]
+        seed: Option<u64>,
+        /// Replace an existing v2 split even if its contents would change.
+        #[arg(long)]
+        force: bool,
+    },
     /// Record T1, T3 and verify calls for every question of a frozen split.
     Replay {
         /// Split file; its `.sha256` must sit beside it and match.
@@ -147,6 +163,10 @@ enum Cmd {
         /// Output JSONL; existing ids are skipped (resume).
         #[arg(long)]
         out: PathBuf,
+        /// Also record an independent answer from this `[second_opinion.X]`
+        /// tier (repeatable), stored as role `answer_x`.
+        #[arg(long = "extra")]
+        extra: Vec<String>,
     },
     /// Score fixed pipelines against the router from a replay file (no API calls).
     Bakeoff {
@@ -159,6 +179,12 @@ enum Cmd {
         /// Also print the top N of all 64 routed policies (use on dev only).
         #[arg(long, default_value_t = 0)]
         search: usize,
+        /// Dev split to fit the calibrated policy on (never the split being scored).
+        #[arg(long, requires = "fit_replay")]
+        fit_split: Option<PathBuf>,
+        /// Replay recorded on `--fit-split`.
+        #[arg(long, requires = "fit_split")]
+        fit_replay: Option<PathBuf>,
     },
     /// Grid-search router knobs on dev_v1 from a replay (offline) and write config.tuned.toml.
     Tune {
@@ -263,12 +289,33 @@ async fn main() -> anyhow::Result<()> {
             seed.unwrap_or(ctx.settings.seed),
             force,
         )?,
-        Cmd::Replay { split, out } => run_replay(&ctx, &split, &out).await?,
+        Cmd::MakeSplitV2 {
+            test_per_route,
+            dev_per_route,
+            seed,
+            force,
+        } => split::make_split_v2(
+            &ctx.settings.paths.raw_dir,
+            &ctx.settings.paths.splits_dir,
+            test_per_route,
+            dev_per_route,
+            seed.unwrap_or(ctx.settings.seed),
+            force,
+        )?,
+        Cmd::Replay { split, out, extra } => run_replay(&ctx, &split, &out, &extra).await?,
         Cmd::Bakeoff {
             split,
             replay,
             search,
-        } => bakeoff::run(&ctx.settings, &split, &replay, search)?,
+            fit_split,
+            fit_replay,
+        } => bakeoff::run(
+            &ctx.settings,
+            &split,
+            &replay,
+            search,
+            fit_split.as_deref().zip(fit_replay.as_deref()),
+        )?,
         Cmd::Tune { split, replay, out } => tune::run(&ctx.settings, &split, &replay, &out)?,
         Cmd::TuneEval {
             tuned,
@@ -376,13 +423,20 @@ fn build_ctx(config_path: &Path, env_path: &Path, mode: Mode) -> anyhow::Result<
 
 /// `replay`: exclude both frozen splits' ids (and this split's) from the
 /// corpus, run, and print the summary.
-async fn run_replay(ctx: &executor::Ctx, split: &Path, out: &Path) -> anyhow::Result<()> {
+async fn run_replay(
+    ctx: &executor::Ctx,
+    split: &Path,
+    out: &Path,
+    extra: &[String],
+) -> anyhow::Result<()> {
     let mut exclude = std::collections::HashSet::new();
     let dir = &ctx.settings.paths.splits_dir;
     for p in [
         split.to_path_buf(),
         dir.join("test_v1.jsonl"),
         dir.join("dev_v1.jsonl"),
+        dir.join("test_v2.jsonl"),
+        dir.join("dev_v2.jsonl"),
     ] {
         if p.exists() {
             let rows: Vec<kisanroute_core::route_split::SplitRow> = read_jsonl(&p)?;
@@ -390,7 +444,15 @@ async fn run_replay(ctx: &executor::Ctx, split: &Path, out: &Path) -> anyhow::Re
         }
     }
     let index = replay::corpus_without(&ctx.settings.paths.raw_dir, &exclude)?;
-    let s = replay::replay(ctx, Some(&index), split, out, replay::ReplayOptions::live()).await?;
+    let s = replay::replay(
+        ctx,
+        Some(&index),
+        split,
+        out,
+        extra,
+        replay::ReplayOptions::live(),
+    )
+    .await?;
     println!(
         "{}: {} rows in split, {} already done, {} written now, {} failed{}",
         out.display(),

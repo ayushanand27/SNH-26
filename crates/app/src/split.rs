@@ -11,12 +11,22 @@ use anyhow::{Context, bail};
 use kisanroute_core::data::{
     Mcq, McqFields, clean_kcc_rows, normalise_mcq, read_jsonl, sha256_file, write_jsonl,
 };
-use kisanroute_core::route_split::{SplitRow, from_kcc, from_mcq, route_counts, route_split};
+use kisanroute_core::route_split::{
+    SplitRow, from_kcc, from_mcq, route_counts, route_split, route_split_fresh, text_key,
+};
 
 /// File stem of the frozen test split.
 pub const TEST_NAME: &str = "test_v1";
 /// File stem of the dev split.
 pub const DEV_NAME: &str = "dev_v1";
+/// File stem of the fresh test split (see [`make_split_v2`]).
+pub const TEST_V2_NAME: &str = "test_v2";
+/// File stem of the fresh dev split.
+pub const DEV_V2_NAME: &str = "dev_v2";
+/// Default test MCQs per route in v2 (3 routes → 180).
+pub const TEST_V2_PER_ROUTE: usize = 60;
+/// Default dev MCQs per route in v2 (3 routes → 240).
+pub const DEV_V2_PER_ROUTE: usize = 80;
 
 /// Read the raw downloads and turn every usable row into a split candidate.
 ///
@@ -110,6 +120,64 @@ pub fn make_split(
     println!("{DEV_NAME}:\n{}", route_counts(&split.dev));
     println!("{TEST_NAME}.jsonl sha256 {test_hash}");
     println!("{DEV_NAME}.jsonl sha256 {dev_hash}");
+    Ok(())
+}
+
+/// Build and freeze `test_v2` / `dev_v2`: MCQ-only (`bbk`), with every id
+/// and question text of `test_v1` / `dev_v1` left out. See
+/// [`route_split_fresh`] for the rule.
+///
+/// Why v2: test_v1 was scored once and then studied to find why the router
+/// lost, so any change made after that must be judged on questions nobody
+/// has looked at. MCQ-only because only MCQs have a gold letter.
+///
+/// # Errors
+/// As [`candidates`] and [`freeze`]; also fails if a v1 split is missing
+/// (it must be excluded) or a v2 split would come out empty.
+pub fn make_split_v2(
+    raw_dir: &Path,
+    splits_dir: &Path,
+    test_per_route: usize,
+    dev_per_route: usize,
+    seed: u64,
+    force: bool,
+) -> anyhow::Result<()> {
+    let rows = candidates(raw_dir)?;
+    let mut ids = std::collections::HashSet::new();
+    let mut texts = std::collections::HashSet::new();
+    for name in [TEST_NAME, DEV_NAME] {
+        let p = splits_dir.join(format!("{name}.jsonl"));
+        if !p.exists() {
+            bail!("{} not found: v2 must leave out every v1 row", p.display());
+        }
+        let old: Vec<SplitRow> = read_jsonl(&p)?;
+        for r in old {
+            texts.insert(text_key(&r.question));
+            ids.insert(r.id);
+        }
+    }
+    let (split, notes) = route_split_fresh(
+        &rows,
+        &ids,
+        &texts,
+        "bbk",
+        test_per_route,
+        dev_per_route,
+        seed,
+    );
+    if split.test.is_empty() || split.dev.is_empty() {
+        bail!("no MCQs left for v2 after leaving out v1");
+    }
+    for n in &notes {
+        println!("note: {n}");
+    }
+    let test_hash = freeze(splits_dir, TEST_V2_NAME, &split.test, force)?;
+    let dev_hash = freeze(splits_dir, DEV_V2_NAME, &split.dev, force)?;
+    println!("seed {seed}; left out {} v1 ids", ids.len());
+    println!("{TEST_V2_NAME}:\n{}", route_counts(&split.test));
+    println!("{DEV_V2_NAME}:\n{}", route_counts(&split.dev));
+    println!("{TEST_V2_NAME}.jsonl sha256 {test_hash}");
+    println!("{DEV_V2_NAME}.jsonl sha256 {dev_hash}");
     Ok(())
 }
 

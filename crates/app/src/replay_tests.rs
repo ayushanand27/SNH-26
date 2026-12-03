@@ -96,7 +96,7 @@ async fn every_question_gets_t1_t3_and_verify_with_reported_tokens() {
     let split = frozen_split(dir.path(), &["q1", "q2"]);
     let out = dir.path().join("out.jsonl");
     let (ctx, calls) = ctx_with_counter();
-    let s = replay(&ctx, None, &split, &out, opts()).await.unwrap();
+    let s = replay(&ctx, None, &split, &out, &[], opts()).await.unwrap();
     assert_eq!((s.total, s.written, s.skipped, s.failed), (2, 2, 0, 0));
     assert_eq!(calls.load(Ordering::SeqCst), 6);
     let rows: Vec<ReplayRow> = kisanroute_core::data::read_jsonl(&out).unwrap();
@@ -125,13 +125,13 @@ async fn resume_skips_ids_already_written() {
     let out = dir.path().join("out.jsonl");
     let (ctx, calls) = ctx_with_counter();
     // Run fully, then cut the file back to "q1 done, crashed writing q2".
-    replay(&ctx, None, &split, &out, opts()).await.unwrap();
+    replay(&ctx, None, &split, &out, &[], opts()).await.unwrap();
     let text = std::fs::read_to_string(&out).unwrap();
     let first: String = text.lines().take(1).map(|l| format!("{l}\n")).collect();
     // A crash mid-write leaves a half line after q1.
     std::fs::write(&out, format!("{first}{{\"id\":\"q2\",\"spl")).unwrap();
     calls.store(0, Ordering::SeqCst);
-    let s = replay(&ctx, None, &split, &out, opts()).await.unwrap();
+    let s = replay(&ctx, None, &split, &out, &[], opts()).await.unwrap();
     assert_eq!((s.skipped, s.written), (1, 2));
     assert_eq!(
         calls.load(Ordering::SeqCst),
@@ -143,7 +143,7 @@ async fn resume_skips_ids_already_written() {
     assert_eq!(ids, vec!["q1", "q2", "q3"]);
     // A third run has nothing to do.
     calls.store(0, Ordering::SeqCst);
-    let s = replay(&ctx, None, &split, &out, opts()).await.unwrap();
+    let s = replay(&ctx, None, &split, &out, &[], opts()).await.unwrap();
     assert_eq!((s.skipped, s.written), (3, 0));
     assert_eq!(calls.load(Ordering::SeqCst), 0);
 }
@@ -158,7 +158,9 @@ async fn a_split_whose_hash_does_not_match_is_refused() {
     std::fs::write(&split, text).unwrap();
     let out = dir.path().join("out.jsonl");
     let (ctx, calls) = ctx_with_counter();
-    let e = replay(&ctx, None, &split, &out, opts()).await.unwrap_err();
+    let e = replay(&ctx, None, &split, &out, &[], opts())
+        .await
+        .unwrap_err();
     assert!(e.to_string().contains("refusing to replay"), "{e}");
     assert_eq!(calls.load(Ordering::SeqCst), 0);
     assert!(!out.exists());
@@ -170,7 +172,7 @@ async fn a_split_without_a_sha256_file_is_refused() {
     let split = frozen_split(dir.path(), &["q1"]);
     std::fs::remove_file(dir.path().join("split.jsonl.sha256")).unwrap();
     let (ctx, _) = ctx_with_counter();
-    let e = replay(&ctx, None, &split, &dir.path().join("o.jsonl"), opts())
+    let e = replay(&ctx, None, &split, &dir.path().join("o.jsonl"), &[], opts())
         .await
         .unwrap_err();
     assert!(e.to_string().contains(".sha256"), "{e}");
@@ -191,7 +193,9 @@ async fn output_recorded_against_another_split_hash_is_refused() {
     };
     write_jsonl(&out, &[stale]).unwrap();
     let (ctx, calls) = ctx_with_counter();
-    let e = replay(&ctx, None, &split, &out, opts()).await.unwrap_err();
+    let e = replay(&ctx, None, &split, &out, &[], opts())
+        .await
+        .unwrap_err();
     assert!(e.to_string().contains("new --out"), "{e}");
     assert_eq!(calls.load(Ordering::SeqCst), 0);
 }
@@ -209,7 +213,7 @@ async fn failing_calls_are_counted_not_written_and_the_run_stops() {
             retry_after: Some(Duration::from_secs(3600)),
         })
     }));
-    let s = replay(&ctx, None, &split, &out, opts()).await.unwrap();
+    let s = replay(&ctx, None, &split, &out, &[], opts()).await.unwrap();
     assert_eq!(s.failed, MAX_FAILURES_IN_A_ROW as usize);
     assert_eq!(s.written, 0);
     assert!(s.stopped_early);
@@ -233,5 +237,54 @@ fn mcq_prompt_carries_options_and_kcc_prompt_does_not() {
     assert_eq!(
         prompt_question(&row("q2", false)),
         "question q2 about wheat sowing"
+    );
+}
+
+#[tokio::test]
+async fn extra_tier_is_recorded_after_verify_with_its_own_role() {
+    let dir = tempfile::tempdir().unwrap();
+    let split = frozen_split(dir.path(), &["q1"]);
+    let out = dir.path().join("out.jsonl");
+    let (ctx, calls) = ctx_with_counter();
+    let s = replay(&ctx, None, &split, &out, &["DS".to_string()], opts())
+        .await
+        .unwrap();
+    assert_eq!(s.written, 1);
+    assert_eq!(calls.load(Ordering::SeqCst), 4);
+    let rows: Vec<ReplayRow> = kisanroute_core::data::read_jsonl(&out).unwrap();
+    let roles: Vec<&str> = rows[0].calls.iter().map(|c| c.role.as_str()).collect();
+    assert_eq!(roles, vec!["answer_t1", "answer_t3", "verify", "answer_ds"]);
+    assert_eq!(rows[0].calls[3].tier, "DS");
+}
+
+#[tokio::test]
+async fn unknown_extra_tier_is_refused_before_any_call() {
+    let dir = tempfile::tempdir().unwrap();
+    let split = frozen_split(dir.path(), &["q1"]);
+    let (ctx, calls) = ctx_with_counter();
+    let e = replay(
+        &ctx,
+        None,
+        &split,
+        &dir.path().join("o.jsonl"),
+        &["T3".to_string()],
+        opts(),
+    )
+    .await
+    .unwrap_err();
+    assert!(e.to_string().contains("second_opinion.T3"), "{e}");
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn second_opinion_tier_is_not_on_the_escalation_ladder() {
+    let (ctx, _) = ctx_with_counter();
+    let ladder = kisanroute_core::plan::escalation_ladder(&ctx.settings);
+    assert_eq!(ladder, vec!["T1".to_string(), "T3".to_string()]);
+    assert!(ctx.settings.any_tier("DS").is_some());
+    assert!(
+        ctx.settings
+            .tier_for_model("deepseek/deepseek-v4-pro")
+            .is_some()
     );
 }
