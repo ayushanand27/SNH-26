@@ -8,7 +8,8 @@
 //!   pipeline, then a comparison table.
 //! - `eval [--mcq --split test]`: the free-form case set (default) or the
 //!   BhashaBench-Krishi replay, routed against fixed pipelines.
-//! - `smoke`: one live call per tier to check the key and model ids.
+//! - `smoke`: one live call per tier to check the key and model ids; with
+//!   `--offline`, deterministic end-to-end assertions instead (see `smoke.rs`).
 //! - `serve [--port 8080] [--offline | --ollama]`: the dashboard (`GET /`),
 //!   `POST /api/ask` (routed + optional fixed T3), `GET /api/presets`, `POST /ask`.
 //! - `prep`, `run-tiers --split dev|test`: build the MCQ split and store
@@ -27,6 +28,7 @@ mod mcq;
 mod replay;
 mod report;
 mod server;
+mod smoke;
 mod split;
 mod tune;
 
@@ -107,7 +109,8 @@ enum Cmd {
         #[arg(long, default_value = "results/freeform_eval.json")]
         out: PathBuf,
     },
-    /// One short live call per tier, to check the key and the model ids.
+    /// One short live call per tier (key and model ids); with `--offline`,
+    /// deterministic assertions on routing, ₹ ledger, confidence and the dose gate.
     Smoke,
     /// Serve the dashboard, `POST /api/ask`, `GET /api/presets` and `POST /ask`.
     Serve {
@@ -271,6 +274,13 @@ async fn main() -> anyhow::Result<()> {
                 mcq::eval(&ctx, &split)?;
             } else {
                 freeform::run_eval(&ctx, &cases, &baseline, Some(&out)).await?;
+            }
+        }
+        Cmd::Smoke if mode == Mode::Offline => {
+            let c = smoke::run_offline(&ctx).await?;
+            println!("{} of {} checks passed", c.total - c.failed.len(), c.total);
+            if !c.failed.is_empty() {
+                anyhow::bail!("{} smoke check(s) failed", c.failed.len());
             }
         }
         Cmd::Smoke => smoke(&ctx).await?,
