@@ -25,7 +25,7 @@ async function loadPresets(){
   try{
     const r=await fetch('/api/presets');const list=await r.json();
     list.forEach(p=>{const b=document.createElement('button');b.className='preset';b.textContent=p.label;
-      b.onclick=()=>{$('q').value=p.question;setKind(p.input);$('watch').textContent='Watch: '+p.watch;run();};$('presets').appendChild(b);});
+      b.onclick=()=>{$('q').value=p.question;setKind(p.input);$('watch').textContent='Watch: '+p.watch;void run();};$('presets').appendChild(b);});
   }catch(e){$('watch').textContent='Presets unavailable: '+e;}
 }
 function estimatorCard(t){
@@ -89,5 +89,5 @@ async function run(){
   }catch(e){o.innerHTML='<div class="card err grid">'+esc(e)+'</div>';}
   finally{go.disabled=false;}
 }
-$('go').onclick=run;
-loadPresets();
+$('go').onclick=()=>{void run();};
+void loadPresets();
