@@ -134,6 +134,11 @@ pub struct Settings {
     pub paths: Paths,
     /// Per-question spending limit.
     pub budget: Budget,
+    /// Tiers that are *not* on the escalation ladder: independent second
+    /// opinions (e.g. another model family) that `replay --extra NAME`
+    /// records for offline scoring. Optional; empty if the table is absent.
+    #[serde(default)]
+    pub second_opinion: BTreeMap<String, Tier>,
     /// API keys, filled from the environment, never from `config.toml`.
     #[serde(skip)]
     pub keys: Keys,
@@ -157,7 +162,7 @@ impl Settings {
         if self.tiers.is_empty() {
             return Err(ConfigError::Invalid("at least one tier is needed".into()));
         }
-        for (name, t) in &self.tiers {
+        for (name, t) in self.tiers.iter().chain(&self.second_opinion) {
             if t.price_in_per_1m_usd <= 0.0 || t.price_out_per_1m_usd <= 0.0 {
                 return Err(ConfigError::Invalid(format!(
                     "tier {name}: prices must be above 0"
@@ -181,7 +186,17 @@ impl Settings {
 
     /// The tier that serves `model`, if any.
     pub fn tier_for_model(&self, model: &str) -> Option<&Tier> {
-        self.tiers.values().find(|t| t.model == model)
+        self.tiers
+            .values()
+            .chain(self.second_opinion.values())
+            .find(|t| t.model == model)
+    }
+
+    /// A ladder tier or a second-opinion tier by name.
+    pub fn any_tier(&self, name: &str) -> Option<&Tier> {
+        self.tiers
+            .get(name)
+            .or_else(|| self.second_opinion.get(name))
     }
 }
 

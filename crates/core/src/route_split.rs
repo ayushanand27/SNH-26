@@ -187,6 +187,90 @@ pub fn route_split(
     Ok(out)
 }
 
+/// Normalised question text used to spot repeats: words joined by one space, lower case.
+pub fn text_key(question: &str) -> String {
+    question
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+/// A fresh split pair (`test_v2` / `dev_v2`) from one source only, with every
+/// row of earlier splits left out.
+///
+/// Why: `test_v1` has been scored, so it can no longer judge a change made
+/// after looking at it, and `dev_v1` (51 graded MCQs) was too small to pick a
+/// policy. This builds new, larger, disjoint splits:
+///
+/// - candidates whose id or question text ([`text_key`]) is in `exclude_ids`
+///   / `exclude_texts` are dropped, and so are repeats of the same text;
+/// - only rows of `source` are kept (`bbk` for gradable MCQs);
+/// - per route, rows are ordered by [`row_key`] and the first `test_per_route`
+///   go to test, the next `dev_per_route` to dev.
+///
+/// A route with fewer than `test_per_route + dev_per_route` rows is shared in
+/// the same proportion, test first (`test = round(have × t / (t + d))`), and
+/// a note saying so is returned, so a thin route shrinks visibly instead of
+/// failing a long run.
+///
+/// Worked example: high_risk has 90 rows, t = 60, d = 80 → test = round(90 ×
+/// 60 / 140) = 39, dev = 51, note `high_risk: 90 rows < 140, test 39, dev 51`.
+pub fn route_split_fresh(
+    candidates: &[SplitRow],
+    exclude_ids: &HashSet<String>,
+    exclude_texts: &HashSet<String>,
+    source: &str,
+    test_per_route: usize,
+    dev_per_route: usize,
+    seed: u64,
+) -> (RouteSplit, Vec<String>) {
+    let mut texts: HashSet<String> = HashSet::new();
+    let mut ids: HashSet<&str> = HashSet::new();
+    let mut by_route: BTreeMap<&str, Vec<&SplitRow>> = BTreeMap::new();
+    for r in candidates.iter().filter(|r| r.source == source) {
+        let text = text_key(&r.question);
+        if exclude_ids.contains(&r.id) || exclude_texts.contains(&text) || !ids.insert(&r.id) {
+            continue;
+        }
+        if texts.insert(text) {
+            by_route.entry(r.route.as_str()).or_default().push(r);
+        }
+    }
+    let mut out = RouteSplit {
+        test: Vec::new(),
+        dev: Vec::new(),
+    };
+    let mut notes = Vec::new();
+    for route in ROUTES {
+        let pool = by_route.remove(route.as_str()).unwrap_or_default();
+        let need = test_per_route + dev_per_route;
+        let (t, d) = if pool.len() >= need {
+            (test_per_route, dev_per_route)
+        } else {
+            let t = (pool.len() * test_per_route + need / 2)
+                .checked_div(need)
+                .unwrap_or(0);
+            let d = pool.len() - t;
+            notes.push(format!(
+                "{}: {} rows < {need}, test {t}, dev {d}",
+                route.as_str(),
+                pool.len()
+            ));
+            (t, d)
+        };
+        let mut keyed: Vec<(String, &SplitRow)> = pool
+            .into_iter()
+            .map(|r| (row_key(seed, route, source, &r.id), r))
+            .collect();
+        keyed.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.id.cmp(&b.1.id)));
+        let mut ordered = keyed.into_iter().map(|(_, r)| r.clone());
+        out.test.extend(ordered.by_ref().take(t));
+        out.dev.extend(ordered.take(d));
+    }
+    (out, notes)
+}
+
 /// One line per route and source, e.g. `easy 67 (bbk 34, kcc 33)`, then the total.
 pub fn route_counts(rows: &[SplitRow]) -> String {
     let mut lines = Vec::new();

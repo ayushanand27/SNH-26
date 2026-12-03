@@ -170,3 +170,48 @@ fn mcq_and_kcc_rows_carry_gold_route_and_source() {
     assert!(!json.contains("options"), "{json}");
     assert!(json.contains("\"route\":\"high_risk\""), "{json}");
 }
+
+#[test]
+fn fresh_split_excludes_old_rows_and_other_sources() {
+    let rows = candidates(20);
+    let old: HashSet<String> = rows
+        .iter()
+        .filter(|r| r.id.ends_with("-0"))
+        .map(|r| r.id.clone())
+        .collect();
+    let old_text: HashSet<String> = [text_key("Question EASY bbk 1")].into_iter().collect();
+    let (s, notes) = route_split_fresh(&rows, &old, &old_text, "bbk", 5, 8, 42);
+    assert!(notes.is_empty());
+    assert_eq!(s.test.len(), 15);
+    assert_eq!(s.dev.len(), 24);
+    let all: Vec<&SplitRow> = s.test.iter().chain(&s.dev).collect();
+    assert!(all.iter().all(|r| r.source == "bbk"));
+    assert!(all.iter().all(|r| !old.contains(&r.id)));
+    assert!(all.iter().all(|r| r.id != "bbk-easy-1"));
+    let ids: HashSet<&str> = all.iter().map(|r| r.id.as_str()).collect();
+    assert_eq!(ids.len(), all.len());
+}
+
+#[test]
+fn fresh_split_shrinks_a_thin_route_in_proportion_and_says_so() {
+    let rows = candidates(14);
+    let (s, notes) = route_split_fresh(&rows, &HashSet::new(), &HashSet::new(), "bbk", 6, 8, 1);
+    // 14 rows per route = 6 + 8 exactly: no note.
+    assert!(notes.is_empty());
+    assert_eq!(s.test.len(), 18);
+    let (s, notes) = route_split_fresh(&rows, &HashSet::new(), &HashSet::new(), "bbk", 10, 10, 1);
+    // 14 < 20: test = round(14 × 10 / 20) = 7, dev = 7, for each route.
+    assert_eq!(notes.len(), 3);
+    assert_eq!(notes[0], "easy: 14 rows < 20, test 7, dev 7");
+    assert_eq!(s.test.len(), 21);
+    assert_eq!(s.dev.len(), 21);
+}
+
+#[test]
+fn fresh_split_is_stable_for_a_seed() {
+    let rows = candidates(30);
+    let none = HashSet::new();
+    let a = route_split_fresh(&rows, &none, &none, "bbk", 5, 5, 7).0;
+    let b = route_split_fresh(&rows, &none, &none, "bbk", 5, 5, 7).0;
+    assert_eq!(a, b);
+}

@@ -55,7 +55,7 @@ pub const MAX_FAILURES_IN_A_ROW: u32 = 3;
 /// One recorded model call.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReplayCall {
-    /// `answer_t1`, `answer_t3` or `verify`.
+    /// `answer_t1`, `answer_t3`, `verify`, or `answer_<tier>` for an `--extra` tier.
     pub role: String,
     /// Tier name from `config.toml`, e.g. `T1`.
     pub tier: String,
@@ -90,7 +90,7 @@ pub struct ReplayRow {
     pub source: String,
     /// Ids of the retrieved passages every answer call saw.
     pub passages: Vec<String>,
-    /// The calls, in order: T1 answer, T3 answer, verify.
+    /// The calls, in order: T1 answer, T3 answer, verify, then any extras.
     pub calls: Vec<ReplayCall>,
 }
 
@@ -291,8 +291,7 @@ async fn record_call(
 ) -> anyhow::Result<ReplayCall> {
     let t = ctx
         .settings
-        .tiers
-        .get(tier)
+        .any_tier(tier)
         .with_context(|| format!("tier {tier} is not in config.toml"))?;
     pacer.wait(&t.model).await;
     let req = ChatRequest::new(t.model.clone(), messages, max_tokens, 0.0)
@@ -326,13 +325,20 @@ async fn record_call(
     })
 }
 
-/// The three calls for one question.
+/// Role name of an extra second-opinion answer: `answer_` + lower-case tier.
+pub fn extra_role(tier: &str) -> String {
+    format!("answer_{}", tier.to_ascii_lowercase())
+}
+
+/// The calls for one question: T1, T3, verify, then each `extra` tier's
+/// independent answer on the same passages and prompt as T1 and T3.
 async fn replay_one(
     ctx: &Ctx,
     pacer: &mut Pacer,
     index: Option<&Bm25Index>,
     row: &SplitRow,
     split_sha: &str,
+    extra: &[String],
 ) -> anyhow::Result<ReplayRow> {
     let ladder = escalation_ladder(&ctx.settings);
     let (Some(t1), Some(t3)) = (ladder.first().cloned(), ladder.last().cloned()) else {
@@ -377,6 +383,19 @@ async fn replay_one(
         )
         .await?,
     );
+    for tier in extra {
+        calls.push(
+            record_call(
+                ctx,
+                pacer,
+                &extra_role(tier),
+                tier,
+                answer_messages(&question, &passages, None),
+                ANSWER_MAX_TOKENS,
+            )
+            .await?,
+        );
+    }
     Ok(ReplayRow {
         id: row.id.clone(),
         split_sha256: split_sha.to_string(),
@@ -400,8 +419,14 @@ pub async fn replay(
     index: Option<&Bm25Index>,
     split: &Path,
     out: &Path,
+    extra: &[String],
     opts: ReplayOptions,
 ) -> anyhow::Result<ReplaySummary> {
+    for tier in extra {
+        if !ctx.settings.second_opinion.contains_key(tier) {
+            bail!("--extra {tier}: no [second_opinion.{tier}] table in config.toml");
+        }
+    }
     let split_sha = verify_split(split)?;
     let rows: Vec<SplitRow> = kisanroute_core::data::read_jsonl(split)?;
     let done_rows = load_done(out, &split_sha)?;
@@ -422,7 +447,7 @@ pub async fn replay(
     let mut in_a_row = 0u32;
     let mut written_rows = done_rows;
     for row in rows.iter().filter(|r| !done.contains(&r.id)) {
-        match replay_one(ctx, &mut pacer, index, row, &split_sha).await {
+        match replay_one(ctx, &mut pacer, index, row, &split_sha, extra).await {
             Ok(rec) => {
                 let line = serde_json::to_string(&rec)?;
                 let mut f = OpenOptions::new()

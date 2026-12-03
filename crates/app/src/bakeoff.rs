@@ -21,6 +21,19 @@
 //! the leg from the estimator's route label (`easy` / `moderate` /
 //! `high_risk`) stored in the split.
 //!
+//! - `vote3` (needs a second opinion `DS`, another model family): T1 and T3
+//!   in parallel; if they agree show T3. Otherwise ask DS on the same
+//!   passages and show the letter DS sides with; if DS matches neither,
+//!   abstain. DS is only paid for on disagreements.
+//! - `tiebreak`: as `vote3`, but when DS matches neither, show T3 (never
+//!   abstains; the accuracy-first cascade).
+//! - `T3=DS`: T3 and DS in parallel; show T3 only if both pick the same
+//!   option, else abstain (cross-family agreement on every question).
+//!
+//! The `calibrated` policy (see [`Calibrated`]) is not a fixed leg: it
+//! turns the vote pattern into a probability fitted on a *dev* split and
+//! answers, escalates to DS, or abstains by expected value.
+//!
 //! # Metrics
 //! ```text
 //! accuracy      = right / graded            (abstain counts as not right)
@@ -55,6 +68,7 @@ use kisanroute_core::eval::{SplitMix64, bootstrap_ci};
 use kisanroute_core::route_split::SplitRow;
 use serde::Serialize;
 
+use crate::calibrated::{Calibrated, has_second, missing_note, tau};
 use crate::replay::{ReplayCall, ReplayRow};
 
 /// What one route does. See the module docs.
@@ -68,11 +82,20 @@ pub enum Leg {
     T3Verify,
     /// Small and large in parallel; abstain unless they agree.
     Agree,
+    /// T1 ‖ T3; on disagreement DS breaks the tie, abstain if it can't.
+    Vote3,
+    /// As `Vote3`, but show T3 when DS matches neither.
+    Tiebreak,
+    /// T3 ‖ DS; abstain unless they agree.
+    CrossAgree,
 }
 
 impl Leg {
     /// Every leg, for the search.
     pub const ALL: [Leg; 4] = [Leg::T1, Leg::T3, Leg::T3Verify, Leg::Agree];
+
+    /// Legs that need the second-opinion (`DS`) call in the replay.
+    pub const CROSS: [Leg; 3] = [Leg::Vote3, Leg::Tiebreak, Leg::CrossAgree];
 
     /// Short name for tables.
     pub fn label(self) -> &'static str {
@@ -81,6 +104,9 @@ impl Leg {
             Leg::T3 => "T3",
             Leg::T3Verify => "T3+verify",
             Leg::Agree => "agree",
+            Leg::Vote3 => "vote3",
+            Leg::Tiebreak => "tiebreak",
+            Leg::CrossAgree => "T3=DS",
         }
     }
 }
@@ -189,6 +215,23 @@ pub struct Item {
     pub t3: Call,
     /// Verifier on T3's answer (`A` = acceptable).
     pub verify: Call,
+    /// Independent answer from the second-opinion tier (role
+    /// [`SECOND_ROLE`]), if the replay recorded one.
+    pub ds: Option<Call>,
+}
+
+/// Replay role of the second opinion (`replay --extra DS`).
+pub const SECOND_ROLE: &str = "answer_ds";
+
+/// T1 and T3 gave the same parsed letter.
+fn small_large_agree(it: &Item) -> bool {
+    it.t1.letter.is_some() && it.t1.letter == it.t3.letter
+}
+
+/// After DS is asked on a T1/T3 disagreement: the letter DS sides with.
+fn ds_sides(it: &Item, ds: &Call) -> Option<char> {
+    ds.letter
+        .filter(|l| Some(*l) == it.t3.letter || Some(*l) == it.t1.letter)
 }
 
 /// Run one leg on one item: what was shown, INR, ms.
@@ -205,13 +248,39 @@ pub fn run_leg(leg: Leg, it: &Item) -> (Shown, f64, f64) {
             (shown, it.t3.inr + it.verify.inr, it.t3.ms + it.verify.ms)
         }
         Leg::Agree => {
-            let shown = if it.t1.letter.is_some() && it.t1.letter == it.t3.letter {
+            let shown = if small_large_agree(it) {
                 Shown::Answer(it.t3.letter)
             } else {
                 Shown::Abstain
             };
             (shown, it.t1.inr + it.t3.inr, it.t1.ms.max(it.t3.ms))
         }
+        Leg::Vote3 | Leg::Tiebreak => {
+            let (inr, ms) = (it.t1.inr + it.t3.inr, it.t1.ms.max(it.t3.ms));
+            if small_large_agree(it) {
+                return (Shown::Answer(it.t3.letter), inr, ms);
+            }
+            let Some(ds) = it.ds else {
+                return (Shown::Abstain, inr, ms);
+            };
+            let shown = match (ds_sides(it, &ds), leg) {
+                (Some(l), _) => Shown::Answer(Some(l)),
+                (None, Leg::Tiebreak) => Shown::Answer(it.t3.letter),
+                (None, _) => Shown::Abstain,
+            };
+            (shown, inr + ds.inr, ms + ds.ms)
+        }
+        Leg::CrossAgree => match it.ds {
+            Some(ds) => {
+                let shown = if it.t3.letter.is_some() && it.t3.letter == ds.letter {
+                    Shown::Answer(it.t3.letter)
+                } else {
+                    Shown::Abstain
+                };
+                (shown, it.t3.inr + ds.inr, it.t3.ms.max(ds.ms))
+            }
+            None => (Shown::Abstain, it.t3.inr, it.t3.ms),
+        },
     }
 }
 
@@ -242,11 +311,23 @@ pub struct Score {
 
 /// Score `policy` on `items`. `seed` fixes the bootstrap.
 pub fn score(policy: &Policy, items: &[Item], seed: u64) -> Score {
+    score_by(&policy.name(), items, seed, |it| {
+        run_leg(policy.leg_for(&it.route), it)
+    })
+}
+
+/// Score any decision rule `run` (what it shows, INR, ms per item) under `name`.
+pub fn score_by(
+    name: &str,
+    items: &[Item],
+    seed: u64,
+    run: impl Fn(&Item) -> (Shown, f64, f64),
+) -> Score {
     let mut correct = Vec::new();
     let (mut wrong, mut abstain, mut inr) = (0usize, 0usize, 0.0);
     let mut ms = Vec::with_capacity(items.len());
     for it in items {
-        let (shown, i, m) = run_leg(policy.leg_for(&it.route), it);
+        let (shown, i, m) = run(it);
         inr += i;
         ms.push(m);
         if let Some(g) = it.gold {
@@ -273,7 +354,7 @@ pub fn score(policy: &Policy, items: &[Item], seed: u64) -> Score {
         }
     };
     Score {
-        policy: policy.name(),
+        policy: name.to_string(),
         n,
         graded,
         accuracy: share(correct.iter().filter(|c| **c).count()),
@@ -314,6 +395,7 @@ pub fn items(
     let mut skipped = 0;
     for r in replay {
         let role = |name: &str| r.calls.iter().find(|c| c.role == name);
+        let ds = role(SECOND_ROLE).map(|c| call(settings, c)).transpose()?;
         let (Some(t1), Some(t3), Some(v), Some(s)) = (
             role("answer_t1"),
             role("answer_t3"),
@@ -335,6 +417,7 @@ pub fn items(
             t1: call(settings, t1)?,
             t3: call(settings, t3)?,
             verify: call(settings, v)?,
+            ds,
         });
     }
     Ok((out, skipped))
@@ -431,10 +514,15 @@ pub struct Outcome {
 
 /// The [`Outcome`] of `policy` on every item, in order.
 pub fn outcomes(policy: &Policy, items: &[Item]) -> Vec<Outcome> {
+    outcomes_by(items, |it| run_leg(policy.leg_for(&it.route), it))
+}
+
+/// The [`Outcome`] of any decision rule `run` on every item, in order.
+pub fn outcomes_by(items: &[Item], run: impl Fn(&Item) -> (Shown, f64, f64)) -> Vec<Outcome> {
     items
         .iter()
         .map(|it| {
-            let (shown, inr, _) = run_leg(policy.leg_for(&it.route), it);
+            let (shown, inr, _) = run(it);
             Outcome {
                 inr,
                 right: it
@@ -627,6 +715,121 @@ pub fn report(items: &[Item], seed: u64, label: &str) -> String {
     s
 }
 
+/// The cross-family section: fixed baselines next to the `vote3`,
+/// `tiebreak`, `T3=DS` and `calibrated` policies, with selective accuracy,
+/// a cost-accuracy Pareto front, paired CIs vs fixed T3, by route, and the
+/// calibrated policy's risk-coverage dial.
+///
+/// `cal` is fitted on a dev split by the caller; `fit_label` names it. When
+/// it was fitted on these same items the section says "in-sample".
+pub fn cross_report(items: &[Item], seed: u64, cal: &Calibrated, fit_label: &str) -> String {
+    let mut s = String::new();
+    let _ = writeln!(s, "\n## Cross-family policies (second opinion `DS`)\n");
+    let _ = writeln!(s, "Calibrated cells fitted on: {fit_label}\n");
+    s.push_str(&cal.table());
+    let mut rows: Vec<Score> = [Leg::T1, Leg::T3, Leg::T3Verify, Leg::Agree]
+        .into_iter()
+        .chain(Leg::CROSS)
+        .map(|l| score(&Policy::fixed(l), items, seed))
+        .collect();
+    rows.push(score(&Policy::shipped(), items, seed));
+    rows.push(score_by("calibrated", items, seed, |it| cal.run(it)));
+    s.push('\n');
+    s.push_str(&table(&rows));
+    let (e, n) = cal.ece_on(items);
+    let _ = writeln!(
+        s,
+        "\ncalibrated: ECE {e:.3} over its {n} shown answers (10 bins).\n"
+    );
+    let _ = writeln!(
+        s,
+        "### Selective accuracy and Pareto front (INR vs accuracy)\n"
+    );
+    let _ = writeln!(
+        s,
+        "| policy | coverage | accuracy when answering | on Pareto front |\n|---|---|---|---|"
+    );
+    let pts: Vec<(f64, f64)> = rows.iter().map(|r| (r.inr_per_1000, r.accuracy)).collect();
+    let front = kisanroute_core::eval::pareto_front(&pts);
+    for (i, r) in rows.iter().enumerate() {
+        let cov = 1.0 - r.abstain_rate;
+        let sel = if cov > 0.0 { r.accuracy / cov } else { 0.0 };
+        let _ = writeln!(
+            s,
+            "| {} | {:.1}% | {:.1}% | {} |",
+            r.policy,
+            cov * 100.0,
+            sel * 100.0,
+            if front.contains(&i) { "yes" } else { "no" }
+        );
+    }
+    let _ = writeln!(
+        s,
+        "\n### Paired bootstrap vs fixed T3 ({PAIRED_ITERS} resamples, seed {seed})\n\n{PAIRED_HEADER}"
+    );
+    let base = outcomes(&Policy::fixed(Leg::T3), items);
+    for l in Leg::CROSS {
+        let p = Policy::fixed(l);
+        let _ = writeln!(
+            s,
+            "{}",
+            paired_row(&paired(
+                &p.name(),
+                &outcomes(&p, items),
+                &base,
+                PAIRED_ITERS,
+                seed
+            ))
+        );
+    }
+    let cal_out = outcomes_by(items, |it| cal.run(it));
+    let _ = writeln!(
+        s,
+        "{}",
+        paired_row(&paired("calibrated", &cal_out, &base, PAIRED_ITERS, seed))
+    );
+    let _ = writeln!(s, "\n### By route\n");
+    for route in ["easy", "moderate", "high_risk"] {
+        let sub: Vec<Item> = items.iter().filter(|i| i.route == route).cloned().collect();
+        let r = vec![
+            score(&Policy::fixed(Leg::T3), &sub, seed),
+            score(&Policy::fixed(Leg::Tiebreak), &sub, seed),
+            score_by("calibrated", &sub, seed, |it| cal.run(it)),
+        ];
+        let _ = writeln!(
+            s,
+            "**{route}** ({} questions, τ = {:.2})\n",
+            sub.len(),
+            tau(route)
+        );
+        s.push_str(&table(&r));
+        s.push('\n');
+    }
+    let _ = writeln!(
+        s,
+        "### Risk-coverage dial (calibrated, one τ for every route)\n\n\
+         | τ | coverage | accuracy when answering | wrong | INR / 1,000 q |\n|---|---|---|---|---|"
+    );
+    for step in 0..=9u8 {
+        let t = 0.5 + f64::from(step) * 0.05;
+        let r = score_by("dial", items, seed, |it| {
+            let (sh, i, m, _) = cal.run_with(it, |_| t);
+            (sh, i, m)
+        });
+        let cov = 1.0 - r.abstain_rate;
+        let sel = if cov > 0.0 { r.accuracy / cov } else { 0.0 };
+        let _ = writeln!(
+            s,
+            "| {t:.2} | {:.1}% | {:.1}% | {:.1}% | {:.2} |",
+            cov * 100.0,
+            sel * 100.0,
+            r.wrong_rate * 100.0,
+            r.inr_per_1000
+        );
+    }
+    s
+}
+
 /// Every one of the 64 routed policies, ranked by
 /// `utility = accuracy − 3 × wrong rate` (a wrong answer is taken to cost a
 /// farmer three times what a referral to the call centre costs). Meant for
@@ -653,22 +856,61 @@ pub fn search(items: &[Item], seed: u64) -> Vec<(f64, Score)> {
     v
 }
 
+/// Read a split and its replay and join them into items.
+///
+/// # Errors
+/// Fails if a file can't be read or a model has no tier.
+pub fn load(
+    settings: &Settings,
+    split: &Path,
+    replay: &Path,
+) -> anyhow::Result<(Vec<Item>, usize)> {
+    let split_rows: Vec<SplitRow> =
+        read_jsonl(split).with_context(|| format!("reading {}", split.display()))?;
+    let replay_rows: Vec<ReplayRow> =
+        read_jsonl(replay).with_context(|| format!("reading {}", replay.display()))?;
+    items(settings, &split_rows, &replay_rows)
+}
+
 /// CLI entry: read the split and replay, print the report, optionally the
 /// search, and write the scores as JSON next to the replay.
 ///
 /// # Errors
 /// Fails if a file can't be read or a model has no tier.
-pub fn run(settings: &Settings, split: &Path, replay: &Path, top: usize) -> anyhow::Result<()> {
-    let split_rows: Vec<SplitRow> =
-        read_jsonl(split).with_context(|| format!("reading {}", split.display()))?;
-    let replay_rows: Vec<ReplayRow> =
-        read_jsonl(replay).with_context(|| format!("reading {}", replay.display()))?;
-    let (items, skipped) = items(settings, &split_rows, &replay_rows)?;
+pub fn run(
+    settings: &Settings,
+    split: &Path,
+    replay: &Path,
+    top: usize,
+    fit: Option<(&Path, &Path)>,
+) -> anyhow::Result<()> {
+    let (items, skipped) = load(settings, split, replay)?;
     let label = split
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("split");
     println!("{}", report(&items, settings.seed, label));
+    if has_second(&items) {
+        let (cal, fit_label) = match fit {
+            Some((fs, fr)) => {
+                if std::fs::canonicalize(fs).ok() == std::fs::canonicalize(split).ok() {
+                    anyhow::bail!("--fit-split must not be the split being scored");
+                }
+                let (dev, _) = load(settings, fs, fr)?;
+                (
+                    Calibrated::fit(&dev),
+                    format!("{} (held out)", fs.display()),
+                )
+            }
+            None => (
+                Calibrated::fit(&items),
+                format!("{label} itself (in-sample: dev use only)"),
+            ),
+        };
+        println!("{}", cross_report(&items, settings.seed, &cal, &fit_label));
+    } else {
+        println!("{}", missing_note());
+    }
     if skipped > 0 {
         println!("({skipped} replay rows skipped: a call or the split row was missing)");
     }

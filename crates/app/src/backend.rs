@@ -295,23 +295,31 @@ fn build_cloud(settings: &Settings) -> anyhow::Result<(Option<Cloud>, HashMap<St
         .context("building the Groq client")?;
     // One DeepSeek client serves every deepseek tier, so they must agree on
     // where it points: DeepSeek's own API, or one gateway's `base_url`.
-    let mut ds_urls: Vec<Option<&str>> = settings
-        .tiers
-        .values()
-        .filter(|t| t.provider.trim() == "deepseek")
-        .map(|t| t.base_url.as_deref())
-        .collect();
-    ds_urls.dedup();
+    // Ladder tiers decide; a second opinion only sets it when no ladder tier
+    // uses deepseek (one that disagrees is skipped below).
+    let ds_of = |tiers: &'_ std::collections::BTreeMap<String, kisanroute_core::config::Tier>| {
+        let mut v: Vec<Option<String>> = tiers
+            .values()
+            .filter(|t| t.provider.trim() == "deepseek")
+            .map(|t| t.base_url.clone())
+            .collect();
+        v.dedup();
+        v
+    };
+    let mut ds_urls = ds_of(&settings.tiers);
     if ds_urls.len() > 1 {
         anyhow::bail!("deepseek tiers set different base_url values: {ds_urls:?}; use one");
     }
-    let ds_url = ds_urls.first().copied().flatten();
+    if ds_urls.is_empty() {
+        ds_urls = ds_of(&settings.second_opinion);
+    }
+    let ds_url: Option<String> = ds_urls.first().cloned().flatten();
     let deepseek = settings
         .keys
         .deepseek
         .clone()
-        .map(|key| match ds_url {
-            Some(url) => DeepSeekClient::with_base_url(key, url.to_string()),
+        .map(|key| match ds_url.clone() {
+            Some(url) => DeepSeekClient::with_base_url(key, url),
             None => DeepSeekClient::new(key),
         })
         .transpose()
@@ -332,6 +340,25 @@ fn build_cloud(settings: &Settings) -> anyhow::Result<(Option<Cloud>, HashMap<St
                 "tier {name} uses provider {other:?}; the app can call \"groq\" or \"deepseek\""
             ),
         };
+        routes.push((t.model.clone(), provider.as_str().to_string()));
+        providers.insert(t.model.clone(), provider);
+        rpm.insert(t.model.clone(), t.requests_per_min);
+    }
+    // Second opinions are optional: a missing key skips the tier (with a
+    // warning) instead of stopping the app, and `replay --extra` then fails
+    // loudly because its model has no provider.
+    for (name, t) in &settings.second_opinion {
+        let provider = match t.provider.trim() {
+            "groq" if groq.is_some() => Provider::Groq,
+            "deepseek" if deepseek.is_some() && t.base_url == ds_url => Provider::DeepSeek,
+            other => {
+                tracing::warn!(tier = %name, provider = %other, "second-opinion tier skipped: no key, or a deepseek base_url that differs from the ladder's");
+                continue;
+            }
+        };
+        if providers.contains_key(&t.model) {
+            continue;
+        }
         routes.push((t.model.clone(), provider.as_str().to_string()));
         providers.insert(t.model.clone(), provider);
         rpm.insert(t.model.clone(), t.requests_per_min);

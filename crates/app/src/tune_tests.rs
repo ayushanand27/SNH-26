@@ -19,6 +19,7 @@ fn item(t1: char, t3: char, verify: char, gold: char) -> Item {
         t1: c(t1, 0.001, 300.0),
         t3: c(t3, 0.002, 500.0),
         verify: c(verify, 0.0005, 200.0),
+        ds: None,
     }
 }
 
