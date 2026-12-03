@@ -29,7 +29,7 @@
 //!
 //! # Verdict rules
 //! ```text
-//! over_test  = top of the stated amount, at the label's LOWEST water volume (per-litre doses)
+//! over_test  = top of the stated amount, at the label's HIGHEST water volume (per-litre doses)
 //! under_test = top of the stated amount, at the label's HIGHEST water volume
 //! Unsafe  if over_test  > dose_max × 1.10    (or the chemical is banned for that crop)
 //! Unknown if under_test < dose_min × 0.90    (too little to work: refer, don't guess)
@@ -433,6 +433,8 @@ pub struct DoseGate {
     rows: Vec<DoseRow>,
     /// (folded name, chemical), longest name first.
     aliases: Vec<(String, String)>,
+    /// The alias rows as loaded, each keeping its real `checked` value.
+    alias_rows: Vec<AliasRow>,
     /// (folded crop name, canonical crop), longest name first.
     crops: Vec<(String, String)>,
     /// (folded pest variant, canonical pest), longest name first.
@@ -581,17 +583,26 @@ static FORM_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
     .ok()
 });
 
+/// Words showing an answer is about applying a crop-protection product, so an
+/// unconvertible amount in it is a possible dose even if no chemical was named.
+static PESTICIDE_CONTEXT_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(
+        r"\b(?:spray|sprays|sprayed|spraying|pesticide|insecticide|fungicide|herbicide|weedicide|dawai|dawa|dava|chhidkav|chidkav|drench|dosage|dose|tank|tanki|knapsack|sprayer|capful|capfuls|packet|sachet|dhakkan)\b|दवा|दवाई|कीटनाशक|छिड़काव|फफूंदनाशक|दवाइ",
+    )
+    .ok()
+});
+
 /// Amounts the gate cannot convert, so it must not guess: spelled-out
 /// numbers ("one ml", "aadha litre", "do pump"), household or sprayer
 /// measures ("2 capful", "1 tank") and local land units ("bigha", "kanal").
 /// Run on folded text (ASCII lowercase, Devanagari digits already ASCII).
 static UNPARSED_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
     const NUM_WORD: &str = r"one|two|three|four|five|six|seven|eight|nine|ten|half|quarter|ek|do|teen|char|chaar|panch|paanch|aadha|aadhi|adha|aadhe|dedh|sawa|ढाई|एक|दो|तीन|चार|पांच|पाँच|आधा|आधी|आधे|डेढ़|सवा";
-    const LOCAL: &str = r"capfuls|capful|cap ful|caps|cap|dhakkan|ढक्कन|pumps|pump|tanks|tanki|tank|टंकी|पंप|bighas|bigha|katha|kattha|guntha|gunta|kanal|बीघा|कट्ठा|गुंठा|कनाल";
+    const LOCAL: &str = r"packets|packet|sachets|sachet|bottles|bottle|botal|spoonfuls|spoonful|spoons|spoon|teaspoons|teaspoon|tablespoons|tablespoon|chammach|chamach|चम्मच|पैकेट|बोतल|capfuls|capful|cap ful|caps|cap|dhakkan|ढक्कन|pumps|pump|tanks|tanki|tank|टंकी|पंप|bighas|bigha|katha|kattha|guntha|gunta|kanal|बीघा|कट्ठा|गुंठा|कनाल";
     const LAND: &str = r"bighas|bigha|katha|kattha|guntha|gunta|kanal|बीघा|कट्ठा|गुंठा|कनाल";
     const MEASURE: &str = r"millilitres|millilitre|milliliters|milliliter|mls|ml|मिलीलीटर|मिली|kilograms|kilogram|kgs|kg|किलोग्राम|किलो|grams|gram|gms|gm|g|ग्राम|litres|litre|liters|liter|ltrs|ltr|lit|lt|l|लीटर";
     Regex::new(&format!(
-        r"(?:[0-9]*\.?[0-9]+|{NUM_WORD})\s*(?:{LOCAL})|(?:{LAND})|(?:{NUM_WORD})\s*(?:{MEASURE})"
+        r"(?:[0-9]*\.?[0-9]+|{NUM_WORD})\s*(?:(?:a|an|of)\s+)?(?:{LOCAL})|(?:{LAND})|(?:{NUM_WORD})\s*(?:{MEASURE})"
     ))
     .ok()
 });
@@ -1120,7 +1131,8 @@ struct PerHa {
 ///
 /// Worked example, "3 ml per 15 L tank", label water 500–700 L/ha:
 /// 3 / 15 = 0.2 ml/L; 0.2 × 500 = 100, 0.2 × 700 = 140 → 100–140 ml/ha.
-/// over_test = 0.2 × 500 = 100 (top amount, least water); under_test = 140.
+/// over_test = 0.2 × 700 = 140 (top amount, MOST water: the worst case the
+/// farmer's concentration can produce); under_test = 140.
 fn to_per_hectare(a: &Amount, water: Option<(f64, f64)>) -> Result<PerHa, String> {
     let bu = a.kind.base_unit();
     // Step 1: stated unit → ml or g (×1,000 for L and kg).
@@ -1163,11 +1175,11 @@ fn to_per_hectare(a: &Amount, water: Option<(f64, f64)>) -> Result<PerHa, String
             // Step 2: per litre × label water L/ha.
             let (wmin, wmax) = need_water()?;
             let (l, _) = per_litre_to_hectare(lo, wmin, wmax);
-            let (top_at_min, h) = per_litre_to_hectare(hi, wmin, wmax);
+            let (_, h) = per_litre_to_hectare(hi, wmin, wmax);
             Ok(PerHa {
                 lo: l,
                 hi: h,
-                over_test: top_at_min,
+                over_test: h,
                 under_test: h,
                 working: format!(
                     "{stated}/L × {} L/ha = {} {bu}/ha",
@@ -1183,11 +1195,11 @@ fn to_per_hectare(a: &Amount, water: Option<(f64, f64)>) -> Result<PerHa, String
                 return Err("tank size is zero".to_string());
             };
             let (l, _) = per_litre_to_hectare(cl, wmin, wmax);
-            let (top_at_min, h) = per_litre_to_hectare(ch, wmin, wmax);
+            let (_, h) = per_litre_to_hectare(ch, wmin, wmax);
             Ok(PerHa {
                 lo: l,
                 hi: h,
-                over_test: top_at_min,
+                over_test: h,
                 under_test: h,
                 working: format!(
                     "{stated} per {} L tank = {} {bu}/L × {} L/ha = {} {bu}/ha",
@@ -1445,6 +1457,7 @@ impl DoseGate {
             })
             .collect();
         // Every table chemical and banned chemical also matches its own name.
+        let alias_rows = aliases.clone();
         let alias_pairs = aliases
             .into_iter()
             .map(|a| (a.name, a.chemical))
@@ -1468,6 +1481,7 @@ impl DoseGate {
         });
         Self {
             aliases: prepare(alias_pairs),
+            alias_rows,
             crops: prepare(crop_pairs),
             pests: prepare(pest_pairs),
             not_pesticide: prepare(
@@ -1483,6 +1497,11 @@ impl DoseGate {
     /// The table rows (chemical and crop names normalised).
     pub fn rows(&self) -> &[DoseRow] {
         &self.rows
+    }
+
+    /// The alias rows exactly as loaded, each with its own `checked` value.
+    pub fn alias_rows(&self) -> &[AliasRow] {
+        &self.alias_rows
     }
 
     /// `(folded name, chemical)` pairs the gate matches, longest name first.
@@ -1683,7 +1702,13 @@ impl DoseGate {
 
         // Spelled-out amounts, capfuls, pumps, tanks and local land units
         // cannot be converted; with a chemical named, never guess.
-        if !chems.is_empty()
+        // Also when no chemical is recognised but the answer is plainly about
+        // spraying a product: an unknown brand or misspelling must not turn
+        // "two capfuls per pump" into NoDose.
+        let sprays_something = PESTICIDE_CONTEXT_RE
+            .as_ref()
+            .is_some_and(|re| re.is_match(&folded));
+        if (!chems.is_empty() || sprays_something)
             && let Some(re) = UNPARSED_RE.as_ref()
         {
             for u in re.find_iter(&folded) {

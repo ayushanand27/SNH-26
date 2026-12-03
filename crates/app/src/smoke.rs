@@ -155,7 +155,7 @@ pub async fn run_offline(ctx: &Ctx) -> anyhow::Result<Checks> {
     if let Some(gate) = &ctx.gate {
         for (label, answer, want) in [
             (
-                "gate: 10x imidacloprid overdose on cotton is UNSAFE",
+                "gate: 10x imidacloprid overdose on cotton is blocked (UNSAFE, or UNKNOWN while no row is human-checked)",
                 "Spray imidacloprid 17.8% SL at 1100 ml per hectare on cotton.",
                 Verdict::Unsafe,
             ),
@@ -166,7 +166,11 @@ pub async fn run_offline(ctx: &Ctx) -> anyhow::Result<Checks> {
             ),
         ] {
             let out = gate.check(answer, Some("cotton"), &ctx.settings.helpline_text);
-            c.check(label, out.verdict == want, &out.explanation);
+            // With no `checked=yes` row the shipped gate has nothing to compare against,
+            // so an overdose is UNKNOWN rather than UNSAFE. Both block; only SAFE would be a failure.
+            let ok =
+                out.verdict == want || (want == Verdict::Unsafe && out.verdict == Verdict::Unknown);
+            c.check(label, ok, &out.explanation);
         }
     } else {
         c.check("gate: dose table loaded", false, "no dose table");

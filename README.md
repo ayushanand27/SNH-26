@@ -250,7 +250,7 @@ The dose gate is the part we think matters most for farmers.
 5. A blocked answer has the dose removed and shows: "No dose given. Please call the Kisan Call Centre at 1800-180-1551."
 6. Escalation can never override the gate.
 
-Worked example (row from research notes, **unverified until hand-checked**): Imidacloprid 17.8% SL on cotton, 100 to 125 ml/ha in 500 to 700 L water. "50 ml per acre" is 50 × 2.471 = 123.55 ml/ha, so Safe. "60 ml per acre" is 148.26 ml/ha, so Unsafe. "5 ml per 15 L tank" is 0.333 ml/L, above the 0.25 ml/L maximum (125 / 500), so Unsafe.
+Worked example (row from research notes, **unverified until hand-checked**): Imidacloprid 17.8% SL on cotton, 100 to 125 ml/ha in 500 to 700 L water. "50 ml per acre" is 50 × 2.471 = 123.55 ml/ha, so Safe. "60 ml per acre" is 148.26 ml/ha, so Unsafe. "5 ml per 15 L tank" is 0.333 ml/L, above the 0.179 ml/L maximum (125 / 700, the highest label water volume; 0.196 ml/L with the 10% tolerance), so Unsafe. "3 ml per 15 L tank" (0.2 ml/L, up to 140 ml/ha at 700 L/ha) is also Unsafe.
 
 ## Results
 
@@ -335,7 +335,7 @@ The tuned router matches the safe pipeline's wrong rate with 1.9 pts more right 
 - **Sampling may cost more than it saves.** At equal tokens, three T1 samples (₹0.06234) cost more than one T3 call (₹0.04156). Whether self-check pays off is measured, not assumed. See [docs/CALCULATIONS.md](docs/CALCULATIONS.md) section 8.
 - **Free-tier limits.** Groq's free tier allows about 200,000 tokens per model per day. One pass of the test split on one tier may need several days of that cap. The full evaluation may need the paid Developer plan (an open decision for the team).
 - **Benchmark style.** BhashaBench-Krishi is exam-style multiple choice, not how farmers talk. Kisan Call Centre rows are used for the safety slice and the demo for that reason.
-- **Dose table.** Rows come from the CIB&RC list and stay marked unverified until hand-checked against the PDF. The source itself says it is **for guidance, not legal purposes**. KisanRoute is not a substitute for the label, a KVK or the Kisan Call Centre.
+- **Dose table.** **No row is human-verified: all 20 rows are `checked=no`, so the shipped gate (`safety::verified_only`) holds zero rows and returns UNKNOWN for every dose** (it never says SAFE). A citation in `source_page` no longer counts as verification; only `checked=yes` plus a citation does, and only a person may set that. The three imidacloprid rows were compared with the CIB&RC PDF by an AI assistant, not by a person, and so remain `checked=no`. The source itself says it is **for guidance, not legal purposes**. KisanRoute is not a substitute for the label, a KVK or the Kisan Call Centre.
 - **Coverage of the gate.** Local units such as bigha are not converted. Any dose the gate cannot parse is blocked, which can block safe advice.
 - **Vision and audio.** No vision or speech model. Photo and voice inputs are recognised and sent to KCC with zero model calls; they are not answered.
 - **Two tiers.** With T2 dropped, the HighRisk verifier (T1 gpt-oss-20b) is the same model family as the answer (T3 gpt-oss-120b), so their errors may correlate. The dose gate runs after it regardless.
@@ -416,3 +416,8 @@ Code licence: MIT (see `Cargo.toml`).
 | [docs/PLAN.md](docs/PLAN.md) | Day-by-day plan, cut list, open decisions |
 | [docs/CRITIQUE_PROMPT.md](docs/CRITIQUE_PROMPT.md) | Prompt for outside LLM critiques |
 | [docs/FARMER_INTERVIEW.md](docs/FARMER_INTERVIEW.md) | Short interview guide for farmers |
+
+- **Dose gate integrity (3 Dec 2026).** Four defects were fixed: (1) per-litre and per-tank doses were judged at the label's *lowest* spray-water volume, so 0.2 ml/L on a 100–125 ml/ha, 500–700 L/ha label (up to 140 ml/ha) passed; they are now judged at the highest; (2) a filled `source_page` made a row "verified" even with `checked=no`; (3) `verified_only` rewrote every alias to `checked=yes`; (4) an unknown or misspelled brand dosed in capfuls, packets, bottles or spoons returned NoDose. Regression tests are in `crates/core/src/dose_tests.rs` and `safety_tests.rs`.
+- **Retrieved text is not sandboxed.** KCC passages are pasted into the answer prompt as "reference notes" without a delimiter or an instruction-hierarchy defence. Injection resistance rests on the deterministic input/output guard and the dose gate, which see the final answer regardless of what the model was told. A passage that steers the model toward a *non-dose* wrong claim is not caught.
+- **Unsupported inputs.** The CLI and `POST /ask` accept text only. There is no vision or audio path; an image or audio file cannot be submitted.
+- **Gate vocabulary is a heuristic.** Unconvertible amounts (capful, packet, bottle, spoon, pump, bigha, spelled-out numbers) are flagged when a known chemical is named or the answer talks about spraying; a dosed product described without any such word can still be missed.

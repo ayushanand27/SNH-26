@@ -44,8 +44,12 @@ fn gate() -> DoseGate {
 
 #[test]
 fn verified_needs_a_cited_source() {
-    assert!(is_verified(&row("cotton", "no", "MUP 30.09.2026 p36")));
-    assert!(is_verified(&row("cotton", "yes", "p.12")));
+    // A citation alone is not verification: a person must have ticked `checked`.
+    assert!(!is_verified(&row("cotton", "no", "MUP 30.09.2026 p36")));
+    assert!(!is_verified(&row("cotton", "", "MUP 30.09.2026 p36")));
+    assert!(!is_verified(&row("cotton", "maybe", "MUP 30.09.2026 p36")));
+    assert!(is_verified(&row("cotton", "yes", "MUP 30.09.2026 p36")));
+    assert!(is_verified(&row("cotton", " YES ", "p.12")));
     assert!(!is_verified(&row("cotton", "yes", "unread")));
     assert!(!is_verified(&row("cotton", "no", " UNREAD ")));
     assert!(!is_verified(&row(
@@ -68,8 +72,53 @@ fn shipped_table_passes_only_cited_rows() {
     let (ok, _) = verified_count(&g);
     assert_eq!(v.rows().len(), ok);
     assert!(v.rows().iter().all(is_verified));
-    // Rows from memory ("unread") never reach the verified gate.
-    assert!(ok >= 1 && ok < g.rows().len());
+    // Nothing unchecked ever reaches the verified gate.
+    assert!(
+        v.rows()
+            .iter()
+            .all(|r| r.checked.trim().eq_ignore_ascii_case("yes"))
+    );
+}
+
+#[test]
+fn unchecked_alias_stays_unchecked_after_verified_only() {
+    let g = DoseGate::from_rows(
+        vec![row("cotton", "yes", "CIB&RC list p.12")],
+        vec![confidor()],
+    )
+    .unwrap();
+    assert_eq!(g.alias_rows()[0].checked, "no");
+    let v = verified_only(&g).unwrap();
+    let a = v
+        .alias_rows()
+        .iter()
+        .find(|a| a.name == "confidor")
+        .unwrap();
+    assert_eq!(a.checked, "no", "verified_only must not upgrade an alias");
+    // Round-trips through a second filter and a serde pass without upgrading.
+    let v2 = verified_only(&v).unwrap();
+    assert!(v2.alias_rows().iter().all(|a| a.checked == "no"));
+    let json = serde_json::to_string(&v2.alias_rows()[0]).unwrap();
+    assert!(json.contains("\"no\""), "{json}");
+}
+
+#[test]
+fn unchecked_row_with_citation_is_dropped_so_dose_is_unknown() {
+    let g = DoseGate::from_rows(
+        vec![row("cotton", "no", "MUP 30.09.2026 p36")],
+        vec![confidor()],
+    )
+    .unwrap();
+    let v = verified_only(&g).unwrap();
+    assert!(v.rows().is_empty());
+    let out = v.check(
+        "Spray confidor 17.8% SL 100 ml per hectare on cotton for aphids.",
+        Some("cotton"),
+        HELP,
+    );
+    assert_eq!(out.verdict, Verdict::Unknown, "{}", out.explanation);
+    // The brand is still recognised through its (unchecked) alias.
+    assert!(v.names_chemical("use confidor"));
 }
 
 #[test]

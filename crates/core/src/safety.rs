@@ -38,25 +38,29 @@ use crate::guard::ABSTAIN_SUPPORT;
 /// be reported as a confident answer.
 pub const UNKNOWN_GATE_CONFIDENCE: f64 = 0.40;
 
-/// True if the row cites the official label list it was read from.
+/// True only if a person has signed the row off (`checked = yes`) **and** it
+/// cites the official label list page it was read from.
 ///
-/// The rule is on the **source**, not on `checked`: `source_page` must name a
-/// page of the CIB&RC list (e.g. `MUP 30.09.2026 p36`). Rows marked `unread`
-/// were written from memory, and `research-note` rows were not compared with
-/// the PDF, so both are denied. `checked = yes` is a person's extra sign-off
-/// on top; it is reported but a row with a citation counts without it,
-/// because the citation can be checked by anyone. Either way, a row with no
-/// citation never passes.
+/// Both are required. A citation shows where a value came from; it does not
+/// show that anyone compared the value with that page. So a row with
+/// `checked = no` is never verified, however complete its `source_page` is.
+/// Rows marked `unread` were written from memory and `research-note` rows
+/// were not compared with the PDF, so both are denied even if `checked = yes`.
 pub fn is_verified(row: &DoseRow) -> bool {
     let source = row.source_page.trim().to_ascii_lowercase();
-    !source.is_empty() && source != "unread" && !source.starts_with("research-note")
+    row.checked.trim().eq_ignore_ascii_case("yes")
+        && !source.is_empty()
+        && source != "unread"
+        && !source.starts_with("research-note")
 }
 
 /// A copy of `gate` that knows only verified rows (see [`is_verified`]).
 ///
 ///
-/// Aliases are kept, so a brand name still maps to its chemical and the
-/// chemical is still found in an answer; it just has no row to pass against.
+/// Aliases are kept **with their real `checked` value**, so a brand name
+/// still maps to its chemical and the chemical is still found in an answer
+/// (recognising a name can only make the gate stricter); it just has no row
+/// to pass against. An alias never confers safety or an approved rate.
 ///
 /// # Errors
 /// [`DoseError::BadRow`] only if a row fails validation, which cannot happen
@@ -68,15 +72,7 @@ pub fn verified_only(gate: &DoseGate) -> Result<DoseGate, DoseError> {
         .filter(|r| is_verified(r))
         .cloned()
         .collect();
-    let aliases: Vec<AliasRow> = gate
-        .aliases()
-        .iter()
-        .map(|(name, chemical)| AliasRow {
-            name: name.clone(),
-            chemical: chemical.clone(),
-            checked: "yes".into(),
-        })
-        .collect();
+    let aliases: Vec<AliasRow> = gate.alias_rows().to_vec();
     DoseGate::from_rows(rows, aliases)
 }
 
