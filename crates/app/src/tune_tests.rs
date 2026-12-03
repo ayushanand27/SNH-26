@@ -122,8 +122,19 @@ fn high_risk_answers_when_verified_and_confident() {
 
 #[test]
 fn refuses_the_test_split() {
-    assert!(refuse_test("abc", "abc").is_err());
-    assert!(refuse_test("abc", "def").is_ok());
+    let tests = vec!["abc".to_string()];
+    assert!(refuse_test("dev_v1.jsonl", "abc", &tests).is_err());
+    assert!(refuse_test("dev_v1.jsonl", "def", &tests).is_ok());
+    // Any test split by name, whatever its version or hash.
+    for name in [
+        "test_v1.jsonl",
+        "test_v2.jsonl",
+        "test_v9.jsonl",
+        "TEST_v3.jsonl",
+    ] {
+        assert!(refuse_test(name, "def", &tests).is_err(), "{name}");
+    }
+    assert!(refuse_test("dev_v2.jsonl", "def", &tests).is_ok());
 }
 
 #[test]

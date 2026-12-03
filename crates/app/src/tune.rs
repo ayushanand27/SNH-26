@@ -333,15 +333,34 @@ pub fn choose(rows: &[(Knobs, TuneScore)], acc_floor: f64, wrong_cap: f64) -> Op
         })
 }
 
-/// Refuse to tune on the test split.
+/// Refuse to tune on any test split (`test_v1`, `test_v2`, ...).
 ///
 /// # Errors
-/// Fails if `split_sha` equals `test_sha`.
-pub fn refuse_test(split_sha: &str, test_sha: &str) -> anyhow::Result<()> {
-    if split_sha.eq_ignore_ascii_case(test_sha) {
-        bail!("this split has test_v1's SHA-256; tune only on dev_v1 (test is scored once)");
+/// Fails if the split's file name starts with `test_`, or its SHA-256 equals
+/// the hash of any `test_*` split in `test_shas` (a renamed copy).
+pub fn refuse_test(split_name: &str, split_sha: &str, test_shas: &[String]) -> anyhow::Result<()> {
+    if split_name.to_ascii_lowercase().starts_with("test_") {
+        bail!("{split_name} is a test split; tune only on a dev split (test is scored once)");
+    }
+    if test_shas.iter().any(|t| split_sha.eq_ignore_ascii_case(t)) {
+        bail!(
+            "this split has a test split's SHA-256; tune only on a dev split (test is scored once)"
+        );
     }
     Ok(())
+}
+
+/// SHA-256 of every `test_*.jsonl` split in `dir`.
+fn test_split_shas(dir: &Path) -> anyhow::Result<Vec<String>> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir).with_context(|| format!("listing {}", dir.display()))? {
+        let path = entry?.path();
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if name.starts_with("test_") && name.ends_with(".jsonl") {
+            out.push(sha256_file(&path).with_context(|| format!("hashing {}", path.display()))?);
+        }
+    }
+    Ok(out)
 }
 
 /// Fit both Platt scalings on graded items, labelled by T3 being right.
@@ -473,10 +492,11 @@ fn knobs_line(k: &Knobs) -> String {
 /// Fails on the test split, an incomplete replay, unreadable files, or when
 /// no config is safe enough to write.
 pub fn run(settings: &Settings, split: &Path, replay: &Path, out: &Path) -> anyhow::Result<()> {
-    let test = settings.paths.splits_dir.join("test_v1.jsonl");
-    let test_sha = sha256_file(&test).with_context(|| format!("hashing {}", test.display()))?;
+    let test_shas = test_split_shas(&settings.paths.splits_dir)?;
+    let name = split.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    refuse_test(name, "", &[])?;
     let (items, sha) = load(settings, split, replay)?;
-    refuse_test(&sha, &test_sha)?;
+    refuse_test(name, &sha, &test_shas)?;
     let cal = fit(&items)?;
     let (t3, safe) = fixed_baselines(&items, settings.seed);
     let floor = t3.accuracy - 0.01;
@@ -620,7 +640,7 @@ pub fn run_eval(
     for p in [
         Policy::fixed(Leg::T3),
         Policy::fixed(Leg::T3Verify),
-        Policy::shipped(),
+        Policy::counterfactual(),
     ] {
         let r = bakeoff::score(&p, &plain, seed);
         let _ = writeln!(

@@ -53,7 +53,9 @@ function dagCard(t){
    '<div><div class="mute">Latency</div><div class="big">'+ms(t.total_ms)+'</div></div>'+
    '<div><div class="mute">Tokens in+out</div><div class="big">'+toks(t).toLocaleString()+'</div></div>'+
    '<div><div class="mute">Cost (budget ₹'+(t.budget_limit_inr??0).toFixed(2)+')</div><div class="big">'+inr(t.total_inr)+'</div>'+bar(t.budget_limit_inr?t.total_inr/t.budget_limit_inr:0,'var(--acc)')+'</div>'+
-   '<div><div class="mute">Confidence = min(model, evidence, gate)</div><div class="big">'+(c==null?'–':c.toFixed(2))+'</div>'+bar(c,confColor(c))+'</div>'+
+   (t.model_confidence==null&&!(t.gate&&/unsafe|unknown/i.test(t.gate.verdict))
+    ?'<div><div class="mute">Confidence</div><div class="big">not checked</div><div class="mute">no judge ran on this route</div></div>'
+    :'<div><div class="mute">Confidence = min(model, evidence, gate)</div><div class="big">'+(c==null?'–':c.toFixed(2))+'</div>'+bar(c,confColor(c))+'</div>')+
    '</div></section>';
 }
 function col(title,t,win,note){

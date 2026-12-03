@@ -63,7 +63,7 @@ fn router_uses_the_leg_for_each_route() {
     let mut easy = example();
     let mut high = example();
     high.route = "high_risk".into();
-    let p = Policy::shipped();
+    let p = Policy::counterfactual();
     // Easy goes to T1 (right), high-risk to T3+verify (accepted C, wrong).
     let s = score(&p, &[easy.clone(), high.clone()], 1);
     assert_eq!(s.graded, 2);
@@ -80,7 +80,10 @@ fn router_uses_the_leg_for_each_route() {
 #[test]
 fn names() {
     assert_eq!(Policy::fixed(Leg::T3).name(), "fixed T3");
-    assert_eq!(Policy::shipped().name(), "routed T1 / T3 / T3+verify");
+    assert_eq!(
+        Policy::counterfactual().name(),
+        "routed T1 / T3 / T3+verify"
+    );
 }
 
 #[test]
@@ -234,4 +237,9 @@ fn cross_report_has_every_section() {
     ] {
         assert!(r.contains(want), "missing {want}:\n{r}");
     }
+    // No blank line between a table's header and its first row.
+    assert!(
+        !r.contains("|---|\n\n|"),
+        "table split by a blank line:\n{r}"
+    );
 }

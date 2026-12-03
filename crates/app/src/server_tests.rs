@@ -146,6 +146,15 @@ async fn script_is_served_as_javascript() {
     assert!(r.contains("const esc="));
 }
 
+#[test]
+fn page_says_not_checked_when_no_judge_ran() {
+    // Easy route: no judge, so model_confidence is absent. The page must not
+    // show the bare final 1.00 as if it had been measured.
+    let js = include_str!("page.js");
+    assert!(js.contains("t.model_confidence==null"));
+    assert!(js.contains("not checked"));
+}
+
 #[tokio::test]
 async fn oversized_body_is_rejected_with_413() {
     let body = format!("{{\"question\":\"{}\"}}", "a".repeat(MAX_BODY_BYTES + 10));

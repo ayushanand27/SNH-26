@@ -286,7 +286,7 @@ fn second_opinion_tier_is_not_on_the_escalation_ladder() {
     assert!(ctx.settings.any_tier("DS").is_some());
     assert!(
         ctx.settings
-            .tier_for_model("deepseek/deepseek-v4-pro")
+            .tier_for_model("deepseek/deepseek-v4.1-flash")
             .is_some()
     );
 }

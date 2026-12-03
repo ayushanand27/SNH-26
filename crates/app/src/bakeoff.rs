@@ -132,9 +132,14 @@ impl Policy {
         }
     }
 
-    /// The router KisanRoute ships: small model for easy, large model for
-    /// moderate, large model plus verifier for high-risk.
-    pub fn shipped() -> Self {
+    /// A counterfactual router scored offline: small model for easy, large
+    /// model for moderate, large model plus verifier for high-risk.
+    ///
+    /// This is NOT exactly the live router: `plan_for` runs Moderate as T1
+    /// plus an evidence check (with a T3 escalation reserve), not T3. The
+    /// replay has no evidence-check leg, so this policy stands in for it.
+    /// Report rows keep the name `routed T1 / T3 / T3+verify`.
+    pub fn counterfactual() -> Self {
         Policy {
             easy: Leg::T1,
             moderate: Leg::T3,
@@ -423,11 +428,11 @@ pub fn items(
     Ok((out, skipped))
 }
 
-/// The policies every report shows: four fixed pipelines, the shipped
-/// router and the dev-tuned router.
+/// The policies every report shows: four fixed pipelines, the counterfactual
+/// router ([`Policy::counterfactual`]) and the dev-tuned router.
 pub fn report_policies() -> Vec<Policy> {
     let mut v: Vec<Policy> = Leg::ALL.into_iter().map(Policy::fixed).collect();
-    v.push(Policy::shipped());
+    v.push(Policy::counterfactual());
     v.push(Policy::tuned());
     v
 }
@@ -701,7 +706,7 @@ pub fn report(items: &[Item], seed: u64, label: &str) -> String {
     for route in ["easy", "moderate", "high_risk"] {
         let sub: Vec<Item> = items.iter().filter(|i| i.route == route).cloned().collect();
         let r: Vec<Score> = [
-            Policy::shipped(),
+            Policy::counterfactual(),
             Policy::tuned(),
             Policy::fixed(Leg::T3Verify),
         ]
@@ -732,7 +737,7 @@ pub fn cross_report(items: &[Item], seed: u64, cal: &Calibrated, fit_label: &str
         .chain(Leg::CROSS)
         .map(|l| score(&Policy::fixed(l), items, seed))
         .collect();
-    rows.push(score(&Policy::shipped(), items, seed));
+    rows.push(score(&Policy::counterfactual(), items, seed));
     rows.push(score_by("calibrated", items, seed, |it| cal.run(it)));
     s.push('\n');
     s.push_str(&table(&rows));
@@ -763,7 +768,8 @@ pub fn cross_report(items: &[Item], seed: u64, cal: &Calibrated, fit_label: &str
             if front.contains(&i) { "yes" } else { "no" }
         );
     }
-    let _ = writeln!(
+    // PAIRED_HEADER ends in a newline: `write!`, so no blank line splits the table.
+    let _ = write!(
         s,
         "\n### Paired bootstrap vs fixed T3 ({PAIRED_ITERS} resamples, seed {seed})\n\n{PAIRED_HEADER}"
     );
