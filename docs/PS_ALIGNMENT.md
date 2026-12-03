@@ -2,15 +2,7 @@
 
 How each requirement of SNH-AI-02 NeuroRoute ([PS_NEUROROUTE.md](PS_NEUROROUTE.md)) and each SNH'26 judging criterion ([SNH26_RULES.md](SNH26_RULES.md)) maps to this repo.
 
-**Basis.** Read from git on 1 Dec 2026. "main" means `origin/main` at `8af0a11`. Work on other branches is named explicitly and is **not** on main until merged:
-
-| Branch | State | Adds |
-|--------|-------|------|
-| `t3-matching` (origin) | not merged | Stricter dose gate: SAFE only on a full checked match, banned-chemical list (`data/banned.csv`), pre-harvest interval check |
-| `t4-budget` (origin) | not merged | Hard per-question rupee budget (`crates/core/src/budget.rs`, `[budget]` in `config.toml`, decision D31) |
-| `deepseek-client` (origin) | not merged | DeepSeek client and `base_url` for an OpenAI-compatible gateway; T3 on DeepSeek is opt-in, commented out in `config.toml` |
-| `t5-scoring` | **local only, not on origin** | `bakeoff` command: scores always-T1, always-T3, cascade and KisanRoute offline from a replay file (`crates/app/src/bakeoff.rs`) |
-| local `main` | 2 commits ahead of origin, not pushed | `replay` command (`crates/app/src/replay.rs`) and `results/replay_dev_v1.jsonl` (100 rows) |
+**Basis.** Updated 3 Dec 2026 against `origin/main` at `2daf5ee`. `t3-matching`, `t4-budget`, `deepseek-client`, the bakeoff, replays and tuner are all merged into main; the branch table that stood here is out of date. The requirement-by-requirement coverage table with test names and the bugs found by the 3 Dec tests is in [REQUIREMENTS_TRACEABILITY.md](../REQUIREMENTS_TRACEABILITY.md). Sections below that still say "unmerged" or "partial (hard cap unmerged)" predate that merge: the hard budget cap is on main (`crates/core/src/budget.rs`).
 
 Status key: **done** = on main with tests or a committed result; **partial** = exists but incomplete, unmerged or unmeasured; **missing** = not in the repo.
 
