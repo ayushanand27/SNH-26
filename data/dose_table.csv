@@ -4,7 +4,7 @@
 # Only the imidacloprid/cotton row was read from the PDF (by the research step, see docs/notes/research.md).
 # Every row with source_page "unread" is from memory of the label and MUST be checked by hand against the PDF
 # before any real use. checked=no on every row until a person ticks it.
-# VERIFIED 2026-12-01 (by Claude, not yet by a person, so checked=no): the three imidacloprid 17.8% SL rows were
+# COMPARED 2026-12-01 by an automated AI-assisted step, NOT verified by a person (so checked=no): the three imidacloprid 17.8% SL rows were
 # compared with the official CIB&RC "MUP (insecticide) as on 30.09.2026", page 36:
 # https://ppqs.gov.in/sites/default/files/MUP%20%28insecticide%29%20%2030.09.2026.pdf
 # Cotton matched. Fixed: rice water 500-1000 -> 500-700 L/ha; chilli 250 ml/ha in 500 L -> 125-250 ml/ha in 500-700 L.
