@@ -460,6 +460,16 @@ Code licence: MIT (see `Cargo.toml`).
 | [docs/PLAN.md](docs/PLAN.md) | Day-by-day plan, cut list, open decisions |
 | [docs/CRITIQUE_PROMPT.md](docs/CRITIQUE_PROMPT.md) | Prompt for outside LLM critiques |
 | [docs/FARMER_INTERVIEW.md](docs/FARMER_INTERVIEW.md) | Short interview guide for farmers |
+| [CHANGELOG.md](CHANGELOG.md) | Unreleased project capabilities and changes |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Setup, checks, safety rules, and dose-row verification |
+| [LICENSE](LICENSE) | MIT license for this project |
+| [NOTICE](NOTICE) | Third-party acknowledgements |
+| [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md) | Pull request checklist |
+| [.github/ISSUE_TEMPLATE/bug_report.md](.github/ISSUE_TEMPLATE/bug_report.md) | Bug report template |
+| [.github/ISSUE_TEMPLATE/dose_table_entry.md](.github/ISSUE_TEMPLATE/dose_table_entry.md) | Dose-table proposal template |
+| [.github/dependabot.yml](.github/dependabot.yml) | Weekly Cargo and GitHub Actions updates |
+| [.github/CODEOWNERS](.github/CODEOWNERS) | Owners for dose table and dose-gate files |
+| [.editorconfig](.editorconfig) | Editor formatting defaults |
 
 - **Dose gate integrity (3 Dec 2026).** Four defects were fixed: (1) per-litre and per-tank doses were judged at the label's *lowest* spray-water volume, so 0.2 ml/L on a 100–125 ml/ha, 500–700 L/ha label (up to 140 ml/ha) passed; they are now judged at the highest; (2) a filled `source_page` made a row "verified" even with `checked=no`; (3) `verified_only` rewrote every alias to `checked=yes`; (4) an unknown or misspelled brand dosed in capfuls, packets, bottles or spoons returned NoDose. Regression tests are in `crates/core/src/dose_tests.rs` and `safety_tests.rs`.
 - **Retrieved text is not sandboxed.** KCC passages are pasted into the answer prompt as "reference notes" without a delimiter or an instruction-hierarchy defence. Injection resistance rests on the deterministic input/output guard and the dose gate, which see the final answer regardless of what the model was told. A passage that steers the model toward a *non-dose* wrong claim is not caught.
