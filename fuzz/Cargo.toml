@@ -1,0 +1,33 @@
+[package]
+name = "kisanroute-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+kisanroute-core = { path = "../crates/core" }
+libfuzzer-sys = "0.4"
+
+[[bin]]
+name = "dose_gate_text"
+path = "fuzz_targets/dose_gate_text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "csv_loader"
+path = "fuzz_targets/csv_loader.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "request_id_header"
+path = "fuzz_targets/request_id_header.rs"
+test = false
+doc = false
+bench = false

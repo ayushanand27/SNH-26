@@ -41,6 +41,33 @@ jobs:
       - name: Build documentation
         run: cargo doc --workspace --no-deps
 
+  fuzz:
+    name: Fuzz targets (nightly)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install nightly and fuzz components
+        run: |
+          rustup toolchain install nightly --profile minimal
+          rustup component add llvm-tools-preview --toolchain nightly
+          cargo +nightly install cargo-fuzz --locked
+      - name: Fuzz dose_gate_text
+        continue-on-error: true
+        run: cargo +nightly fuzz run dose_gate_text -- -max_total_time=60
+      - name: Fuzz csv_loader
+        continue-on-error: true
+        run: cargo +nightly fuzz run csv_loader -- -max_total_time=60
+      - name: Fuzz request_id_header
+        continue-on-error: true
+        run: cargo +nightly fuzz run request_id_header -- -max_total_time=60
+      - name: Upload crash artifacts
+        if: always()
+        uses: actions/upload-artifact@0b7f8abb1508181956e8e162db84b466c27e18ce # v4
+        with:
+          name: cargo-fuzz-crashes
+          path: fuzz/artifacts/
+          if-no-files-found: ignore
+
   msrv-probe:
     name: MSRV probe (Rust ${{ matrix.rust }})
     runs-on: ubuntu-latest

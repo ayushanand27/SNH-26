@@ -22,6 +22,8 @@ in their committed result files.
 - Tamper-evident JSONL audit records for successful live answers, with a
   verification CLI and audit health in `/ready`.
 - A `healthcheck` subcommand used by the container health check.
+- Local `check-dose`, `doctor`, and `init` commands; unified process exit
+  codes; deterministic dose-gate property tests; and nightly fuzz targets.
 
 ### Changed
 

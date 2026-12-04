@@ -35,6 +35,20 @@ This runs the checks defined in `justfile`: formatting, Clippy, tests,
 `cargo audit`, and `cargo deny`. Include the real command result in the pull
 request; do not report checks that were not run.
 
+## Fuzzing
+
+Fuzz targets are outside the normal workspace. Install the nightly toolchain
+and `cargo-fuzz`, then run each target from the repository root:
+
+```sh
+cargo +nightly fuzz run dose_gate_text
+cargo +nightly fuzz run csv_loader
+cargo +nightly fuzz run request_id_header
+```
+
+Use `-- -max_total_time=60` after a target name to bound a local run.
+The [CLI reference](docs/CLI.md) documents commands and process exit codes.
+
 ## Code and safety rules
 
 - Do not add `.unwrap()` or `.expect()`; workspace Clippy lints deny both.

@@ -197,7 +197,7 @@ cargo run -p kisanroute -- --offline demo            # mock answers
 cargo run -p kisanroute -- demo --out results/demo_traces.json
 ```
 
-7. Open the web dashboard: `cargo run -p kisanroute -- --offline serve`, then http://127.0.0.1:8080 (`--port` to change; drop `--offline` for live Groq). It binds 127.0.0.1 only, caps request bodies at 16 KiB, runs at most 4 questions at once (503 beyond, so a burst cannot drain the API quota), and sends a strict Content-Security-Policy with no inline script. The other subcommands (`smoke`, `prep`, `run-tiers`, `eval`, `replay`, `bakeoff`, `tune`, `tune-eval`) are listed by `cargo run -p kisanroute -- --help`.
+7. Open the web dashboard: `cargo run -p kisanroute -- --offline serve`, then http://127.0.0.1:8080 (`--port` to change; drop `--offline` for live Groq). It binds 127.0.0.1 only, caps request bodies at 16 KiB, runs at most 4 questions at once (503 beyond, so a burst cannot drain the API quota), and sends a strict Content-Security-Policy with no inline script. See the [CLI reference](docs/CLI.md) for all commands, flags, and exit codes, including local `check-dose`, `doctor`, and `init`.
 
 8. Pick the live policy: `shipped` (default, Groq only) or `calibrated` (T1 ‖ T3 vote with a DeepSeek second opinion, about 4.3× the cost of fixed T3 on test_v2; refuses without `DEEPSEEK_API_KEY`): `ask --policy calibrated`, `POST /api/ask {"policy": "calibrated"}` or `[policy] default` in `config.toml`. `kcc-eval` runs the 48-case KCC-style safety eval offline. See [docs/LIVE_POLICIES.md](docs/LIVE_POLICIES.md).
 

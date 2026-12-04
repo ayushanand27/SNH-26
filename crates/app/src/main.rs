@@ -14,6 +14,10 @@
 //!   `POST /api/ask` (routed + optional fixed T3), `GET /api/presets`,
 //!   `GET /health`, `GET /ready`, `GET /metrics`, and `POST /ask`.
 //! - `healthcheck [--port 8080]`: check the local server's `GET /health`.
+//! - `check-dose --chemical X --crop Y --dose N --unit U [--pest P] [--json]`:
+//!   check a structured dose locally with the label gate.
+//! - `doctor [--json]`: inspect config, dose data, keys, paths and audit health.
+//! - `init [--dir D]`: create a starter config and empty `.env.example`.
 //! - `prep`, `run-tiers --split dev|test`: build the MCQ split and store
 //!   every tier's answers for `eval --mcq`.
 //!
@@ -33,21 +37,26 @@ mod kcc_eval;
 mod mcq;
 mod replay;
 mod report;
+mod request_id;
 mod server;
 mod smoke;
 mod split;
 mod tune;
 
+use std::collections::BTreeSet;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::process::ExitCode as ProcessExitCode;
 use std::sync::Mutex;
 
 use anyhow::Context;
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, error::ErrorKind};
 use kisanroute_core::bm25::Bm25Index;
-use kisanroute_core::config::{self, process_env};
+use kisanroute_core::config::{self, Settings, process_env};
 use kisanroute_core::cost::CallLog;
 use kisanroute_core::data::{Doc, KccRow, clean_kcc_rows, read_jsonl};
-use kisanroute_core::dose::DoseGate;
+use kisanroute_core::dose::{self, DoseGate, DoseRow, GateOutcome, Verdict};
 use kisanroute_core::safety::{verified_count, verified_only};
 use kisanroute_llm::OpenAiCompatClient;
 use kisanroute_llm::vision::{ImageClip, ImageFormat, MockDescriber, Vision};
@@ -288,6 +297,39 @@ enum Cmd {
         #[arg(long)]
         limit: Option<usize>,
     },
+    /// Check a structured pesticide dose against the local label gate.
+    CheckDose {
+        /// Chemical name or a configured alias.
+        #[arg(long)]
+        chemical: String,
+        /// Crop name.
+        #[arg(long)]
+        crop: String,
+        /// Stated dose (must be a positive finite number).
+        #[arg(long)]
+        dose: String,
+        /// Dose unit and basis, for example `ml/ha` or `g/ha`.
+        #[arg(long)]
+        unit: String,
+        /// Target pest.
+        #[arg(long)]
+        pest: Option<String>,
+        /// Print the result as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Check configuration, dose data, keys, paths and audit health.
+    Doctor {
+        /// Print the report as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Create a starter config and empty provider-key template.
+    Init {
+        /// Destination directory (defaults to the current directory).
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -300,8 +342,147 @@ enum AuditCommand {
     },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ExitCode {
+    Ok,
+    Internal,
+    UnsafeDose,
+    UnknownDose,
+    InvalidInputOrConfig,
+    UpstreamUnavailable,
+}
+
+impl ExitCode {
+    fn value(self) -> u8 {
+        match self {
+            Self::Ok => 0,
+            Self::Internal => 1,
+            Self::UnsafeDose => 2,
+            Self::UnknownDose => 3,
+            Self::InvalidInputOrConfig => 4,
+            Self::UpstreamUnavailable => 5,
+        }
+    }
+
+    fn process(self) -> ProcessExitCode {
+        ProcessExitCode::from(self.value())
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum ErrorContext {
+    General,
+    InvalidInput,
+    Smoke,
+    Healthcheck,
+    Audit,
+    AskWithFile,
+}
+
+fn error_context(cmd: &Cmd) -> ErrorContext {
+    match cmd {
+        Cmd::Smoke => ErrorContext::Smoke,
+        Cmd::Healthcheck { .. } => ErrorContext::Healthcheck,
+        Cmd::Audit { .. } => ErrorContext::Audit,
+        Cmd::Init { .. } | Cmd::Doctor { .. } | Cmd::CheckDose { .. } => ErrorContext::InvalidInput,
+        Cmd::Ask { audio: Some(_), .. } | Cmd::Ask { image: Some(_), .. } => {
+            ErrorContext::AskWithFile
+        }
+        Cmd::Prep { .. }
+        | Cmd::MakeSplit { .. }
+        | Cmd::MakeSplitV2 { .. }
+        | Cmd::Replay { .. }
+        | Cmd::Bakeoff { .. }
+        | Cmd::KccEval { .. }
+        | Cmd::FitCalibrated { .. }
+        | Cmd::Tune { .. }
+        | Cmd::TuneEval { .. }
+        | Cmd::RunTiers { .. }
+        | Cmd::Eval { .. } => ErrorContext::InvalidInput,
+        _ => ErrorContext::General,
+    }
+}
+
+fn classify_error(error: &anyhow::Error, context: ErrorContext) -> ExitCode {
+    if matches!(context, ErrorContext::Smoke) {
+        return ExitCode::Internal;
+    }
+    if matches!(context, ErrorContext::Healthcheck) {
+        return ExitCode::UpstreamUnavailable;
+    }
+    if matches!(context, ErrorContext::Audit) {
+        return ExitCode::InvalidInputOrConfig;
+    }
+    if error.chain().any(|cause| {
+        cause.downcast_ref::<config::ConfigError>().is_some()
+            || cause
+                .downcast_ref::<kisanroute_llm::LlmError>()
+                .is_some_and(|llm| matches!(llm, kisanroute_llm::LlmError::InvalidConfig(_)))
+            || cause
+                .downcast_ref::<kisanroute_core::dose::DoseError>()
+                .is_some()
+            || cause
+                .downcast_ref::<kisanroute_core::data::DataError>()
+                .is_some()
+    }) {
+        return ExitCode::InvalidInputOrConfig;
+    }
+    if error.chain().any(|cause| {
+        cause
+            .downcast_ref::<kisanroute_llm::LlmError>()
+            .is_some_and(|llm| {
+                matches!(
+                    llm,
+                    kisanroute_llm::LlmError::Transport(_)
+                        | kisanroute_llm::LlmError::Timeout
+                        | kisanroute_llm::LlmError::RateLimited { .. }
+                        | kisanroute_llm::LlmError::CircuitOpen { .. }
+                        | kisanroute_llm::LlmError::Http {
+                            status: 408 | 429 | 498 | 500..=599,
+                            ..
+                        }
+                )
+            })
+    }) {
+        return ExitCode::UpstreamUnavailable;
+    }
+    if matches!(context, ErrorContext::InvalidInput) {
+        return ExitCode::InvalidInputOrConfig;
+    }
+    if matches!(context, ErrorContext::AskWithFile) {
+        return ExitCode::InvalidInputOrConfig;
+    }
+    ExitCode::Internal
+}
+
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
+async fn main() -> ProcessExitCode {
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(error) => {
+            let code = if matches!(
+                error.kind(),
+                ErrorKind::DisplayHelp | ErrorKind::DisplayVersion
+            ) {
+                ExitCode::Ok
+            } else {
+                ExitCode::InvalidInputOrConfig
+            };
+            let _ = error.print();
+            return code.process();
+        }
+    };
+    let error_context = error_context(&cli.cmd);
+    match run(cli).await {
+        Ok(code) => code.process(),
+        Err(error) => {
+            eprintln!("Error: {error:#}");
+            classify_error(&error, error_context).process()
+        }
+    }
+}
+
+async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
     let json_logs = matches!(
         std::env::var("KISANROUTE_LOG_FORMAT").as_deref(),
         Ok("json")
@@ -325,7 +506,6 @@ async fn main() -> anyhow::Result<()> {
             .init();
     }
 
-    let cli = Cli::parse();
     if let Cmd::Audit {
         command: AuditCommand::Verify { path },
     } = &cli.cmd
@@ -337,16 +517,43 @@ async fn main() -> anyhow::Result<()> {
             Ok(records) => println!("OK {records} records"),
             Err(error) => {
                 eprintln!("BAD seq {}: {}", error.seq, error.reason);
-                std::process::exit(4);
+                return Ok(ExitCode::InvalidInputOrConfig);
             }
         }
-        return Ok(());
+        return Ok(ExitCode::Ok);
     }
     if let Cmd::Healthcheck { port } = &cli.cmd {
         if server::healthcheck(*port).await {
-            return Ok(());
+            return Ok(ExitCode::Ok);
         }
         anyhow::bail!("health check failed on 127.0.0.1:{port}");
+    }
+    match &cli.cmd {
+        Cmd::CheckDose {
+            chemical,
+            crop,
+            dose,
+            unit,
+            pest,
+            json,
+        } => {
+            let code = check_dose(
+                &cli.config,
+                &cli.env,
+                &DoseCheckInput {
+                    chemical,
+                    crop,
+                    dose,
+                    unit,
+                    pest: pest.as_deref(),
+                },
+                *json,
+            )?;
+            return Ok(code);
+        }
+        Cmd::Doctor { json } => return Ok(doctor(&cli.config, &cli.env, *json)),
+        Cmd::Init { dir } => return init(dir.as_deref()),
+        _ => {}
     }
     let mode = if cli.offline {
         Mode::Offline
@@ -492,8 +699,437 @@ async fn main() -> anyhow::Result<()> {
             report,
         } => tune::run_eval(&ctx.settings, &tuned, &split, &replay, &report)?,
         Cmd::RunTiers { split, limit } => mcq::run_tiers(&ctx, &split, limit).await?,
+        Cmd::CheckDose { .. } | Cmd::Doctor { .. } | Cmd::Init { .. } => {
+            unreachable!("local diagnostic commands return before context loading")
+        }
     }
-    Ok(())
+    Ok(ExitCode::Ok)
+}
+
+struct DoseCheckInput<'a> {
+    chemical: &'a str,
+    crop: &'a str,
+    dose: &'a str,
+    unit: &'a str,
+    pest: Option<&'a str>,
+}
+
+fn check_dose(
+    config_path: &Path,
+    env_path: &Path,
+    input: &DoseCheckInput<'_>,
+    json: bool,
+) -> anyhow::Result<ExitCode> {
+    let amount = input
+        .dose
+        .parse::<f64>()
+        .with_context(|| format!("invalid --dose {:?}; enter a positive number", input.dose))?;
+    if !amount.is_finite() || amount <= 0.0 {
+        anyhow::bail!(
+            "invalid --dose {:?}; enter a positive finite number",
+            input.dose
+        );
+    }
+    let settings = load_settings(config_path, env_path)?;
+    let data = &settings.paths.data_dir;
+    let gate = DoseGate::load_with_banned(
+        &data.join("dose_table.csv"),
+        &data.join("aliases.csv"),
+        &data.join("banned.csv"),
+    )
+    .with_context(|| format!("loading dose gate from {}", data.display()))?;
+    let chemical = dose::find_chemical(input.chemical, gate.aliases())
+        .unwrap_or_else(|| input.chemical.trim().to_ascii_lowercase());
+    let crop = dose::canonical_crop(input.crop);
+    let formulations: BTreeSet<String> = gate
+        .rows()
+        .iter()
+        .filter(|row| row.chemical == chemical && row.crop == crop)
+        .map(|row| row.formulation.clone())
+        .collect();
+    let candidates: Vec<Option<&str>> = if formulations.is_empty() {
+        vec![None]
+    } else {
+        formulations
+            .iter()
+            .map(|form| Some(form.as_str()))
+            .collect()
+    };
+    let helpline = "Please call the Kisan Call Centre at 1800-180-1551.";
+    let outcomes: Vec<GateOutcome> = candidates
+        .iter()
+        .map(|formulation| {
+            let form = formulation.map_or_else(String::new, |value| format!(" {value}"));
+            let pest = input
+                .pest
+                .map_or_else(String::new, |value| format!(" for {value}"));
+            let claim = format!(
+                "Spray {}{form} at {} {}{pest}.",
+                input.chemical, input.dose, input.unit
+            );
+            gate.check(&claim, Some(input.crop), helpline)
+        })
+        .collect();
+    let mut verdict = outcomes
+        .iter()
+        .map(|outcome| outcome.verdict)
+        .fold(Verdict::NoDose, Verdict::worst);
+    if verdict == Verdict::NoDose {
+        verdict = Verdict::Unknown;
+    }
+    let reasons: BTreeSet<String> = outcomes
+        .iter()
+        .map(|outcome| outcome.explanation.clone())
+        .filter(|reason| reason != "No pesticide dose in the answer.")
+        .collect();
+    let reason = if reasons.is_empty() {
+        "The gate could not identify a dose claim.".to_string()
+    } else {
+        reasons.into_iter().collect::<Vec<_>>().join("; ")
+    };
+    let rows: Vec<&DoseRow> = gate
+        .rows()
+        .iter()
+        .filter(|row| row.chemical == chemical && row.crop == crop)
+        .filter(|row| formulations.is_empty() || formulations.contains(&row.formulation))
+        .collect();
+    if json {
+        let label_rows: Vec<_> = rows
+            .iter()
+            .map(|row| {
+                serde_json::json!({
+                    "chemical": row.chemical,
+                    "formulation": row.formulation,
+                    "crop": row.crop,
+                    "pest": row.pest,
+                    "range": format!("{}-{} {}", row.dose_min, row.dose_max, row.dose_unit),
+                    "source_page": row.source_page,
+                    "checked": row.checked,
+                })
+            })
+            .collect();
+        let result = serde_json::json!({
+            "verdict": verdict.label(),
+            "label_rows": label_rows,
+            "reason": reason,
+            "helpline": if verdict.blocks() { Some("1800-180-1551") } else { None },
+        });
+        println!("{}", serde_json::to_string_pretty(&result)?);
+    } else {
+        println!("Verdict: {}", verdict.label());
+        if rows.is_empty() {
+            println!("Label row: unavailable");
+        } else {
+            for row in rows {
+                println!(
+                    "Label: {}-{} {}; pest: {}; source: {}; checked={}",
+                    row.dose_min,
+                    row.dose_max,
+                    row.dose_unit,
+                    row.pest,
+                    row.source_page,
+                    row.checked
+                );
+            }
+        }
+        if verdict != Verdict::Safe {
+            println!("Reason: {reason}");
+            println!("{helpline}");
+        } else {
+            println!("Reason: {reason}");
+        }
+    }
+    Ok(match verdict {
+        Verdict::Safe | Verdict::NoDose => ExitCode::Ok,
+        Verdict::Unsafe => ExitCode::UnsafeDose,
+        Verdict::Unknown => ExitCode::UnknownDose,
+    })
+}
+
+fn load_settings(config_path: &Path, env_path: &Path) -> anyhow::Result<Settings> {
+    config::load(config_path, env_path, &process_env, false)
+        .with_context(|| format!("loading {}", config_path.display()))
+}
+
+#[derive(serde::Serialize)]
+struct DoctorCheck {
+    status: &'static str,
+    check: String,
+    details: String,
+}
+
+fn doctor(config_path: &Path, env_path: &Path, json: bool) -> ExitCode {
+    let mut checks = Vec::new();
+    let settings = match load_settings(config_path, env_path) {
+        Ok(settings) => {
+            checks.push(DoctorCheck {
+                status: "ok",
+                check: "config.toml".into(),
+                details: "parsed and validated".into(),
+            });
+            settings
+        }
+        Err(error) => {
+            checks.push(DoctorCheck {
+                status: "fail",
+                check: "config.toml".into(),
+                details: format!("{error:#}"),
+            });
+            if !print_doctor(&checks, json) {
+                return ExitCode::InvalidInputOrConfig;
+            }
+            return ExitCode::InvalidInputOrConfig;
+        }
+    };
+
+    let data = &settings.paths.data_dir;
+    let loaded_gate = DoseGate::load_with_banned(
+        &data.join("dose_table.csv"),
+        &data.join("aliases.csv"),
+        &data.join("banned.csv"),
+    );
+    match loaded_gate {
+        Ok(gate) => {
+            let (verified, total) = verified_count(&gate);
+            checks.push(DoctorCheck {
+                status: "ok",
+                check: "dose_table.csv".into(),
+                details: format!("{verified}/{total} rows verified"),
+            });
+            checks.push(DoctorCheck {
+                status: "ok",
+                check: "aliases.csv".into(),
+                details: format!("{} rows parsed by the dose gate", gate.alias_rows().len()),
+            });
+            checks.push(DoctorCheck {
+                status: "ok",
+                check: "banned.csv".into(),
+                details: "parsed by the dose gate".into(),
+            });
+        }
+        Err(error) => {
+            let failing_file = match &error {
+                kisanroute_core::dose::DoseError::Read { path, .. }
+                | kisanroute_core::dose::DoseError::Parse { path, .. }
+                | kisanroute_core::dose::DoseError::BadRow { path, .. } => path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("dose data"),
+            };
+            for name in ["dose_table.csv", "aliases.csv", "banned.csv"] {
+                let (status, details) = if name == failing_file {
+                    ("fail", format!("{error}"))
+                } else {
+                    (
+                        "warn",
+                        "not fully validated because another dose file failed".into(),
+                    )
+                };
+                checks.push(DoctorCheck {
+                    status,
+                    check: name.into(),
+                    details,
+                });
+            }
+        }
+    }
+
+    let mut configured_paths: Vec<(&str, &Path)> = vec![
+        ("paths.data_dir", &settings.paths.data_dir),
+        ("paths.raw_dir", &settings.paths.raw_dir),
+        ("paths.splits_dir", &settings.paths.splits_dir),
+        ("paths.results_dir", &settings.paths.results_dir),
+        ("paths.cache_dir", &settings.paths.cache_dir),
+    ];
+    let log_parent = settings
+        .paths
+        .calls_log
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    configured_paths.push(("paths.calls_log parent", log_parent));
+    for (name, path) in configured_paths {
+        let valid = fs::metadata(path).is_ok_and(|metadata| metadata.is_dir());
+        checks.push(DoctorCheck {
+            status: if valid { "ok" } else { "fail" },
+            check: name.into(),
+            details: if valid {
+                format!("{} exists", path.display())
+            } else {
+                format!("{} is missing or has the wrong type", path.display())
+            },
+        });
+    }
+    for name in config::ALL_KEYS {
+        let present = match name {
+            "GROQ_API_KEY" => settings.keys.groq.is_some(),
+            "GEMINI_API_KEY" => settings.keys.gemini.is_some(),
+            "DEEPSEEK_API_KEY" => settings.keys.deepseek.is_some(),
+            "HF_TOKEN" => settings.keys.hf.is_some(),
+            "SARVAM_API_KEY" => settings.keys.sarvam.is_some(),
+            _ => settings.keys.by_env.contains_key(name),
+        };
+        checks.push(DoctorCheck {
+            status: "ok",
+            check: format!("key {name}"),
+            details: if present { "SET" } else { "UNSET" }.into(),
+        });
+    }
+    let custom_key_names: BTreeSet<&str> = settings
+        .tiers
+        .values()
+        .chain(settings.second_opinion.values())
+        .chain(settings.vision.iter())
+        .filter_map(|tier| tier.api_key_env.as_deref())
+        .collect();
+    for name in custom_key_names {
+        if config::ALL_KEYS.contains(&name) {
+            continue;
+        }
+        checks.push(DoctorCheck {
+            status: "ok",
+            check: format!("key {name}"),
+            details: if settings.keys.by_env.contains_key(name) {
+                "SET"
+            } else {
+                "UNSET"
+            }
+            .into(),
+        });
+    }
+    if settings.audit.enabled {
+        let audit_path = &settings.audit.path;
+        if !audit_path.exists() {
+            checks.push(DoctorCheck {
+                status: "warn",
+                check: "audit chain".into(),
+                details: format!("{} has not been created yet", audit_path.display()),
+            });
+        } else {
+            match audit::verify(audit_path) {
+                Ok(records) => checks.push(DoctorCheck {
+                    status: "ok",
+                    check: "audit chain".into(),
+                    details: format!("{records} records verified"),
+                }),
+                Err(error) => checks.push(DoctorCheck {
+                    status: "fail",
+                    check: "audit chain".into(),
+                    details: format!("BAD seq {}: {}", error.seq, error.reason),
+                }),
+            }
+        }
+    } else {
+        checks.push(DoctorCheck {
+            status: "warn",
+            check: "audit chain".into(),
+            details: "disabled in config".into(),
+        });
+    }
+    if !print_doctor(&checks, json) {
+        return ExitCode::InvalidInputOrConfig;
+    }
+    if checks.iter().any(|check| check.status == "fail") {
+        ExitCode::InvalidInputOrConfig
+    } else {
+        ExitCode::Ok
+    }
+}
+
+fn print_doctor(checks: &[DoctorCheck], json: bool) -> bool {
+    if json {
+        match serde_json::to_string_pretty(checks) {
+            Ok(report) => {
+                println!("{report}");
+                true
+            }
+            Err(error) => {
+                eprintln!("Error: could not serialize doctor report: {error}");
+                false
+            }
+        }
+    } else {
+        for check in checks {
+            println!("{} - {}: {}", check.status, check.check, check.details);
+        }
+        true
+    }
+}
+
+fn init(dir: Option<&Path>) -> anyhow::Result<ExitCode> {
+    const CONFIG_TEMPLATE: &str = include_str!("../../../config.toml");
+    const ENV_NAMES: &[&str] = &[
+        "GROQ_API_KEY",
+        "GEMINI_API_KEY",
+        "DEEPSEEK_API_KEY",
+        "MISTRAL_API_KEY",
+        "HF_TOKEN",
+        "SARVAM_API_KEY",
+    ];
+    let directory = match dir {
+        Some(path) => path.to_path_buf(),
+        None => std::env::current_dir().context("getting current directory")?,
+    };
+    fs::create_dir_all(&directory)
+        .with_context(|| format!("creating destination directory {}", directory.display()))?;
+    let config_path = directory.join("config.toml");
+    let env_path = directory.join(".env.example");
+    for path in [&config_path, &env_path] {
+        if path.exists() {
+            eprintln!("refusing to overwrite {}", path.display());
+            return Ok(ExitCode::InvalidInputOrConfig);
+        }
+    }
+    let env_template = ENV_NAMES
+        .iter()
+        .map(|name| format!("{name}=\n"))
+        .collect::<String>();
+    let mut config_file = match create_new(&config_path) {
+        Ok(file) => file,
+        Err(error) if already_exists(&error) => {
+            eprintln!("refusing to overwrite {}", config_path.display());
+            return Ok(ExitCode::InvalidInputOrConfig);
+        }
+        Err(error) => return Err(error),
+    };
+    if let Err(error) = config_file.write_all(CONFIG_TEMPLATE.as_bytes()) {
+        let _ = fs::remove_file(&config_path);
+        return Err(error).with_context(|| format!("writing {}", config_path.display()));
+    }
+    match create_new(&env_path) {
+        Ok(mut env_file) => {
+            if let Err(error) = env_file.write_all(env_template.as_bytes()) {
+                let _ = fs::remove_file(&env_path);
+                let _ = fs::remove_file(&config_path);
+                return Err(error).with_context(|| format!("writing {}", env_path.display()));
+            }
+        }
+        Err(error) => {
+            let _ = fs::remove_file(&config_path);
+            if already_exists(&error) {
+                eprintln!("refusing to overwrite {}", env_path.display());
+                return Ok(ExitCode::InvalidInputOrConfig);
+            }
+            return Err(error);
+        }
+    }
+    println!("Created {}", config_path.display());
+    println!("Created {}", env_path.display());
+    Ok(ExitCode::Ok)
+}
+
+fn already_exists(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<std::io::Error>()
+        .is_some_and(|io| io.kind() == std::io::ErrorKind::AlreadyExists)
+}
+
+fn create_new(path: &Path) -> anyhow::Result<std::fs::File> {
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .with_context(|| format!("creating {}", path.display()))
 }
 
 /// `fit-calibrated`: fit the cells on a dev replay and write them as JSON.

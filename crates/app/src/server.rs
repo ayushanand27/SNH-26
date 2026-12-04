@@ -75,6 +75,9 @@ use tracing::Instrument;
 
 use crate::audit::{AuditEntry, AuditLog};
 use crate::executor::{self, Ctx};
+use crate::request_id::request_id_header;
+#[cfg(test)]
+use crate::request_id::valid_request_id;
 
 /// Body of `POST /ask`.
 #[derive(Debug, Deserialize)]
@@ -806,22 +809,6 @@ fn route_label(path: &str) -> &str {
     }
 }
 
-fn valid_request_id(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    if bytes.is_empty() || bytes.len() > 64 {
-        return false;
-    }
-    if bytes.iter().all(u8::is_ascii_alphanumeric) {
-        return true;
-    }
-    bytes.len() == 36
-        && [8, 13, 18, 23].iter().all(|index| bytes[*index] == b'-')
-        && bytes
-            .iter()
-            .enumerate()
-            .all(|(index, byte)| [8, 13, 18, 23].contains(&index) || byte.is_ascii_hexdigit())
-}
-
 fn new_request_id() -> String {
     let timestamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -839,8 +826,7 @@ async fn request_observability(
     let request_id = req
         .headers()
         .get("x-request-id")
-        .and_then(|value| value.to_str().ok())
-        .filter(|value| valid_request_id(value))
+        .and_then(|value| request_id_header(value.as_bytes()))
         .map_or_else(new_request_id, str::to_owned);
     req.extensions_mut().insert(RequestId(request_id.clone()));
     let route = route_label(req.uri().path()).to_owned();
