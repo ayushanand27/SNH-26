@@ -18,6 +18,7 @@ COPY . .
 RUN cargo build --release --locked -p kisanroute
 
 FROM debian:bookworm-slim
+ARG TRUST_PROXY=false
 # CA roots for HTTPS to the model APIs, taken from the build stage so the
 # runtime stage needs no package download.
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
@@ -25,6 +26,14 @@ RUN useradd --system --uid 10001 --home-dir /app kisan
 WORKDIR /app
 COPY --from=build /src/target/release/kisanroute /app/kisanroute
 COPY config.toml /app/config.toml
+RUN if [ "$TRUST_PROXY" = "true" ]; then \
+    count="$(grep -Fxc 'trust_proxy = false' /app/config.toml || true)"; \
+    if [ "$count" -ne 1 ]; then \
+        echo "Expected exactly one 'trust_proxy = false' line in /app/config.toml; found $count" >&2; \
+        exit 1; \
+    fi; \
+    sed -i 's/^trust_proxy = false$/trust_proxy = true/' /app/config.toml; \
+fi
 COPY data/*.csv data/*.json /app/data/
 # results/ holds calls.jsonl (live mode); it must be writable by the app user.
 RUN mkdir -p /app/results /app/cache && chown -R kisan /app/results /app/cache
