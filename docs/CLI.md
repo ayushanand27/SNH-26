@@ -7,7 +7,7 @@ appear before the command:
 |---|---|
 | `--config <PATH>` | Config file (default `config.toml`). |
 | `--env <PATH>` | Optional key file (default `.env`). |
-| `--offline` | Use mock answers for model-backed commands; no provider calls. |
+| `--offline` | Use mock answers for model-backed commands; no provider calls. The live `experiment` command refuses mock mode (its mock path is test-only). |
 | `--ollama` | Use the local Ollama server only. |
 | `--help`, `--version` | Print help or version. |
 
@@ -40,8 +40,10 @@ Argument parsing errors return 4; help and version return 0.
 | `prep` | `--dev <N>`; `--test <N>` | 0, 4 for invalid input/config |
 | `make-split` | `--test <N>`; `--dev <N>`; `--seed <N>`; `--force` | 0, 4 for invalid input/config |
 | `make-split-v2` | `--test-per-route <N>`; `--dev-per-route <N>`; `--seed <N>`; `--force` | 0, 4 for invalid input/config |
+| `make-split-v3` | no flags; uses the pre-registered seed and excludes all v1/v2 split texts | 0, 4 for invalid input/config |
 | `replay` | required `--split <PATH>`, `--out <PATH>`; repeatable `--extra <TIER>` | 0, 4 for invalid input/config, 5 for provider/network unavailable |
 | `bakeoff` | required `--split <PATH>`, `--replay <PATH>`; `--search <N>`; `--fit-split <PATH>` and `--fit-replay <PATH>` together | 0, 4 for invalid input/config |
+| `experiment` | `--split <PATH>`; `--out <PATH>`; `--budget-inr <N>`; `--resume` | 0, 4 for invalid input/config, 5 for provider/network unavailable |
 | `kcc-eval` | `--cases <PATH>`; `--out <PATH>` | 0, 4 for invalid input/config |
 | `fit-calibrated` | `--split <PATH>`; `--replay <PATH>`; `--out <PATH>` | 0, 4 for invalid input/config |
 | `tune` | `--split <PATH>`; `--replay <PATH>`; `--out <PATH>` | 0, 4 for invalid input/config |
@@ -64,8 +66,11 @@ cargo run -p kisanroute -- audit verify --path results/audit.jsonl
 cargo run -p kisanroute -- prep --dev 10 --test 20
 cargo run -p kisanroute -- make-split --test 200 --dev 100 --seed 42
 cargo run -p kisanroute -- make-split-v2 --test-per-route 60 --dev-per-route 30
+cargo run -p kisanroute -- --offline make-split-v3
 cargo run -p kisanroute -- replay --split data/splits/dev_v1.jsonl --out results/replay_dev_v1.jsonl
 cargo run -p kisanroute -- bakeoff --split data/splits/dev_v1.jsonl --replay results/replay_dev_v1.jsonl
+cargo run --release -p kisanroute -- experiment --split data/splits/test_v3.jsonl --out results/experiment_v3 --budget-inr 150
+cargo run --release -p kisanroute -- experiment --split data/splits/test_v3.jsonl --out results/experiment_v3 --budget-inr 150 --resume
 cargo run -p kisanroute -- kcc-eval --cases data/eval/kcc_safety_eval.jsonl --out results/kcc_safety_eval.json
 cargo run -p kisanroute -- fit-calibrated --split data/splits/dev_v2.jsonl --replay results/replay_dev_v2.jsonl
 cargo run -p kisanroute -- tune --split data/splits/dev_v1.jsonl --replay results/replay_dev_v1.jsonl

@@ -23,10 +23,16 @@ pub const DEV_NAME: &str = "dev_v1";
 pub const TEST_V2_NAME: &str = "test_v2";
 /// File stem of the fresh dev split.
 pub const DEV_V2_NAME: &str = "dev_v2";
+/// File stem of the fresh held-out test split.
+pub const TEST_V3_NAME: &str = "test_v3";
 /// Default test MCQs per route in v2 (3 routes → 180).
 pub const TEST_V2_PER_ROUTE: usize = 60;
 /// Default dev MCQs per route in v2 (3 routes → 240).
 pub const DEV_V2_PER_ROUTE: usize = 80;
+/// Fixed seed for the pre-registered test_v3 sample.
+pub const TEST_V3_SEED: u64 = 20261204;
+/// Target count per route for the pre-registered test_v3 sample.
+pub const TEST_V3_PER_ROUTE: usize = 67;
 
 /// Read the raw downloads and turn every usable row into a split candidate.
 ///
@@ -178,6 +184,105 @@ pub fn make_split_v2(
     println!("{DEV_V2_NAME}:\n{}", route_counts(&split.dev));
     println!("{TEST_V2_NAME}.jsonl sha256 {test_hash}");
     println!("{DEV_V2_NAME}.jsonl sha256 {dev_hash}");
+    Ok(())
+}
+
+/// Build `test_v3` from MCQs not present by id or normalized question text in
+/// any v1/v2 split. It uses equal route strata and a fixed, recorded seed.
+///
+/// # Errors
+/// Fails if a frozen split/hash is missing or changed, raw inputs are missing,
+/// or there are no eligible MCQs in any route.
+pub fn make_split_v3(raw_dir: &Path, splits_dir: &Path, seed: u64) -> anyhow::Result<()> {
+    let rows = candidates(raw_dir)?;
+    let mut ids = std::collections::HashSet::new();
+    let mut texts = std::collections::HashSet::new();
+    let mut source_hashes = std::collections::BTreeMap::new();
+    for name in [TEST_NAME, DEV_NAME, TEST_V2_NAME, DEV_V2_NAME] {
+        let path = splits_dir.join(format!("{name}.jsonl"));
+        let hash = crate::replay::verify_split(&path)?;
+        source_hashes.insert(name, hash);
+        let old: Vec<SplitRow> = read_jsonl(&path)?;
+        for row in old {
+            ids.insert(row.id);
+            texts.insert(text_key(&row.question));
+        }
+    }
+
+    let mut eligible_ids = std::collections::HashSet::new();
+    let mut eligible_texts = std::collections::HashSet::new();
+    let mut eligible = Vec::new();
+    for row in rows.into_iter().filter(|row| row.source == "bbk") {
+        let key = text_key(&row.question);
+        if ids.contains(&row.id)
+            || texts.contains(&key)
+            || !eligible_ids.insert(row.id.clone())
+            || !eligible_texts.insert(key)
+        {
+            continue;
+        }
+        eligible.push(row);
+    }
+    let per_route = kisanroute_core::route_split::ROUTES
+        .iter()
+        .map(|route| eligible.iter().filter(|row| row.route == *route).count())
+        .min()
+        .unwrap_or(0)
+        .min(TEST_V3_PER_ROUTE);
+    if per_route == 0 {
+        bail!("no eligible labelled MCQs remain in every route after excluding v1/v2");
+    }
+
+    let (split, notes) = route_split_fresh(
+        &eligible,
+        &std::collections::HashSet::new(),
+        &std::collections::HashSet::new(),
+        "bbk",
+        per_route,
+        0,
+        seed,
+    );
+    if !split.dev.is_empty() || split.test.len() != per_route * 3 {
+        bail!(
+            "test_v3 selection was not balanced: requested {per_route} per route, got {} rows",
+            split.test.len()
+        );
+    }
+    let hash = freeze(splits_dir, TEST_V3_NAME, &split.test, false)?;
+    let metadata = serde_json::json!({
+        "seed": seed,
+        "sampling": "sha256(seed|route|source|id), ascending, tie by id",
+        "source": "bbk",
+        "target_per_route": TEST_V3_PER_ROUTE,
+        "selected_per_route": per_route,
+        "n": split.test.len(),
+        "source_split_sha256": source_hashes,
+        "test_v3_sha256": hash,
+        "excluded_normalized_question_text_from": [
+            TEST_NAME, DEV_NAME, TEST_V2_NAME, DEV_V2_NAME
+        ],
+    });
+    let metadata_path = splits_dir.join(format!("{TEST_V3_NAME}.json"));
+    let serialized = format!("{}\n", serde_json::to_string_pretty(&metadata)?);
+    if metadata_path.exists() {
+        let existing = std::fs::read_to_string(&metadata_path)
+            .with_context(|| format!("reading {}", metadata_path.display()))?;
+        if existing != serialized {
+            bail!(
+                "{} is frozen and its metadata would change",
+                metadata_path.display()
+            );
+        }
+    } else {
+        std::fs::write(&metadata_path, serialized)
+            .with_context(|| format!("writing {}", metadata_path.display()))?;
+    }
+    for note in notes {
+        println!("note: {note}");
+    }
+    println!("seed {seed}");
+    println!("{}", route_counts(&split.test));
+    println!("{TEST_V3_NAME}.jsonl sha256 {hash}");
     Ok(())
 }
 

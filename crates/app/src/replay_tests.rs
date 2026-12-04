@@ -57,6 +57,8 @@ fn opts() -> ReplayOptions {
     ReplayOptions {
         pace_tokens: false,
         failure_backoff: Duration::ZERO,
+        budget_inr: None,
+        initial_spent_inr: 0.0,
     }
 }
 

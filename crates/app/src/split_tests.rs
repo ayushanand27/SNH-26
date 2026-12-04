@@ -1,6 +1,6 @@
 use std::io::Write as _;
 
-use kisanroute_core::route_split::{DEV_V1_SIZE, TEST_V1_SIZE};
+use kisanroute_core::route_split::{DEV_V1_SIZE, TEST_V1_SIZE, text_key};
 use pretty_assertions::assert_eq;
 
 use super::*;
@@ -33,6 +33,99 @@ fn raw_dir() -> tempfile::TempDir {
         }
     }
     dir
+}
+
+fn freeze_empty_v1_v2(dir: &Path) {
+    for name in [TEST_NAME, DEV_NAME, TEST_V2_NAME, DEV_V2_NAME] {
+        freeze(dir, name, &[], false).unwrap();
+    }
+}
+
+#[test]
+fn test_v3_is_balanced_non_overlapping_and_hash_checked() {
+    let raw = raw_dir();
+    let out = tempfile::tempdir().unwrap();
+    freeze_empty_v1_v2(out.path());
+
+    let overlapping = |id: &str, question: &str| SplitRow {
+        id: id.into(),
+        question: question.into(),
+        route: kisanroute_core::estimator::estimate(question).route,
+        gold: "B".into(),
+        source: "bbk".into(),
+        options: vec!["a".into(), "b".into(), "c".into(), "d".into()],
+    };
+    for (name, row) in [
+        (
+            TEST_NAME,
+            overlapping(
+                "bbk-0-0",
+                "  WHAT is the sowing time for wheat number 0-0?  ",
+            ),
+        ),
+        (
+            DEV_NAME,
+            overlapping(
+                "bbk-1-0",
+                "Leaves of my tomato are curling and yellow, what disease is it and how to manage case 1-0?",
+            ),
+        ),
+        (
+            TEST_V2_NAME,
+            overlapping(
+                "bbk-2-0",
+                "How much imidacloprid per acre should I spray on cotton for whitefly case 2-0?",
+            ),
+        ),
+    ] {
+        freeze(out.path(), name, &[row], true).unwrap();
+    }
+
+    make_split_v3(raw.path(), out.path(), TEST_V3_SEED).unwrap();
+    let path = out.path().join(format!("{TEST_V3_NAME}.jsonl"));
+    let selected: Vec<SplitRow> = read_jsonl(&path).unwrap();
+    let old_texts: std::collections::HashSet<String> =
+        [TEST_NAME, DEV_NAME, TEST_V2_NAME, DEV_V2_NAME]
+            .into_iter()
+            .flat_map(|name| {
+                read_jsonl::<SplitRow>(&out.path().join(format!("{name}.jsonl"))).unwrap()
+            })
+            .map(|row| text_key(&row.question))
+            .collect();
+
+    assert_eq!(selected.len(), 177);
+    for route in kisanroute_core::route_split::ROUTES {
+        assert_eq!(selected.iter().filter(|row| row.route == route).count(), 59);
+    }
+    assert!(
+        selected
+            .iter()
+            .all(|row| !old_texts.contains(&text_key(&row.question)))
+    );
+    assert_eq!(
+        std::fs::read_to_string(out.path().join(format!("{TEST_V3_NAME}.jsonl.sha256"))).unwrap(),
+        format!("{}  {TEST_V3_NAME}.jsonl\n", sha256_file(&path).unwrap())
+    );
+    let metadata: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(out.path().join(format!("{TEST_V3_NAME}.json"))).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(metadata["seed"], TEST_V3_SEED);
+    assert_eq!(metadata["selected_per_route"], 59);
+}
+
+#[test]
+fn test_v3_refuses_changed_frozen_split_hashes() {
+    let raw = raw_dir();
+    let out = tempfile::tempdir().unwrap();
+    freeze_empty_v1_v2(out.path());
+    std::fs::write(
+        out.path().join(format!("{TEST_V2_NAME}.jsonl")),
+        "changed\n",
+    )
+    .unwrap();
+    let error = make_split_v3(raw.path(), out.path(), TEST_V3_SEED).unwrap_err();
+    assert!(error.to_string().contains("sha256"), "{error}");
 }
 
 #[test]

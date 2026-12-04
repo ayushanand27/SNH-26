@@ -24,6 +24,8 @@ in their committed result files.
 - A `healthcheck` subcommand used by the container health check.
 - Local `check-dose`, `doctor`, and `init` commands; unified process exit
   codes; deterministic dose-gate property tests; and nightly fuzz targets.
+- A fresh, hash-checked test_v3 split and a pre-registered, resumable
+  router-versus-fixed-pipeline experiment harness.
 
 ### Changed
 
@@ -31,3 +33,4 @@ in their committed result files.
   execution trace.
 - Project documentation distinguishes live behavior from offline evaluation
   and records the router's measured limits.
+- Workspace version is 0.2.0.

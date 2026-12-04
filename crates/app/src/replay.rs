@@ -30,11 +30,14 @@
 //!   after [`MAX_FAILURES_IN_A_ROW`], which is what a spent daily cap looks like.
 
 use std::collections::{BTreeMap, HashSet};
+use std::fmt;
 use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{Context, bail};
 use kisanroute_core::bm25::{Bm25Index, Hit};
+use kisanroute_core::budget::worst_case_call_usd;
+use kisanroute_core::cost::{CallMeta, CallRecord, cost_usd};
 use kisanroute_core::data::sha256_file;
 use kisanroute_core::plan::{RETRIEVE_K, escalation_ladder, verifier_tier};
 use kisanroute_core::route_split::SplitRow;
@@ -101,6 +104,10 @@ pub struct ReplayOptions {
     pub pace_tokens: bool,
     /// Wait before retrying after a failed question.
     pub failure_backoff: Duration,
+    /// Optional whole-replay budget in INR, including `initial_spent_inr`.
+    pub budget_inr: Option<f64>,
+    /// Previously logged experiment spend, used when resuming.
+    pub initial_spent_inr: f64,
 }
 
 impl ReplayOptions {
@@ -109,6 +116,8 @@ impl ReplayOptions {
         Self {
             pace_tokens: true,
             failure_backoff: Duration::from_secs(15),
+            budget_inr: None,
+            initial_spent_inr: 0.0,
         }
     }
 }
@@ -126,9 +135,32 @@ pub struct ReplaySummary {
     pub failed: usize,
     /// True if the run stopped early after repeated failures.
     pub stopped_early: bool,
+    /// True when another call would exceed the configured total budget.
+    pub budget_stopped: bool,
+    /// Logged modeled spend accumulated during this invocation.
+    pub spent_inr: f64,
     /// Billed tokens per model over the whole output file: (in, out, reasoning reported).
     pub tokens: BTreeMap<String, (u64, u64, u64)>,
 }
+
+#[derive(Debug)]
+struct ReplayBudgetExceeded {
+    spent_inr: f64,
+    next_worst_inr: f64,
+    limit_inr: f64,
+}
+
+impl fmt::Display for ReplayBudgetExceeded {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "experiment budget reached: logged ₹{:.4} + next call worst case ₹{:.4} exceeds ₹{:.2}",
+            self.spent_inr, self.next_worst_inr, self.limit_inr
+        )
+    }
+}
+
+impl std::error::Error for ReplayBudgetExceeded {}
 
 /// Wait after a call so a model stays under `tokens_per_min`.
 ///
@@ -249,7 +281,7 @@ pub fn corpus_without(raw_dir: &Path, exclude: &HashSet<String>) -> anyhow::Resu
 pub const CORPUS_DOCS: usize = 20_000;
 
 /// The question text the models see: MCQs get their options and the answer-line rule.
-fn prompt_question(row: &SplitRow) -> String {
+pub fn prompt_question(row: &SplitRow) -> String {
     if row.options.is_empty() {
         return row.question.clone();
     }
@@ -280,22 +312,29 @@ impl Pacer {
     }
 }
 
+struct CallSpec<'a> {
+    qid: &'a str,
+    role: &'a str,
+    tier: &'a str,
+    messages: Vec<Message>,
+    max_tokens: u32,
+}
+
 /// One call on `tier`, recorded. Only the tier's own model counts.
 async fn record_call(
     ctx: &Ctx,
     pacer: &mut Pacer,
-    role: &str,
-    tier: &str,
-    messages: Vec<Message>,
-    max_tokens: u32,
+    budget: &mut ReplayBudget,
+    spec: CallSpec<'_>,
 ) -> anyhow::Result<ReplayCall> {
     let t = ctx
         .settings
-        .any_tier(tier)
-        .with_context(|| format!("tier {tier} is not in config.toml"))?;
+        .any_tier(spec.tier)
+        .with_context(|| format!("tier {} is not in config.toml", spec.tier))?;
     pacer.wait(&t.model).await;
-    let req = ChatRequest::new(t.model.clone(), messages, max_tokens, 0.0)
+    let req = ChatRequest::new(t.model.clone(), spec.messages, spec.max_tokens, 0.0)
         .with_reasoning_effort(REASONING_EFFORT);
+    budget.admit(ctx, &t.model, req.prompt_bytes(), spec.max_tokens)?;
     let served = ctx.backend.chat(&req).await?;
     let provider = match served.provider {
         Provider::Groq => "groq",
@@ -303,18 +342,41 @@ async fn record_call(
         Provider::OpenAi => "openai",
         Provider::Mock => "mock",
         Provider::Ollama => bail!(
-            "{tier} was answered by the Ollama fallback ({}), not {}; not recorded",
+            "{} was answered by the Ollama fallback ({}), not {}; not recorded",
+            spec.tier,
             served.model,
             t.model
         ),
     };
     let r = served.resp;
+    let usd = cost_usd(&ctx.settings, &served.model, r.tokens_in, r.tokens_out)?;
+    let inr = usd * ctx.settings.usd_to_inr;
+    budget.charge(inr);
+    if let Some(log) = &ctx.log {
+        let mut log = log
+            .lock()
+            .map_err(|_| anyhow::anyhow!("experiment call log lock was poisoned"))?;
+        log.append(&CallRecord::new(
+            &ctx.settings,
+            CallMeta {
+                run_id: ctx.run_id.clone(),
+                qid: spec.qid.to_string(),
+                tier: spec.tier.to_string(),
+                model: served.model.clone(),
+                node: spec.role.to_string(),
+                tokens_in: r.tokens_in,
+                tokens_out: r.tokens_out,
+                ms: r.ms,
+                cached: r.cached,
+            },
+        )?)?;
+    }
     if !r.cached {
         pacer.record(&t.model, r.tokens_in + r.tokens_out, t.tokens_per_min);
     }
     Ok(ReplayCall {
-        role: role.to_string(),
-        tier: tier.to_string(),
+        role: spec.role.to_string(),
+        tier: spec.tier.to_string(),
         model: served.model,
         provider: provider.to_string(),
         text: r.content,
@@ -324,6 +386,51 @@ async fn record_call(
         ms: r.ms,
         cached: r.cached,
     })
+}
+
+struct ReplayBudget {
+    limit_inr: Option<f64>,
+    spent_inr: f64,
+}
+
+impl ReplayBudget {
+    fn new(limit_inr: Option<f64>, spent_inr: f64) -> Self {
+        Self {
+            limit_inr,
+            spent_inr,
+        }
+    }
+
+    fn admit(
+        &self,
+        ctx: &Ctx,
+        model: &str,
+        prompt_bytes: u64,
+        max_tokens: u32,
+    ) -> anyhow::Result<()> {
+        let Some(limit) = self.limit_inr else {
+            return Ok(());
+        };
+        let next = worst_case_call_usd(&ctx.settings, model, prompt_bytes, max_tokens)?
+            * ctx.settings.usd_to_inr;
+        if !(next >= 0.0 && self.spent_inr + next <= limit) {
+            return Err(ReplayBudgetExceeded {
+                spent_inr: self.spent_inr,
+                next_worst_inr: next,
+                limit_inr: limit,
+            }
+            .into());
+        }
+        Ok(())
+    }
+
+    fn charge(&mut self, inr: f64) {
+        if inr.is_finite() && inr >= 0.0 {
+            self.spent_inr += inr;
+        } else {
+            self.spent_inr = f64::INFINITY;
+        }
+    }
 }
 
 /// Role name of an extra second-opinion answer: `answer_` + lower-case tier.
@@ -336,6 +443,7 @@ pub fn extra_role(tier: &str) -> String {
 async fn replay_one(
     ctx: &Ctx,
     pacer: &mut Pacer,
+    budget: &mut ReplayBudget,
     index: Option<&Bm25Index>,
     row: &SplitRow,
     split_sha: &str,
@@ -355,20 +463,28 @@ async fn replay_one(
         record_call(
             ctx,
             pacer,
-            "answer_t1",
-            &t1,
-            answer_messages(&question, &passages, None),
-            ANSWER_MAX_TOKENS,
+            budget,
+            CallSpec {
+                qid: &row.id,
+                role: "answer_t1",
+                tier: &t1,
+                messages: answer_messages(&question, &passages, None),
+                max_tokens: ANSWER_MAX_TOKENS,
+            },
         )
         .await?,
     );
     let t3_call = record_call(
         ctx,
         pacer,
-        "answer_t3",
-        &t3,
-        answer_messages(&question, &passages, None),
-        ANSWER_MAX_TOKENS,
+        budget,
+        CallSpec {
+            qid: &row.id,
+            role: "answer_t3",
+            tier: &t3,
+            messages: answer_messages(&question, &passages, None),
+            max_tokens: ANSWER_MAX_TOKENS,
+        },
     )
     .await?;
     let t3_text = t3_call.text.trim().to_string();
@@ -377,10 +493,14 @@ async fn replay_one(
         record_call(
             ctx,
             pacer,
-            "verify",
-            &checker,
-            judge_messages(&question, &t3_text),
-            JUDGE_MAX_TOKENS,
+            budget,
+            CallSpec {
+                qid: &row.id,
+                role: "verify",
+                tier: &checker,
+                messages: judge_messages(&question, &t3_text),
+                max_tokens: JUDGE_MAX_TOKENS,
+            },
         )
         .await?,
     );
@@ -389,10 +509,14 @@ async fn replay_one(
             record_call(
                 ctx,
                 pacer,
-                &extra_role(tier),
-                tier,
-                answer_messages(&question, &passages, None),
-                ANSWER_MAX_TOKENS,
+                budget,
+                CallSpec {
+                    qid: &row.id,
+                    role: &extra_role(tier),
+                    tier,
+                    messages: answer_messages(&question, &passages, None),
+                    max_tokens: ANSWER_MAX_TOKENS,
+                },
             )
             .await?,
         );
@@ -442,6 +566,7 @@ pub async fn replay(
         skipped: rows.iter().filter(|r| done.contains(&r.id)).count(),
         ..ReplaySummary::default()
     };
+    let mut budget = ReplayBudget::new(opts.budget_inr, opts.initial_spent_inr);
     let mut pacer = Pacer {
         on: opts.pace_tokens,
         next: BTreeMap::new(),
@@ -449,7 +574,7 @@ pub async fn replay(
     let mut in_a_row = 0u32;
     let mut written_rows = done_rows;
     for row in rows.iter().filter(|r| !done.contains(&r.id)) {
-        match replay_one(ctx, &mut pacer, index, row, &split_sha, extra).await {
+        match replay_one(ctx, &mut pacer, &mut budget, index, row, &split_sha, extra).await {
             Ok(rec) => {
                 let mut line = serde_json::to_string(&rec)?;
                 line.push('\n');
@@ -476,6 +601,10 @@ pub async fn replay(
                 );
             }
             Err(e) => {
+                if e.downcast_ref::<ReplayBudgetExceeded>().is_some() {
+                    summary.budget_stopped = true;
+                    break;
+                }
                 summary.failed += 1;
                 in_a_row += 1;
                 tracing::warn!(id = %row.id, error = %e, "question failed; a resume retries it");
@@ -495,6 +624,7 @@ pub async fn replay(
             e.2 += c.tokens_reasoning.unwrap_or(0);
         }
     }
+    summary.spent_inr = budget.spent_inr;
     Ok(summary)
 }
 

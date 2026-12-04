@@ -309,7 +309,7 @@ impl Ctx {
         if let Some(log) = &self.log
             && matches!(
                 served.provider,
-                Provider::Groq | Provider::DeepSeek | Provider::OpenAi
+                Provider::Groq | Provider::DeepSeek | Provider::OpenAi | Provider::Mock
             )
         {
             let rec = CallRecord::new(
@@ -326,9 +326,10 @@ impl Ctx {
                     cached: r.cached,
                 },
             )?;
-            if let Ok(mut l) = log.lock() {
-                l.append(&rec)?;
-            }
+            let mut l = log
+                .lock()
+                .map_err(|_| anyhow::anyhow!("call log lock was poisoned"))?;
+            l.append(&rec)?;
         }
         Ok(Call {
             content: r.content.trim().to_string(),
@@ -608,6 +609,24 @@ pub async fn run_policy(
     let plan = plan.unwrap_or_else(|| plan_for(&est, &ctx.settings));
     kcc_if_no_provider(res, question, "calibrated", est, plan, started)
         .map(|t| with_budget(t, &ctx.settings))
+}
+
+/// Run the shipped router on a formatted MCQ prompt while routing from the
+/// original question text, which is how split route labels are defined.
+///
+/// # Errors
+/// As [`run`].
+pub async fn run_shipped_with_routing_question(
+    ctx: &Ctx,
+    prompt_question: &str,
+    routing_question: &str,
+) -> anyhow::Result<Trace> {
+    let started = Instant::now();
+    let est = estimate(routing_question);
+    let plan = plan_for(&est, &ctx.settings);
+    let res = run_plan(ctx, prompt_question, est.clone(), plan.clone(), "routed").await;
+    kcc_if_no_provider(res, prompt_question, "routed", est, plan, started)
+        .map(|trace| with_budget(trace, &ctx.settings))
 }
 
 /// `run_audio` with the routed text answered under `policy`.

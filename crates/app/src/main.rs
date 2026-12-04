@@ -32,6 +32,7 @@ mod calibrated;
 mod capabilities;
 mod demo;
 mod executor;
+mod experiment;
 mod freeform;
 mod kcc_eval;
 mod mcq;
@@ -207,6 +208,8 @@ enum Cmd {
         #[arg(long)]
         force: bool,
     },
+    /// Freeze the pre-registered, held-out test_v3 sample from fresh BBK MCQs.
+    MakeSplitV3,
     /// Record T1, T3 and verify calls for every question of a frozen split.
     Replay {
         /// Split file; its `.sha256` must sit beside it and match.
@@ -237,6 +240,21 @@ enum Cmd {
         /// Replay recorded on `--fit-split`.
         #[arg(long, requires = "fit_split")]
         fit_replay: Option<PathBuf>,
+    },
+    /// Run the pre-registered test_v3 comparison using live providers.
+    Experiment {
+        /// Frozen held-out MCQ split.
+        #[arg(long, default_value = "data/splits/test_v3.jsonl")]
+        split: PathBuf,
+        /// Directory for resumable journals and completed reports.
+        #[arg(long, default_value = "results/experiment_v3")]
+        out: PathBuf,
+        /// Maximum modeled spend for the whole run, in INR.
+        #[arg(long, default_value_t = 150.0)]
+        budget_inr: f64,
+        /// Resume completed questions from the call and arm journals.
+        #[arg(long)]
+        resume: bool,
     },
     /// Offline scripted safety eval on the KCC-style cases: unsafe doses
     /// shown, INR and ms per query for shipped, calibrated and fixed T3.
@@ -391,8 +409,10 @@ fn error_context(cmd: &Cmd) -> ErrorContext {
         Cmd::Prep { .. }
         | Cmd::MakeSplit { .. }
         | Cmd::MakeSplitV2 { .. }
+        | Cmd::MakeSplitV3
         | Cmd::Replay { .. }
         | Cmd::Bakeoff { .. }
+        | Cmd::Experiment { .. }
         | Cmd::KccEval { .. }
         | Cmd::FitCalibrated { .. }
         | Cmd::Tune { .. }
@@ -658,6 +678,11 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             seed.unwrap_or(ctx.settings.seed),
             force,
         )?,
+        Cmd::MakeSplitV3 => split::make_split_v3(
+            &ctx.settings.paths.raw_dir,
+            &ctx.settings.paths.splits_dir,
+            split::TEST_V3_SEED,
+        )?,
         Cmd::Replay { split, out, extra } => run_replay(&ctx, &split, &out, &extra).await?,
         Cmd::Bakeoff {
             split,
@@ -672,6 +697,14 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             search,
             fit_split.as_deref().zip(fit_replay.as_deref()),
         )?,
+        Cmd::Experiment {
+            split,
+            out,
+            budget_inr,
+            resume,
+        } => {
+            experiment::run_cli(&mut ctx, &split, &out, budget_inr, resume).await?;
+        }
         Cmd::KccEval { cases, out } => {
             // Scripted, offline and deterministic: no network, no call log,
             // no retrieval corpus (so prompts, tokens and INR never drift).
@@ -1232,7 +1265,7 @@ fn read_image(path: &Path) -> anyhow::Result<ImageClip> {
 fn needs_safety_tables(cmd: &Cmd) -> bool {
     matches!(
         cmd,
-        Cmd::Ask { .. } | Cmd::Serve { .. } | Cmd::KccEval { .. }
+        Cmd::Ask { .. } | Cmd::Serve { .. } | Cmd::KccEval { .. } | Cmd::Experiment { .. }
     )
 }
 

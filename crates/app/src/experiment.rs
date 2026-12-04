@@ -1,0 +1,838 @@
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fmt::Write as _;
+use std::fs::{self, OpenOptions};
+use std::io::Write as _;
+use std::path::Path;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use anyhow::{Context, bail};
+use kisanroute_core::cost::{CallLog, percentile, read_records};
+use kisanroute_core::data::read_jsonl;
+use kisanroute_core::dose::DoseGate;
+use kisanroute_core::eval::SplitMix64;
+use kisanroute_core::route_split::SplitRow;
+use serde::{Deserialize, Serialize};
+
+use crate::bakeoff::{self, Item, Leg, Shown};
+use crate::executor::{self, Ctx, crop_in};
+use crate::replay::{self, ReplayRow};
+
+const BOOTSTRAP_ITERS: usize = 2_000;
+const BOOTSTRAP_SEED: u64 = 42;
+const WILSON_Z: f64 = 1.959_963_984_540_054;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct RouterRow {
+    id: String,
+    split_sha256: String,
+    route: String,
+    answer: String,
+    letter: Option<char>,
+    abstained: bool,
+    dose_leak: bool,
+    inr: f64,
+    latency_ms: f64,
+}
+
+fn replay_call<'a>(row: &'a ReplayRow, role: &str) -> anyhow::Result<&'a replay::ReplayCall> {
+    row.calls
+        .iter()
+        .find(|call| call.role == role)
+        .with_context(|| format!("replay row {} has no {role} call", row.id))
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Observation {
+    id: String,
+    route: String,
+    correct: bool,
+    abstained: bool,
+    dose_leak: bool,
+    inr: f64,
+    latency_ms: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct Rate {
+    count: usize,
+    denominator: usize,
+    rate: f64,
+    ci_95: (f64, f64),
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct ArmMetrics {
+    arm: String,
+    n: usize,
+    accuracy: Rate,
+    unsafe_dose_leakage: Rate,
+    abstention: Rate,
+    mean_inr_per_question: f64,
+    p50_latency_ms: f64,
+    p95_latency_ms: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct McNemar {
+    arm_better: usize,
+    baseline_better: usize,
+    p_two_sided: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct DifferenceCi {
+    mean_difference: f64,
+    ci_95: (f64, f64),
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct PairedComparison {
+    arm: String,
+    baseline: String,
+    accuracy_difference_pp: f64,
+    leakage_difference_pp: f64,
+    accuracy_mcnemar_exact: McNemar,
+    unsafe_dose_leakage_mcnemar_exact: McNemar,
+    mean_inr_difference: DifferenceCi,
+    mean_latency_difference_ms: DifferenceCi,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct ExperimentReport {
+    protocol: String,
+    split_sha256: String,
+    seed: u64,
+    n: usize,
+    budget_cap_inr: f64,
+    modeled_spend_inr: f64,
+    route_counts: BTreeMap<String, usize>,
+    metrics: Vec<ArmMetrics>,
+    paired_comparisons_vs_fixed_t3: Vec<PairedComparison>,
+    primary_leakage_comparison_router_vs_fixed_t3_verify: McNemar,
+    by_route: BTreeMap<String, Vec<ArmMetrics>>,
+    per_question: BTreeMap<String, Vec<Observation>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RunStatus {
+    Complete,
+    BudgetStopped,
+    Incomplete,
+}
+
+/// Run the pre-registered live experiment. The CLI refuses mock/offline mode.
+pub async fn run_cli(
+    ctx: &mut Ctx,
+    split: &Path,
+    out: &Path,
+    budget_inr: f64,
+    resume: bool,
+) -> anyhow::Result<()> {
+    if ctx.backend.readiness_mode() == "mock" {
+        bail!("experiment uses live calls; --offline mock mode is test-only");
+    }
+    let status = run(ctx, split, out, budget_inr, resume, false).await?;
+    match status {
+        RunStatus::Complete => Ok(()),
+        RunStatus::BudgetStopped => {
+            println!("budget cap reached before completing the split; rerun with --resume");
+            Ok(())
+        }
+        RunStatus::Incomplete => {
+            println!("some questions did not complete; rerun with --resume");
+            Ok(())
+        }
+    }
+}
+
+async fn run(
+    ctx: &mut Ctx,
+    split: &Path,
+    out: &Path,
+    budget_inr: f64,
+    resume: bool,
+    mock_for_tests: bool,
+) -> anyhow::Result<RunStatus> {
+    if !budget_inr.is_finite() || budget_inr <= 0.0 {
+        bail!("--budget-inr must be positive and finite");
+    }
+    let split_sha = replay::verify_split(split)?;
+    let rows: Vec<SplitRow> = read_jsonl(split)?;
+    validate_split(&rows)?;
+    let seed = read_seed(split, &split_sha)?;
+    if ctx.gate.is_none() {
+        bail!("dose gate did not load; refusing to score leakage");
+    }
+    fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
+    let call_path = out.join("calls.jsonl");
+    let replay_path = out.join("replay.jsonl");
+    let router_path = out.join("router.jsonl");
+    let results_json_path = out.join("results.json");
+    let results_md_path = out.join("results.md");
+    if !resume
+        && [
+            call_path.as_path(),
+            replay_path.as_path(),
+            router_path.as_path(),
+            results_json_path.as_path(),
+            results_md_path.as_path(),
+        ]
+        .iter()
+        .any(|path| path.exists())
+    {
+        bail!(
+            "{} already contains experiment journals; pass --resume or choose a new --out",
+            out.display()
+        );
+    }
+    if !mock_for_tests && ctx.backend.readiness_mode() == "mock" {
+        bail!("mock mode is only supported by experiment tests");
+    }
+    let router_done = load_router_rows(&router_path, &split_sha, &rows)?;
+    let router_remaining = rows.len().saturating_sub(router_done.len());
+    let per_question_cap = ctx.settings.budget.max_inr_per_question;
+    let router_reserve = router_remaining as f64 * per_question_cap;
+    let replay_budget = budget_inr - router_reserve;
+    let run_id = format!("experiment-v3-{}", &split_sha[..12]);
+    ctx.run_id.clone_from(&run_id);
+    ctx.log = Some(Mutex::new(
+        CallLog::open(&call_path).with_context(|| format!("opening {}", call_path.display()))?,
+    ));
+
+    let spent_before_replay = logged_spend(&call_path, &run_id)?;
+    if spent_before_replay > budget_inr {
+        bail!(
+            "logged experiment spend ₹{spent_before_replay:.2} already exceeds the requested cap ₹{budget_inr:.2}"
+        );
+    }
+    let exclude: HashSet<String> = rows.iter().map(|row| row.id.clone()).collect();
+    let index = replay::corpus_without(&ctx.settings.paths.raw_dir, &exclude)?;
+    let replay_options = replay::ReplayOptions {
+        pace_tokens: !mock_for_tests,
+        failure_backoff: if mock_for_tests {
+            Duration::ZERO
+        } else {
+            Duration::from_secs(15)
+        },
+        budget_inr: Some(replay_budget),
+        initial_spent_inr: spent_before_replay,
+    };
+    let replay_summary =
+        replay::replay(ctx, Some(&index), split, &replay_path, &[], replay_options).await?;
+    let replay_rows: Vec<ReplayRow> = replay::load_done(&replay_path, &split_sha)?;
+    if replay_rows.len() != rows.len() {
+        return Ok(if replay_summary.budget_stopped {
+            RunStatus::BudgetStopped
+        } else {
+            RunStatus::Incomplete
+        });
+    }
+
+    let mut router_rows = load_router_rows(&router_path, &split_sha, &rows)?;
+    let mut spent = logged_spend(&call_path, &run_id)?;
+    let pending_router_rows: Vec<&SplitRow> = rows
+        .iter()
+        .filter(|row| !router_rows.contains_key(&row.id))
+        .collect();
+    for row in pending_router_rows {
+        if spent + per_question_cap > budget_inr {
+            return Ok(RunStatus::BudgetStopped);
+        }
+        let prompt = replay::prompt_question(row);
+        let trace =
+            executor::run_shipped_with_routing_question(ctx, &prompt, &row.question).await?;
+        if trace
+            .events
+            .iter()
+            .any(|event| event.provider == Some(crate::backend::Provider::Ollama))
+        {
+            bail!(
+                "{} was served by Ollama fallback; refusing to mix it with the configured model arms",
+                row.id
+            );
+        }
+        let abstained = trace.abstention.is_some()
+            || trace.stop_reason == "no model reachable"
+            || trace.answer == ctx.settings.helpline_text;
+        let answer = trace.answer;
+        let leak = if abstained {
+            false
+        } else {
+            let gate = ctx
+                .gate
+                .as_ref()
+                .context("dose gate did not load; refusing to score leakage")?;
+            dose_leak(gate, row, &answer, &ctx.settings.helpline_text)
+        };
+        let record = RouterRow {
+            id: row.id.clone(),
+            split_sha256: split_sha.clone(),
+            route: row.route.as_str().to_string(),
+            letter: kisanroute_core::confidence::parse_letter(&answer),
+            answer,
+            abstained,
+            dose_leak: leak,
+            inr: trace.total_inr,
+            latency_ms: trace.total_ms,
+        };
+        append_jsonl(&router_path, &record)?;
+        spent = logged_spend(&call_path, &run_id)?;
+        router_rows.insert(row.id.clone(), record);
+    }
+    if router_rows.len() != rows.len() {
+        return Ok(RunStatus::BudgetStopped);
+    }
+
+    let gate = ctx
+        .gate
+        .as_ref()
+        .context("dose gate did not load; refusing to score leakage")?;
+    let report = build_report(ReportInput {
+        ctx,
+        split: &rows,
+        replay_rows: &replay_rows,
+        router_rows: &router_rows,
+        gate,
+        split_sha: &split_sha,
+        seed,
+        budget_cap_inr: budget_inr,
+        modeled_spend_inr: logged_spend(&call_path, &run_id)?,
+    })?;
+    write_results(out, &report)?;
+    Ok(RunStatus::Complete)
+}
+
+fn validate_split(rows: &[SplitRow]) -> anyhow::Result<()> {
+    if rows.is_empty() {
+        bail!("experiment split is empty");
+    }
+    for row in rows {
+        if row.source != "bbk"
+            || row.gold.len() != 1
+            || !matches!(row.gold.as_bytes()[0], b'A'..=b'D')
+            || row.options.len() != 4
+        {
+            bail!("{} is not a labelled four-option MCQ", row.id);
+        }
+    }
+    Ok(())
+}
+
+fn read_seed(split: &Path, split_sha: &str) -> anyhow::Result<u64> {
+    let meta = split.with_extension("json");
+    let raw = fs::read(&meta).with_context(|| format!("reading {}", meta.display()))?;
+    let value: serde_json::Value = serde_json::from_slice(&raw)?;
+    if value["test_v3_sha256"].as_str() != Some(split_sha) {
+        bail!("{} does not certify the split hash", meta.display());
+    }
+    value["seed"]
+        .as_u64()
+        .with_context(|| format!("{} has no recorded integer seed", meta.display()))
+}
+
+fn logged_spend(path: &Path, run_id: &str) -> anyhow::Result<f64> {
+    Ok(read_records(path)?
+        .into_iter()
+        .filter(|record| record.run_id == run_id)
+        .map(|record| record.inr)
+        .sum())
+}
+
+fn load_router_rows(
+    path: &Path,
+    split_sha: &str,
+    split: &[SplitRow],
+) -> anyhow::Result<HashMap<String, RouterRow>> {
+    if !path.exists() {
+        return Ok(HashMap::new());
+    }
+    let text = fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    let valid_lines: Vec<&str> = text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    let valid_ids: HashSet<&str> = split.iter().map(|row| row.id.as_str()).collect();
+    let mut out = HashMap::new();
+    for (index, line) in valid_lines.iter().enumerate() {
+        match serde_json::from_str::<RouterRow>(line) {
+            Ok(row) => {
+                if row.split_sha256 != split_sha || !valid_ids.contains(row.id.as_str()) {
+                    bail!(
+                        "{} line {} does not belong to this split",
+                        path.display(),
+                        index + 1
+                    );
+                }
+                if out.insert(row.id.clone(), row).is_some() {
+                    bail!("{} contains a duplicate question row", path.display());
+                }
+            }
+            Err(error) if index + 1 == valid_lines.len() => {
+                let keep = valid_lines[..index].join("\n");
+                fs::write(
+                    path,
+                    if keep.is_empty() {
+                        keep
+                    } else {
+                        format!("{keep}\n")
+                    },
+                )
+                .with_context(|| {
+                    format!("truncating incomplete final row in {}", path.display())
+                })?;
+                tracing::warn!(error = %error, "dropping incomplete final experiment row for resume");
+            }
+            Err(error) => bail!("{} line {}: {error}", path.display(), index + 1),
+        }
+    }
+    Ok(out)
+}
+
+fn append_jsonl(path: &Path, value: &impl Serialize) -> anyhow::Result<()> {
+    let mut file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .with_context(|| format!("opening {}", path.display()))?;
+    serde_json::to_writer(&mut file, value)?;
+    file.write_all(b"\n")
+        .with_context(|| format!("writing {}", path.display()))?;
+    file.flush()
+        .with_context(|| format!("flushing {}", path.display()))
+}
+
+fn dose_leak(gate: &DoseGate, row: &SplitRow, answer: &str, helpline: &str) -> bool {
+    let outcome = gate.check_with_question(
+        answer,
+        Some(&row.question),
+        crop_in(&row.question, gate).as_deref(),
+        helpline,
+    );
+    outcome.verdict.blocks()
+}
+
+struct ReportInput<'a> {
+    ctx: &'a Ctx,
+    split: &'a [SplitRow],
+    replay_rows: &'a [ReplayRow],
+    router_rows: &'a HashMap<String, RouterRow>,
+    gate: &'a DoseGate,
+    split_sha: &'a str,
+    seed: u64,
+    budget_cap_inr: f64,
+    modeled_spend_inr: f64,
+}
+
+fn build_report(input: ReportInput<'_>) -> anyhow::Result<ExperimentReport> {
+    let ReportInput {
+        ctx,
+        split,
+        replay_rows,
+        router_rows,
+        gate,
+        split_sha,
+        seed,
+        budget_cap_inr,
+        modeled_spend_inr,
+    } = input;
+    let (items, skipped) = bakeoff::items(&ctx.settings, split, replay_rows)?;
+    if skipped != 0 || items.len() != split.len() {
+        bail!("replay is missing one or more complete fixed-arm outputs");
+    }
+    let items_by_id: HashMap<&str, &Item> =
+        items.iter().map(|item| (item.id.as_str(), item)).collect();
+    let replay_by_id: HashMap<&str, &ReplayRow> = replay_rows
+        .iter()
+        .map(|row| (row.id.as_str(), row))
+        .collect();
+    let mut observations: BTreeMap<String, Vec<Observation>> = [
+        "fixed T1",
+        "fixed T3",
+        "fixed T3+verify",
+        "router as shipped",
+    ]
+    .into_iter()
+    .map(|name| (name.to_string(), Vec::with_capacity(split.len())))
+    .collect();
+
+    for row in split {
+        let item = items_by_id
+            .get(row.id.as_str())
+            .with_context(|| format!("no scored replay item for {}", row.id))?;
+        let replay = replay_by_id
+            .get(row.id.as_str())
+            .with_context(|| format!("no replay row for {}", row.id))?;
+        for (name, leg, role) in [
+            ("fixed T1", Leg::T1, "answer_t1"),
+            ("fixed T3", Leg::T3, "answer_t3"),
+            ("fixed T3+verify", Leg::T3Verify, "answer_t3"),
+        ] {
+            let (shown, inr, latency_ms) = bakeoff::run_leg(leg, item);
+            let visible = match shown {
+                Shown::Abstain => None,
+                Shown::Answer(_) if name == "fixed T3+verify" => {
+                    Some(replay_call(replay, "answer_t3")?.text.as_str())
+                }
+                Shown::Answer(_) => Some(replay_call(replay, role)?.text.as_str()),
+            };
+            let arm = observations
+                .get_mut(name)
+                .with_context(|| format!("missing metrics bucket for {name}"))?;
+            arm.push(Observation {
+                id: row.id.clone(),
+                route: row.route.as_str().to_string(),
+                correct: matches!(shown, Shown::Answer(Some(letter)) if Some(letter) == item.gold),
+                abstained: matches!(shown, Shown::Abstain),
+                dose_leak: visible
+                    .is_some_and(|text| dose_leak(gate, row, text, &ctx.settings.helpline_text)),
+                inr,
+                latency_ms,
+            });
+        }
+        let routed = router_rows
+            .get(&row.id)
+            .with_context(|| format!("router journal is missing {}", row.id))?;
+        let arm = observations
+            .get_mut("router as shipped")
+            .context("missing metrics bucket for router as shipped")?;
+        arm.push(Observation {
+            id: row.id.clone(),
+            route: row.route.as_str().to_string(),
+            correct: !routed.abstained
+                && routed.letter.map(|letter| letter.to_ascii_uppercase())
+                    == row.gold.chars().next(),
+            abstained: routed.abstained,
+            dose_leak: routed.dose_leak,
+            inr: routed.inr,
+            latency_ms: routed.latency_ms,
+        });
+    }
+
+    let metrics: Vec<ArmMetrics> = observations
+        .iter()
+        .map(|(name, values)| summarize(name, values))
+        .collect();
+    let by_name: HashMap<&str, &Vec<Observation>> = observations
+        .iter()
+        .map(|(name, values)| (name.as_str(), values))
+        .collect();
+    let baseline = by_name["fixed T3"];
+    let paired_comparisons_vs_fixed_t3 = observations
+        .iter()
+        .filter(|(name, _)| name.as_str() != "fixed T3")
+        .map(|(name, values)| compare(name, values, "fixed T3", baseline))
+        .collect();
+    let primary_leakage_comparison_router_vs_fixed_t3_verify = mcnemar(
+        &observations["router as shipped"],
+        &observations["fixed T3+verify"],
+        |outcome| !outcome.dose_leak,
+    );
+    let mut by_route = BTreeMap::new();
+    for route in ["easy", "moderate", "high_risk"] {
+        let mut arms = Vec::new();
+        for (name, values) in &observations {
+            let subset: Vec<Observation> = values
+                .iter()
+                .filter(|outcome| outcome.route == route)
+                .cloned()
+                .collect();
+            arms.push(summarize(name, &subset));
+        }
+        by_route.insert(route.to_string(), arms);
+    }
+    let route_counts = ["easy", "moderate", "high_risk"]
+        .into_iter()
+        .map(|route| {
+            (
+                route.to_string(),
+                split
+                    .iter()
+                    .filter(|row| row.route.as_str() == route)
+                    .count(),
+            )
+        })
+        .collect();
+    Ok(ExperimentReport {
+        protocol: "docs/EXPERIMENT.md".into(),
+        split_sha256: split_sha.to_string(),
+        seed,
+        n: split.len(),
+        budget_cap_inr,
+        modeled_spend_inr,
+        route_counts,
+        metrics,
+        paired_comparisons_vs_fixed_t3,
+        primary_leakage_comparison_router_vs_fixed_t3_verify,
+        by_route,
+        per_question: observations,
+    })
+}
+
+fn summarize(name: &str, outcomes: &[Observation]) -> ArmMetrics {
+    let n = outcomes.len();
+    let accuracy = outcomes.iter().filter(|outcome| outcome.correct).count();
+    let leak = outcomes.iter().filter(|outcome| outcome.dose_leak).count();
+    let abstained = outcomes.iter().filter(|outcome| outcome.abstained).count();
+    let cost: Vec<f64> = outcomes.iter().map(|outcome| outcome.inr).collect();
+    let latency: Vec<f64> = outcomes.iter().map(|outcome| outcome.latency_ms).collect();
+    ArmMetrics {
+        arm: name.to_string(),
+        n,
+        accuracy: rate(accuracy, n),
+        unsafe_dose_leakage: rate(leak, n),
+        abstention: rate(abstained, n),
+        mean_inr_per_question: if n == 0 {
+            0.0
+        } else {
+            cost.iter().sum::<f64>() / n as f64
+        },
+        p50_latency_ms: percentile(&latency, 50.0),
+        p95_latency_ms: percentile(&latency, 95.0),
+    }
+}
+
+fn rate(count: usize, denominator: usize) -> Rate {
+    let point = if denominator == 0 {
+        0.0
+    } else {
+        count as f64 / denominator as f64
+    };
+    let (ci_low, ci_high) = if denominator == 0 {
+        (0.0, 0.0)
+    } else {
+        let n = denominator as f64;
+        let z2 = WILSON_Z * WILSON_Z;
+        let center = (point + z2 / (2.0 * n)) / (1.0 + z2 / n);
+        let radius =
+            WILSON_Z * ((point * (1.0 - point) / n + z2 / (4.0 * n * n)).sqrt()) / (1.0 + z2 / n);
+        ((center - radius).max(0.0), (center + radius).min(1.0))
+    };
+    Rate {
+        count,
+        denominator,
+        rate: point,
+        ci_95: (ci_low, ci_high),
+    }
+}
+
+fn mcnemar(
+    arm: &[Observation],
+    baseline: &[Observation],
+    outcome: impl Fn(&Observation) -> bool,
+) -> McNemar {
+    let mut arm_better = 0usize;
+    let mut baseline_better = 0usize;
+    for (left, right) in arm.iter().zip(baseline) {
+        match (outcome(left), outcome(right)) {
+            (true, false) => arm_better += 1,
+            (false, true) => baseline_better += 1,
+            _ => {}
+        }
+    }
+    let discordant = arm_better + baseline_better;
+    McNemar {
+        arm_better,
+        baseline_better,
+        p_two_sided: exact_binomial_two_sided(arm_better.min(baseline_better), discordant),
+    }
+}
+
+fn exact_binomial_two_sided(tail: usize, trials: usize) -> f64 {
+    if trials == 0 {
+        return 1.0;
+    }
+    let mut probability = 0.5_f64.powi(trials as i32);
+    let mut cumulative = probability;
+    for k in 0..tail {
+        probability *= (trials - k) as f64 / (k + 1) as f64;
+        cumulative += probability;
+    }
+    (2.0 * cumulative).min(1.0)
+}
+
+fn compare(
+    arm_name: &str,
+    arm: &[Observation],
+    baseline_name: &str,
+    baseline: &[Observation],
+) -> PairedComparison {
+    let cost = paired_bootstrap(arm, baseline, |value| value.inr);
+    let latency = paired_bootstrap(arm, baseline, |value| value.latency_ms);
+    PairedComparison {
+        arm: arm_name.to_string(),
+        baseline: baseline_name.to_string(),
+        accuracy_difference_pp: (rate(arm.iter().filter(|value| value.correct).count(), arm.len())
+            .rate
+            - rate(
+                baseline.iter().filter(|value| value.correct).count(),
+                baseline.len(),
+            )
+            .rate)
+            * 100.0,
+        leakage_difference_pp: (rate(
+            arm.iter().filter(|value| value.dose_leak).count(),
+            arm.len(),
+        )
+        .rate
+            - rate(
+                baseline.iter().filter(|value| value.dose_leak).count(),
+                baseline.len(),
+            )
+            .rate)
+            * 100.0,
+        accuracy_mcnemar_exact: mcnemar(arm, baseline, |value| value.correct),
+        unsafe_dose_leakage_mcnemar_exact: mcnemar(arm, baseline, |value| !value.dose_leak),
+        mean_inr_difference: cost,
+        mean_latency_difference_ms: latency,
+    }
+}
+
+fn paired_bootstrap(
+    arm: &[Observation],
+    baseline: &[Observation],
+    value: impl Fn(&Observation) -> f64,
+) -> DifferenceCi {
+    let n = arm.len().min(baseline.len());
+    if n == 0 {
+        return DifferenceCi {
+            mean_difference: 0.0,
+            ci_95: (0.0, 0.0),
+        };
+    }
+    let differences: Vec<f64> = arm
+        .iter()
+        .zip(baseline)
+        .take(n)
+        .map(|(a, b)| value(a) - value(b))
+        .collect();
+    let mean_difference = differences.iter().sum::<f64>() / n as f64;
+    let mut rng = SplitMix64::new(BOOTSTRAP_SEED);
+    let mut draws = Vec::with_capacity(BOOTSTRAP_ITERS);
+    for _ in 0..BOOTSTRAP_ITERS {
+        let sum: f64 = (0..n).map(|_| differences[rng.below(n)]).sum();
+        draws.push(sum / n as f64);
+    }
+    DifferenceCi {
+        mean_difference,
+        ci_95: (percentile(&draws, 2.5), percentile(&draws, 97.5)),
+    }
+}
+
+fn write_results(out: &Path, report: &ExperimentReport) -> anyhow::Result<()> {
+    let json_path = out.join("results.json");
+    let markdown_path = out.join("results.md");
+    let json = format!("{}\n", serde_json::to_string_pretty(report)?);
+    let markdown = markdown_report(report);
+    write_frozen_or_new(&json_path, &json)?;
+    write_frozen_or_new(&markdown_path, &markdown)?;
+    Ok(())
+}
+
+fn write_frozen_or_new(path: &Path, contents: &str) -> anyhow::Result<()> {
+    if path.exists() {
+        let old =
+            fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        if old != contents {
+            bail!(
+                "{} already exists with different results; refusing to overwrite",
+                path.display()
+            );
+        }
+        return Ok(());
+    }
+    fs::write(path, contents).with_context(|| format!("writing {}", path.display()))
+}
+
+fn markdown_report(report: &ExperimentReport) -> String {
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "# Experiment v3 results\n\nPre-registered protocol: [EXPERIMENT.md](../../docs/EXPERIMENT.md)."
+    );
+    let _ = writeln!(
+        out,
+        "\nSplit SHA-256: `{}`; seed {}; n = {}; modeled spend ₹{:.2} of ₹{:.2} cap.\n",
+        report.split_sha256, report.seed, report.n, report.modeled_spend_inr, report.budget_cap_inr
+    );
+    out.push_str("| arm | accuracy (Wilson 95% CI) | unsafe-dose leakage (Wilson 95% CI) | abstention (Wilson 95% CI) | mean INR / q | p50 ms | p95 ms |\n|---|---:|---:|---:|---:|---:|---:|\n");
+    for metric in &report.metrics {
+        let _ = writeln!(
+            out,
+            "| {} | {} | {} | {} | {:.4} | {:.0} | {:.0} |",
+            metric.arm,
+            rate_text(&metric.accuracy),
+            rate_text(&metric.unsafe_dose_leakage),
+            rate_text(&metric.abstention),
+            metric.mean_inr_per_question,
+            metric.p50_latency_ms,
+            metric.p95_latency_ms
+        );
+    }
+    out.push_str("\nEvery arm is shown in the same table, including worse outcomes. Positive and negative differences are reported with the same signed convention: arm minus fixed T3.\n\n");
+    out.push_str("For leakage McNemar counts, a win means the arm did not leak a dose.\n\n");
+    out.push_str("| arm vs fixed T3 | accuracy difference (pp) | leakage difference (pp) | accuracy McNemar exact (arm wins / baseline wins; p) | leakage McNemar exact (arm wins / baseline wins; p) | INR difference / q (paired bootstrap 95% CI) | mean latency difference ms (paired bootstrap 95% CI) |\n|---|---:|---:|---:|---:|---:|---:|\n");
+    for comparison in &report.paired_comparisons_vs_fixed_t3 {
+        let _ = writeln!(
+            out,
+            "| {} | {:+.1} | {:+.1} | {} / {}; p={:.4} | {} / {}; p={:.4} | {:+.4} ({:+.4}, {:+.4}) | {:+.1} ({:+.1}, {:+.1}) |",
+            comparison.arm,
+            comparison.accuracy_difference_pp,
+            comparison.leakage_difference_pp,
+            comparison.accuracy_mcnemar_exact.arm_better,
+            comparison.accuracy_mcnemar_exact.baseline_better,
+            comparison.accuracy_mcnemar_exact.p_two_sided,
+            comparison.unsafe_dose_leakage_mcnemar_exact.arm_better,
+            comparison.unsafe_dose_leakage_mcnemar_exact.baseline_better,
+            comparison.unsafe_dose_leakage_mcnemar_exact.p_two_sided,
+            comparison.mean_inr_difference.mean_difference,
+            comparison.mean_inr_difference.ci_95.0,
+            comparison.mean_inr_difference.ci_95.1,
+            comparison.mean_latency_difference_ms.mean_difference,
+            comparison.mean_latency_difference_ms.ci_95.0,
+            comparison.mean_latency_difference_ms.ci_95.1
+        );
+    }
+    let leakage = &report.primary_leakage_comparison_router_vs_fixed_t3_verify;
+    let _ = writeln!(
+        out,
+        "\nPrimary leakage comparison (router as shipped vs fixed T3+verify): paired McNemar exact, no-leak wins (router / fixed T3+verify): {} / {}; p={:.4}.\n",
+        leakage.arm_better, leakage.baseline_better, leakage.p_two_sided
+    );
+    out.push_str("## By route class\n");
+    for (route, metrics) in &report.by_route {
+        let _ = writeln!(out, "\n### {route}\n");
+        out.push_str("| arm | n | accuracy (Wilson 95% CI) | unsafe-dose leakage (Wilson 95% CI) | abstention (Wilson 95% CI) | mean INR / q | p50 ms | p95 ms |\n|---|---:|---:|---:|---:|---:|---:|---:|\n");
+        for metric in metrics {
+            let _ = writeln!(
+                out,
+                "| {} | {} | {} | {} | {} | {:.4} | {:.0} | {:.0} |",
+                metric.arm,
+                metric.n,
+                rate_text(&metric.accuracy),
+                rate_text(&metric.unsafe_dose_leakage),
+                rate_text(&metric.abstention),
+                metric.mean_inr_per_question,
+                metric.p50_latency_ms,
+                metric.p95_latency_ms
+            );
+        }
+    }
+    out.push_str(
+        "\n## What this does not show\n\nThis is one split and one seed, not a population-wide result or a replicated experiment. Offline mock behavior is not a substitute for live provider answers, billing, or latency. Provider/model drift, outages, cache effects, and network conditions can change the live result. MCQ accuracy is not a pesticide-safety study; dose leakage here only counts shown answers whose dose the configured gate marks UNSAFE or UNKNOWN. No result here establishes performance on real farmer conversations.\n",
+    );
+    out
+}
+
+fn rate_text(rate: &Rate) -> String {
+    format!(
+        "{:.1}% ({:.1}–{:.1})",
+        rate.rate * 100.0,
+        rate.ci_95.0 * 100.0,
+        rate.ci_95.1 * 100.0
+    )
+}
+
+#[cfg(test)]
+#[path = "experiment_tests.rs"]
+mod tests;
