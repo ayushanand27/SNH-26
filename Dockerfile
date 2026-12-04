@@ -3,8 +3,17 @@
 # calibrated policy; GEMINI_API_KEY for photos). Never bake .env into the image: .dockerignore excludes it.
 # Set KISANROUTE_API_TOKEN whenever the port is reachable from outside.
 
-FROM rust:1.97-bookworm AS build
+FROM rust:1.97-bookworm AS chef
+RUN cargo install cargo-chef --locked
 WORKDIR /src
+
+FROM chef AS planner
+COPY . .
+RUN cargo chef prepare --recipe-path recipe.json
+
+FROM chef AS build
+COPY --from=planner /src/recipe.json recipe.json
+RUN cargo chef cook --release --recipe-path recipe.json
 COPY . .
 RUN cargo build --release --locked -p kisanroute
 

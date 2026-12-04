@@ -610,7 +610,7 @@ pub async fn run_policy(
         .map(|t| with_budget(t, &ctx.settings))
 }
 
-/// [`run_audio`] with the routed text answered under `policy`.
+/// `run_audio` with the routed text answered under `policy`.
 ///
 /// # Errors
 /// As [`run_policy`].
@@ -627,7 +627,7 @@ pub async fn run_audio_with(
     audio_inner(ctx, clip, policy).await
 }
 
-/// [`run_image`] with the read text answered under `policy`.
+/// `run_image` with the read text answered under `policy`.
 ///
 /// # Errors
 /// As [`run_policy`].
