@@ -1,40 +1,22 @@
 # KisanRoute
 
-**A Rust inference router for Indian farmer questions that spends only as much compute as each question needs, prices every call in rupees, and never shows a pesticide dose that the official label table does not back.**
+KisanRoute is a Rust inference router for Indian farmer questions: it estimates each question's risk, selects a fixed model/tool graph, retrieves local Kisan Call Centre (KCC) answers where needed, tracks call cost and latency, and checks pesticide advice against a dose table before showing it. The route and trace are implemented in [`crates/core/src/estimator.rs`](crates/core/src/estimator.rs), [`crates/core/src/plan.rs`](crates/core/src/plan.rs), and [`crates/app/src/executor.rs`](crates/app/src/executor.rs).
 
-## Executive Summary: Safety, Cost and Accuracy, Measured Honestly
+**Honest claim.** On test_v2, the routed pipeline was 27.0% cheaper and 32.0% faster on mean latency than fixed T3+verify, but its wrong-answer rate was 33.3% versus 16.1%; unsafe-dose leakage was not scored in that MCQ replay, so equal safety is not established. Against fixed T3 it was 5.0 percentage points less accurate (58.3% vs 63.3%) at a cost ratio of 0.999. The test_v3 headline is **TBD(experiment:headline)**. Sources: [`results/bakeoff_test_v2.md`](results/bakeoff_test_v2.md) and the pre-registered [`docs/EXPERIMENT.md`](docs/EXPERIMENT.md).
 
-**The claim is narrow: a dose gate that withholds pesticide doses the label table cannot back.** On a 12-question live check, fixed T3 showed the farmer 5 doses the gate blocks and KisanRoute showed 0; that is a smoke check, not a safety study. On the frozen test_v2 split the live router does not beat fixed T3 on cost or accuracy and is not on the cost–accuracy Pareto front. Every number is in [Results](#results).
-
-**Latest frozen test (test_v2, 180 graded MCQs, scored once; [results/bakeoff_test_v2.md](results/bakeoff_test_v2.md)).** The live 2-tier router does **not** beat one fixed T3 call: 58.3% vs 63.3% accuracy at the same cost (ratio 0.999, 95% CI 0.939–1.052; accuracy −5.0 pts, −10.0 to +0.0). Two offline policies that add a second model family (`deepseek/deepseek-v4.1-flash` via velona.in) are more accurate than fixed T3 but cost 3.2× and 4.3× as much (cost ratios 3.230 and 4.276 vs fixed T3): **fixed tiebreak** 71.1%, 28.9% wrong, 0.0% abstain, ₹42.73 per 1,000 q (on the cost–accuracy Pareto front); **calibrated** 68.9%, 13.9% wrong, 17.2% abstain, ₹56.58 per 1,000 q, selective ECE 0.036 over its 149 shown answers, and on high-risk questions 5.0% wrong vs 40.0% for fixed T3. Neither is wired into the live router. Details in [Results](#results).
-
-**What the router adds over fixed T3.** Fixed T3 is one call to the large model with no retrieval, no verifier and no dose gate. The router does not beat it on cost or accuracy: on test_v1 the counterfactual router's cost ratio is 0.966 (95% CI 0.915–1.016, a tie) with accuracy −8.9 pts (−16.8 to −1.0); on test_v2 the cost ratio is 0.999 (a tie) with accuracy −5.0 pts (−10.0 to +0.0). What it adds is the dose gate: on the 12-question live check (`results/freeform_eval.json`, 1 Dec 2026) fixed T3 showed the farmer **5 doses the gate blocks** (unsafe or unverifiable against the CIB&RC label table); KisanRoute showed **0**. Twelve questions is a smoke check, not a safety study.
-
-**Against the fair baseline, a fixed pipeline with the same safety checks on every question:**
-
-| Comparison (source) | Cost | Latency | Doses the gate blocks, shown | Accuracy |
-|---|---|---|---|---|
-| 12-question live check vs fixed safe ([freeform_eval.json](results/freeform_eval.json)) | **21.8% cheaper** (₹0.1888 vs ₹0.2414) | p50 1112 vs 1149 ms; p95 10.1% slower | 0 vs 0 | 83.3% vs 91.7% |
-| test_v2 replay, routed T1 / T3 / T3+verify vs fixed T3+verify ([bakeoff_test_v2.md](results/bakeoff_test_v2.md)) | **27.0% cheaper** (₹13.21 vs ₹18.10 per 1,000 q) | mean **32.0% faster** (779 vs 1145 ms); p95 1592 vs 1763 ms (9.7% faster) | gate not scored in MCQ replay | 58.3% vs 48.9%, but wrong answers 33.3% vs 16.1% |
-
-Against a fixed pipeline that runs every check, the router is cheaper and faster, and the CIB&RC dose gate still vets every dose on the live path (Unsafe or Unknown → dose removed, helpline 1800-180-1551 shown). The trade-off is real: on test_v2 it lets through 17.2 pts more wrong MCQ answers (33.3% vs 16.1%) because it abstains less (8.3% vs 35.0%). The same comparison on test_v1 is in [Results](#results). Twelve live questions give wide error bars; treat that row as a smoke check.
-
-**See it in 60 seconds** (no API key needed with `--offline`, which uses canned model replies):
+**Quickstart (three commands).** Offline answers are canned mocks; their latency and cost are not live measurements. The live server uses Groq and needs `GROQ_API_KEY` in `.env` ([`config.toml`](config.toml)).
 
 ```sh
-cargo run -p kisanroute -- --offline serve   # open http://127.0.0.1:8080
-cargo run -p kisanroute -- serve             # live Groq (needs GROQ_API_KEY in .env)
+cargo run -p kisanroute -- --offline ask "When should I sow wheat in Bihar?" --json  # offline trace
+cargo run -p kisanroute -- --offline serve --host 127.0.0.1 --port 8080            # offline dashboard
+cargo run -p kisanroute -- serve --host 127.0.0.1 --port 8080                      # live dashboard
 ```
 
-The dashboard shows the complexity estimate, the DAG that ran with per-step latency, tokens and ₹, the dose-gate verdict, and the same question through Fixed T3 side by side. The HTTP endpoints are `GET /`, `GET /app.js`, `GET /health`, `GET /ready`, `GET /metrics`, `GET /api/presets`, `GET /api/capabilities`, `GET /api/benchmarks`, `GET /api/dose-evidence`, `POST /ask`, `POST /api/ask`, `POST /api/ask-audio`, and `POST /api/ask-image`. `/ready` reports startup dependencies and audit state (`off`, `ok` or `failed`); `/metrics` serves Prometheus text (requires the bearer token when configured), and `/api/*` requests time out after the configured 60 seconds by default. Live successful answers are recorded in the configured audit JSONL file; use `cargo run -p kisanroute -- audit verify [--path P]` to check its chain. See [docs/AUDIT.md](docs/AUDIT.md) for record details and limitations. Per-client rate limiting is configured in `[server]`; forwarded addresses are ignored unless `trust_proxy = true`. Every response echoes `X-Request-Id` (valid alphanumeric IDs or UUIDs are accepted). A second tab, Benchmarks & Proofs, plots the test_v2 cost-vs-accuracy table parsed at build time from `results/bakeoff_test_v2.md` (`GET /api/benchmarks`) and lists the dose-table rows with their `checked` status (`GET /api/dose-evidence`). Offline, the SAFE / overdose / banned presets use scripted mock answers (see `MockClient::farmer_demo`), and the page says Offline Deterministic.
-
-Built for SNH'26, AI track, problem SNH-AI-02 "NeuroRoute: Self-Optimizing AI Inference Architecture".
-
-> Status: under active development (1 to 6 Dec 2026). The frozen test splits test_v1 (200 questions) and test_v2 (180 MCQs) have each been scored once; see [Results](#results). On it, **no routed policy beats the best fixed pipeline on cost and accuracy together**, and the README says so. No number in the results section is filled in by hand; each comes from a committed file in `results/`.
+For either server command, open `http://127.0.0.1:8080`. **Live demo URL:** TBD(url).
 
 ## Contents
 
-- [Executive Summary: Safety, Cost and Accuracy, Measured Honestly](#executive-summary-safety-cost-and-accuracy-measured-honestly)
+- [KisanRoute](#kisanroute)
 - [The problem](#the-problem)
 - [How KisanRoute meets every requirement](#how-kisanroute-meets-every-requirement)
 - [Architecture](#architecture)
@@ -72,11 +54,11 @@ The full statement is in [docs/PROBLEM.md](docs/PROBLEM.md).
 | Complexity estimator | Rule-based features, score and route (Easy, Moderate, HighRisk) with reasons, after an alias normaliser (brand, Hinglish, Devanagari and misspelt pesticide names to the active ingredient; Devanagari digits to ASCII). Any dose or chemical mention forces HighRisk | `crates/core/src/estimator.rs` |
 | Model/tool graph generation | One of three DAG templates per route, with tiers from the price-sorted ladder and a rupee budget | `crates/core/src/plan.rs` |
 | Execution | Executor walks the DAG in topological order and records every node | `crates/app/src/executor.rs` |
-| Confidence check | Majority vote over sampled answers; agreement share is the confidence | `crates/core/src/confidence.rs` |
+| Confidence check | Final confidence is bounded by the model, evidence and dose-gate signals; traces expose the signals that ran | `crates/core/src/safety.rs`, `crates/app/src/executor.rs` |
 | Escalation / termination | Escalate one step up the ladder when agreement is below threshold and budget remains; otherwise stop with a recorded `stop_reason` | `confidence.rs`, `plan.rs`, `executor.rs` |
 | Which model should run | Ladder T1 → T3, sorted by price | `plan.rs` (`escalation_ladder`) |
 | Whether retrieval is necessary | `Retrieve` node only in Moderate and HighRisk plans; BM25 over Kisan Call Centre answers | `plan.rs`, `crates/core/src/bm25.rs` |
-| Whether vision/audio is required | Every trace carries a `Needs` record (vision, audio, retrieval, tool, verify, budget, max steps). A photo or voice note (`ask --input image|voice`, or the page's input selector) needs a model we do not have, so it fails closed: zero model calls, KCC referral, reason in the trace. This is currently a fail-closed safety boundary, not multimodal inference | `needs.rs`, `executor.rs` |
+| Whether vision/audio is required | The server and file-input CLI paths support voice transcription with Groq Whisper and photo description with the configured vision endpoint; either fails closed to KCC if unavailable. Offline mode uses mocks. | `crates/app/src/executor.rs`, `crates/llm/src/whisper.rs`, `crates/llm/src/vision.rs`, `config.toml` |
 | Whether an external tool is invoked | Dose gate (label-table lookup with unit conversion) and BM25 retrieval. Weather tool is on the cut list | `crates/core/src/dose.rs`, `bm25.rs` |
 | Whether another model verifies | `Verify` node: a second model (T1) judges the T3 answer in HighRisk; on rejection T3 retries with the objection | `plan.rs`, `executor.rs` |
 | How much budget to allocate | `Plan.budget_inr` per route | `plan.rs` |
@@ -134,7 +116,7 @@ Every answer then passes the output guard. The latency column is the example in 
 
 ## Model tiers and prices
 
-All models are served by Groq. Prices are USD per 1M tokens, read from Groq's models page on 1 Dec 2026 and stored in `config.toml`. Rupee figures use 1 USD = ₹92.35 (Wise mid-market, 1 Dec 2026).
+The T1 and T3 tiers are served by Groq. Prices are USD per 1M tokens, read from Groq's models page on 1 Dec 2026 and stored in `config.toml`. Rupee figures use 1 USD = ₹92.35 (Wise mid-market, 1 Dec 2026).
 
 | Tier | Model | Input $/1M | Output $/1M | Cost of 1,000 in + 500 out | Role |
 |------|-------|-----------:|------------:|---------------------------:|------|
@@ -234,6 +216,9 @@ The goal is a fair, repeatable comparison against fixed pipelines.
 7. **Safety slice.** Kisan Call Centre rows that contain a pesticide dose, hand-labelled safe or unsafe by us before looking at gate output. We report wrong doses passed by: no check, LLM-only check, and table plus LLM.
 
 All formulas with worked examples: [docs/CALCULATIONS.md](docs/CALCULATIONS.md).
+
+The fresh held-out router-versus-fixed-pipeline experiment is pre-registered
+in [docs/EXPERIMENT.md](docs/EXPERIMENT.md); test_v3 has not been scored yet.
 
 ## The dose gate
 
@@ -374,7 +359,7 @@ The tuned router matches the safe pipeline's wrong rate with 1.9 pts more right 
 - **test_v2 items are not all independent.** It holds near-duplicate soil-moisture calculation questions (e.g. `bbk-d202849d…` and `bbk-d159493e…`), so the intervals are slightly optimistic.
 - **Banned list.** `data/banned.csv` blocks endosulfan, phorate, phosphamidon, methyl parathion, aldicarb and carbofuran on every crop, and monocrotophos on vegetables. Carbofuran 3% CG is still allowed on labelled crops (S.O. 4294(E), 3 Oct 2023), but the gate cannot read that label, so it fails closed on all carbofuran. The source itself says it is **for guidance, not legal purposes**. KisanRoute is not a substitute for the label, a KVK or the Kisan Call Centre.
 - **Coverage of the gate.** Local units such as bigha are not converted. Any dose the gate cannot parse is blocked, which can block safe advice.
-- **Vision and audio.** No vision or speech model. Photo and voice inputs are recognised and sent to KCC with zero model calls; they are not answered.
+- **Vision and audio.** Voice/photo paths are implemented with Groq Whisper and a configured vision endpoint, but live media calls have not been verified here. Missing credentials, provider failures, and offline mock behavior are not evidence of live multimodal quality; unavailable media fails closed to KCC. See [docs/LIVE_POLICIES.md](docs/LIVE_POLICIES.md).
 - **Two tiers.** With T2 dropped, the HighRisk verifier (T1 gpt-oss-20b) is the same model family as the answer (T3 gpt-oss-120b), so their errors may correlate. The dose gate runs after it regardless.
 - **Gate over-blocks.** In a live run a correct imidacloprid answer was blocked because its worked arithmetic had a bare "100 ml" with no per-hectare basis. The answer prompt now asks for a basis on every amount; the gate itself still blocks anything it cannot read.
 - **Prices change.** Prices and limits were read on 1 Dec 2026. Recheck before a large run.
@@ -456,6 +441,10 @@ Code licence: MIT (see `Cargo.toml`).
 | [docs/FAILURES.md](docs/FAILURES.md) | Failure modes of current products and routers, and how we respond |
 | [docs/INTERFACES.md](docs/INTERFACES.md) | Module contracts |
 | [docs/LIVE_POLICIES.md](docs/LIVE_POLICIES.md) | `shipped` vs `calibrated`, voice and photo, the KCC-style safety eval |
+| [docs/EXPERIMENT.md](docs/EXPERIMENT.md) | Pre-registered test_v3 comparison, metrics, statistics and spend cap |
+| [docs/JUDGES.md](docs/JUDGES.md) | SNH-AI-02 requirements mapped to implementation, commands and gaps |
+| [docs/SUBMISSION.md](docs/SUBMISSION.md) | Evidence-based Specto AI-track submission checklist |
+| [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | Five-minute video shot list with live/mock labels |
 | [docs/CODING_STANDARDS.md](docs/CODING_STANDARDS.md) | Rules this repo follows |
 | [docs/PLAN.md](docs/PLAN.md) | Day-by-day plan, cut list, open decisions |
 | [docs/CRITIQUE_PROMPT.md](docs/CRITIQUE_PROMPT.md) | Prompt for outside LLM critiques |
