@@ -31,6 +31,20 @@ calls_log = "results/calls.jsonl"
 [budget]
 max_inr_per_question = 0.50
 
+# HTTP server limits. These defaults allow short bursts while limiting
+# sustained traffic per client. X-Forwarded-For is ignored unless trust_proxy
+# is explicitly enabled for a trusted reverse proxy.
+[server]
+rate_limit_per_minute = 120
+rate_limit_burst = 60
+trust_proxy = false
+api_timeout_seconds = 60
+
+[audit]
+enabled = true
+path = "results/audit.jsonl"
+store_question_text = false
+
 [tiers.T1]
 provider = "groq"
 model = "openai/gpt-oss-20b"

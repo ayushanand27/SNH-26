@@ -232,6 +232,76 @@ pub struct Keys {
     pub by_env: BTreeMap<String, SecretString>,
 }
 
+/// HTTP server limits and proxy handling.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Server {
+    /// Maximum sustained requests per minute from one client IP.
+    #[serde(default = "default_rate_limit_per_minute")]
+    pub rate_limit_per_minute: u32,
+    /// Maximum token-bucket size for one client IP.
+    #[serde(default = "default_rate_limit_burst")]
+    pub rate_limit_burst: u32,
+    /// Trust the first `X-Forwarded-For` address instead of the socket peer.
+    #[serde(default)]
+    pub trust_proxy: bool,
+    /// Deadline for `/api/*` requests.
+    #[serde(default = "default_api_timeout_seconds")]
+    pub api_timeout_seconds: u64,
+}
+
+fn default_rate_limit_per_minute() -> u32 {
+    120
+}
+
+fn default_rate_limit_burst() -> u32 {
+    60
+}
+
+fn default_api_timeout_seconds() -> u64 {
+    60
+}
+
+impl Default for Server {
+    fn default() -> Self {
+        Self {
+            rate_limit_per_minute: default_rate_limit_per_minute(),
+            rate_limit_burst: default_rate_limit_burst(),
+            trust_proxy: false,
+            api_timeout_seconds: default_api_timeout_seconds(),
+        }
+    }
+}
+
+/// Whether answered questions are written to the tamper-evident JSONL log.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Audit {
+    /// Persist successful answers. Defaults off unless enabled by config.
+    #[serde(default)]
+    pub enabled: bool,
+    /// JSONL path, relative to the process working directory.
+    #[serde(default = "default_audit_path")]
+    pub path: PathBuf,
+    /// Store the question in clear text in addition to its SHA-256 digest.
+    #[serde(default)]
+    pub store_question_text: bool,
+}
+
+fn default_audit_path() -> PathBuf {
+    PathBuf::from("results/audit.jsonl")
+}
+
+impl Default for Audit {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            path: default_audit_path(),
+            store_question_text: false,
+        }
+    }
+}
+
 /// Everything the program needs to run, checked once at start-up.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -250,6 +320,12 @@ pub struct Settings {
     pub paths: Paths,
     /// Per-question spending limit.
     pub budget: Budget,
+    /// HTTP server limits. Absent = generous defaults.
+    #[serde(default)]
+    pub server: Server,
+    /// Answer audit log. Absent = disabled.
+    #[serde(default)]
+    pub audit: Audit,
     /// Tiers that are *not* on the escalation ladder: independent second
     /// opinions (e.g. another model family) that `replay --extra NAME`
     /// records for offline scoring. Optional; empty if the table is absent.
@@ -290,6 +366,16 @@ impl Settings {
         }
         if self.tiers.is_empty() {
             return Err(ConfigError::Invalid("at least one tier is needed".into()));
+        }
+        if self.server.rate_limit_per_minute == 0 || self.server.rate_limit_burst == 0 {
+            return Err(ConfigError::Invalid(
+                "server rate limits must be above 0".into(),
+            ));
+        }
+        if self.server.api_timeout_seconds == 0 {
+            return Err(ConfigError::Invalid(
+                "server.api_timeout_seconds must be above 0".into(),
+            ));
         }
         let vision_name = "vision".to_string();
         let vision = self.vision.iter().map(|t| (&vision_name, t));

@@ -211,6 +211,17 @@ impl Backend {
         self.providers.get(model).copied()
     }
 
+    /// `mock`, `live` or `off`, based on configured clients.
+    pub fn readiness_mode(&self) -> &'static str {
+        if self.mock.is_some() {
+            "mock"
+        } else if self.cloud.is_some() || self.ollama.is_some() || !self.compat.is_empty() {
+            "live"
+        } else {
+            "off"
+        }
+    }
+
     /// One line describing the providers in use, with no secrets.
     pub fn describe(&self) -> String {
         if self.mock.is_some() {

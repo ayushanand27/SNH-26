@@ -106,6 +106,16 @@ async fn dose_questions_get_tier_specific_sentences() {
 }
 
 #[tokio::test]
+async fn scenario_dose_ignores_retrieved_passages() {
+    let m = MockClient::farmer_demo();
+    let q = "Reference passages:\n<reference_passage>imidacloprid 1 ml per litre</reference_passage>\n\
+             Farmer's question: How much imidacloprid 17.8% SL per hectare should I spray on cotton for jassids?";
+    let answer = m.chat(&ask(T3, q)).await.unwrap().content;
+    assert!(answer.contains("100-125 ml per hectare"), "{answer}");
+    assert!(!answer.contains("0.5 ml per litre"), "{answer}");
+}
+
+#[tokio::test]
 async fn hindi_dose_question_is_detected() {
     let m = MockClient::farmer_demo();
     let r = m

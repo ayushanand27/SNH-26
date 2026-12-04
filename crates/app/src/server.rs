@@ -25,9 +25,12 @@
 //!   loaded dose-table rows with their `checked` value.
 //! - `POST /ask` with `{"question": "..."}` returns the routed trace alone (kept for scripts).
 //! - `GET /health` returns `ok`.
+//! - `GET /ready` reports config, verified dose-table and backend readiness.
+//! - `GET /metrics` returns Prometheus text-format request, dose, spend and
+//!   latency metrics; it needs the API token when one is configured.
 //!
 //! Handlers only parse and serialise; the work is [`executor::run`].
-//! Ctrl-C shuts the server down gracefully.
+//! Ctrl-C and SIGTERM shut the server down gracefully and drain in-flight work.
 //!
 //! # Hardening
 //! - Binds `127.0.0.1` by default; `serve --host <addr>` changes that (a
@@ -39,28 +42,38 @@
 //! - Request bodies are capped at [`MAX_BODY_BYTES`]; questions at 1,000 chars.
 //! - At most [`MAX_IN_FLIGHT`] ask requests run at once; extra ones get 503
 //!   instead of queueing, so a burst cannot drain the upstream API quota.
+//! - Requests are identified, rate-limited per client IP and timed out under
+//!   `/api/*`; forwarded client addresses are used only with `trust_proxy`.
 //! - Every response carries a strict Content-Security-Policy (no inline
 //!   script; the page's script is `/app.js`), `nosniff`, `DENY` framing and
 //!   `no-referrer`; API replies are `no-store`.
 //! - Errors from providers are returned as text; keys are never in them.
 
-use std::net::IpAddr;
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Query, Request, State};
+use axum::extract::{DefaultBodyLimit, Extension, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use kisanroute_core::config::LivePolicy;
+use kisanroute_core::config::Server;
+use kisanroute_core::dose::Verdict;
+use kisanroute_core::estimator::Route;
 use kisanroute_core::needs::InputKind;
 use kisanroute_llm::vision::{ImageClip, ImageFormat, MAX_IMAGE_BYTES};
 use kisanroute_llm::whisper::{AudioClip, AudioFormat, MAX_AUDIO_BYTES};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Semaphore;
+use tracing::Instrument;
 
+use crate::audit::{AuditEntry, AuditLog};
 use crate::executor::{self, Ctx};
 
 /// Body of `POST /ask`.
@@ -80,12 +93,39 @@ pub struct AppError {
     status: StatusCode,
     /// Human-readable reason, sent as `{"error": ...}`.
     message: String,
+    /// Correlation id set by the request middleware.
+    request_id: String,
 }
 
 impl AppError {
+    fn new(status: StatusCode, message: impl Into<String>) -> Self {
+        Self {
+            status,
+            message: message.into(),
+            request_id: String::new(),
+        }
+    }
+
+    fn with_request_id(mut self, request_id: &str) -> Self {
+        self.request_id = request_id.to_owned();
+        self
+    }
+
     /// The HTTP status this error maps to.
     pub fn status_code(&self) -> StatusCode {
         self.status
+    }
+
+    fn code(&self) -> &'static str {
+        match self.status {
+            StatusCode::TOO_MANY_REQUESTS => "rate_limited",
+            StatusCode::GATEWAY_TIMEOUT => "timeout",
+            StatusCode::UNAUTHORIZED => "unauthorized",
+            StatusCode::PAYLOAD_TOO_LARGE => "payload_too_large",
+            StatusCode::SERVICE_UNAVAILABLE => "busy",
+            StatusCode::BAD_REQUEST | StatusCode::UNSUPPORTED_MEDIA_TYPE => "bad_request",
+            _ => "internal",
+        }
     }
 }
 
@@ -93,7 +133,11 @@ impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         (
             self.status_code(),
-            Json(serde_json::json!({ "error": self.message })),
+            Json(serde_json::json!({
+                "error": self.message,
+                "code": self.code(),
+                "request_id": self.request_id
+            })),
         )
             .into_response()
     }
@@ -128,10 +172,10 @@ pub struct PolicyQuery {
 fn pick_policy(ctx: &Ctx, asked: Option<LivePolicy>) -> Result<LivePolicy, AppError> {
     let p = asked.unwrap_or(ctx.settings.policy.default);
     match (&ctx.calibrated, p) {
-        (Err(why), LivePolicy::Calibrated) => Err(AppError {
-            status: StatusCode::SERVICE_UNAVAILABLE,
-            message: format!("policy calibrated is not available: {why}"),
-        }),
+        (Err(why), LivePolicy::Calibrated) => Err(AppError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("policy calibrated is not available: {why}"),
+        )),
         _ => Ok(p),
     }
 }
@@ -209,20 +253,17 @@ pub const PRESETS: [Preset; 6] = [
 fn check_question(q: &str, input: InputKind) -> Result<(), AppError> {
     let empty_ok = input != InputKind::Text;
     if (q.is_empty() && !empty_ok) || q.chars().count() > 1000 {
-        return Err(AppError {
-            status: StatusCode::BAD_REQUEST,
-            message: "question must be 1 to 1000 characters".into(),
-        });
+        return Err(AppError::new(
+            StatusCode::BAD_REQUEST,
+            "question must be 1 to 1000 characters",
+        ));
     }
     Ok(())
 }
 
 /// Map an executor error (all providers failed) to 502.
 fn gateway(e: &anyhow::Error) -> AppError {
-    AppError {
-        status: StatusCode::BAD_GATEWAY,
-        message: e.to_string(),
-    }
+    AppError::new(StatusCode::BAD_GATEWAY, e.to_string())
 }
 
 /// `POST /ask`: the routed trace only (kept for scripts).
@@ -288,14 +329,14 @@ pub async fn api_ask_audio(
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
-    let format = AudioFormat::from_mime(mime).ok_or_else(|| AppError {
-        status: StatusCode::UNSUPPORTED_MEDIA_TYPE,
-        message: "send the voice note as audio/webm, audio/wav, audio/mpeg, audio/mp4, audio/ogg or audio/flac".into(),
+    let format = AudioFormat::from_mime(mime).ok_or_else(|| {
+        AppError::new(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "send the voice note as audio/webm, audio/wav, audio/mpeg, audio/mp4, audio/ogg or audio/flac",
+        )
     })?;
-    let clip = AudioClip::new(body.to_vec(), format).map_err(|e| AppError {
-        status: StatusCode::BAD_REQUEST,
-        message: e.to_string(),
-    })?;
+    let clip = AudioClip::new(body.to_vec(), format)
+        .map_err(|e| AppError::new(StatusCode::BAD_REQUEST, e.to_string()))?;
     let policy = pick_policy(&ctx, pq.policy)?;
     let routed = executor::run_audio_with(&ctx, &clip, policy)
         .await
@@ -326,14 +367,14 @@ pub async fn api_ask_image(
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
-    let format = ImageFormat::from_mime(mime).ok_or_else(|| AppError {
-        status: StatusCode::UNSUPPORTED_MEDIA_TYPE,
-        message: "send the photo as image/jpeg, image/png or image/webp".into(),
+    let format = ImageFormat::from_mime(mime).ok_or_else(|| {
+        AppError::new(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "send the photo as image/jpeg, image/png or image/webp",
+        )
     })?;
-    let image = ImageClip::new(body.to_vec(), format).map_err(|e| AppError {
-        status: StatusCode::BAD_REQUEST,
-        message: e.to_string(),
-    })?;
+    let image = ImageClip::new(body.to_vec(), format)
+        .map_err(|e| AppError::new(StatusCode::BAD_REQUEST, e.to_string()))?;
     let policy = pick_policy(&ctx, pq.policy)?;
     let routed = executor::run_image_with(&ctx, &image, policy)
         .await
@@ -343,6 +384,209 @@ pub async fn api_ask_image(
         baseline: None,
         baseline_unsafe_dose_shown: false,
     }))
+}
+
+fn record_trace(metrics: &Metrics, trace: &executor::Trace) {
+    metrics.add_trace(trace);
+}
+
+fn record_reply(metrics: &Metrics, reply: &ApiAskReply) {
+    record_trace(metrics, &reply.routed);
+    if let Some(baseline) = &reply.baseline {
+        record_trace(metrics, baseline);
+    }
+}
+
+#[derive(Clone, Default)]
+struct AuditService(Option<Arc<AuditLog>>);
+
+fn record_audit(
+    audit: &AuditService,
+    metrics: &Metrics,
+    request_id: &str,
+    trace: &executor::Trace,
+) {
+    let Some(log) = &audit.0 else {
+        return;
+    };
+    let (gate_verdict, chemical, crop) = match &trace.gate {
+        Some(gate) => {
+            let verdict = match gate.verdict {
+                Verdict::Safe => "safe",
+                Verdict::Unsafe => "unsafe",
+                Verdict::Unknown => "unknown",
+                Verdict::NoDose => "none",
+            };
+            let chemical = gate
+                .claims
+                .iter()
+                .find_map(|claim| (!claim.chemical.is_empty()).then_some(claim.chemical.as_str()));
+            let crop = gate
+                .claims
+                .iter()
+                .find_map(|claim| claim.crop.as_deref().filter(|crop| !crop.is_empty()));
+            (verdict, chemical, crop)
+        }
+        None => ("none", None, None),
+    };
+    let route = match trace.estimate.route {
+        Route::Easy => "Easy",
+        Route::Moderate => "Moderate",
+        Route::HighRisk => "HighRisk",
+    };
+    if let Err(error) = log.append(AuditEntry {
+        request_id,
+        route,
+        question: &trace.question,
+        gate_verdict,
+        chemical,
+        crop,
+        confidence: trace.confidence,
+        inr: trace.total_inr,
+        latency_ms: trace.wall_ms,
+    }) {
+        tracing::error!(
+            request_id,
+            route,
+            error = %error,
+            "could not append audit record"
+        );
+        metrics.audit_write_failed();
+    }
+}
+
+async fn tracked_ask(
+    State(ctx): State<Arc<Ctx>>,
+    Extension(metrics): Extension<Arc<Metrics>>,
+    Extension(audit): Extension<AuditService>,
+    Extension(request_id): Extension<RequestId>,
+    Json(body): Json<AskBody>,
+) -> Response {
+    match ask(State(ctx), Json(body)).await {
+        Ok(Json(trace)) => {
+            record_trace(&metrics, &trace);
+            record_audit(&audit, &metrics, &request_id.0, &trace);
+            Json(trace).into_response()
+        }
+        Err(error) => error.with_request_id(&request_id.0).into_response(),
+    }
+}
+
+async fn tracked_api_ask(
+    State(ctx): State<Arc<Ctx>>,
+    Extension(metrics): Extension<Arc<Metrics>>,
+    Extension(audit): Extension<AuditService>,
+    Extension(request_id): Extension<RequestId>,
+    Json(body): Json<ApiAskBody>,
+) -> Response {
+    match api_ask(State(ctx), Json(body)).await {
+        Ok(Json(reply)) => {
+            record_reply(&metrics, &reply);
+            record_audit(&audit, &metrics, &request_id.0, &reply.routed);
+            Json(reply).into_response()
+        }
+        Err(error) => error.with_request_id(&request_id.0).into_response(),
+    }
+}
+
+async fn tracked_api_ask_audio(
+    State(ctx): State<Arc<Ctx>>,
+    Extension(metrics): Extension<Arc<Metrics>>,
+    Extension(audit): Extension<AuditService>,
+    Extension(request_id): Extension<RequestId>,
+    Query(pq): Query<PolicyQuery>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    match api_ask_audio(State(ctx), Query(pq), headers, body).await {
+        Ok(Json(reply)) => {
+            record_reply(&metrics, &reply);
+            record_audit(&audit, &metrics, &request_id.0, &reply.routed);
+            Json(reply).into_response()
+        }
+        Err(error) => error.with_request_id(&request_id.0).into_response(),
+    }
+}
+
+async fn tracked_api_ask_image(
+    State(ctx): State<Arc<Ctx>>,
+    Extension(metrics): Extension<Arc<Metrics>>,
+    Extension(audit): Extension<AuditService>,
+    Extension(request_id): Extension<RequestId>,
+    Query(pq): Query<PolicyQuery>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    match api_ask_image(State(ctx), Query(pq), headers, body).await {
+        Ok(Json(reply)) => {
+            record_reply(&metrics, &reply);
+            record_audit(&audit, &metrics, &request_id.0, &reply.routed);
+            Json(reply).into_response()
+        }
+        Err(error) => error.with_request_id(&request_id.0).into_response(),
+    }
+}
+
+#[derive(Serialize)]
+struct Readiness {
+    ready: bool,
+    config_loaded: bool,
+    dose_table_loaded: bool,
+    verified_dose_count: usize,
+    backend_available: bool,
+    backend_mode: &'static str,
+    audit: &'static str,
+}
+
+async fn readiness(
+    State(ctx): State<Arc<Ctx>>,
+    Extension(audit): Extension<AuditService>,
+) -> Response {
+    let dose_table_loaded = ctx.gate.is_some();
+    let verified_dose_count = ctx
+        .gate
+        .as_ref()
+        .map_or(0, |gate| kisanroute_core::safety::verified_count(gate).0);
+    let backend_mode = ctx.backend.readiness_mode();
+    let backend_available = backend_mode != "off";
+    let audit_status = match &audit.0 {
+        None => "off",
+        Some(log) if log.is_healthy() => "ok",
+        Some(_) => "failed",
+    };
+    let ready = dose_table_loaded
+        && verified_dose_count > 0
+        && backend_available
+        && audit_status != "failed";
+    let status = if ready {
+        StatusCode::OK
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    };
+    (
+        status,
+        Json(Readiness {
+            ready,
+            config_loaded: true,
+            dose_table_loaded,
+            verified_dose_count,
+            backend_available,
+            backend_mode,
+            audit: audit_status,
+        }),
+    )
+        .into_response()
+}
+
+async fn metrics(Extension(metrics): Extension<Arc<Metrics>>) -> Response {
+    (
+        [(
+            header::CONTENT_TYPE,
+            "text/plain; version=0.0.4; charset=utf-8",
+        )],
+        metrics.render(),
+    )
+        .into_response()
 }
 
 /// `GET /api/capabilities`: voice, photo and policy status for the indicator.
@@ -370,6 +614,303 @@ pub const MAX_IN_FLIGHT: usize = 4;
 /// The Content-Security-Policy sent with every response.
 pub const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
 img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+const LATENCY_BUCKETS_SECONDS: [f64; 11] = [
+    0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0,
+];
+const MAX_RATE_LIMIT_CLIENTS: usize = 4096;
+static NEXT_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Clone)]
+struct RequestId(String);
+
+#[derive(Default)]
+struct Metrics {
+    data: Mutex<MetricData>,
+}
+
+#[derive(Default)]
+struct MetricData {
+    requests: BTreeMap<(String, u16), u64>,
+    unsafe_doses: u64,
+    unknown_doses: u64,
+    audit_write_failures: u64,
+    inr_spent: f64,
+    latency_buckets: [u64; LATENCY_BUCKETS_SECONDS.len()],
+    latency_count: u64,
+    latency_sum_seconds: f64,
+}
+
+impl Metrics {
+    fn observe_request(&self, route: &str, status: u16, elapsed: Duration) {
+        let mut data = self.data.lock().unwrap_or_else(|e| e.into_inner());
+        *data.requests.entry((route.to_owned(), status)).or_default() += 1;
+        let seconds = elapsed.as_secs_f64();
+        for (count, bound) in data.latency_buckets.iter_mut().zip(LATENCY_BUCKETS_SECONDS) {
+            if seconds <= bound {
+                *count += 1;
+            }
+        }
+        data.latency_count += 1;
+        data.latency_sum_seconds += seconds;
+    }
+
+    fn add_trace(&self, trace: &executor::Trace) {
+        let mut data = self.data.lock().unwrap_or_else(|e| e.into_inner());
+        if trace.total_inr.is_finite() && trace.total_inr > 0.0 {
+            data.inr_spent += trace.total_inr;
+        }
+        if let Some(gate) = &trace.gate {
+            match gate.verdict {
+                Verdict::Unsafe => data.unsafe_doses += 1,
+                Verdict::Unknown => data.unknown_doses += 1,
+                Verdict::NoDose | Verdict::Safe => {}
+            }
+        }
+    }
+
+    fn audit_write_failed(&self) {
+        self.data
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .audit_write_failures += 1;
+    }
+
+    fn render(&self) -> String {
+        let data = self.data.lock().unwrap_or_else(|e| e.into_inner());
+        let mut output = String::from(
+            "# HELP kisanroute_http_requests_total HTTP requests by route and status.\n\
+             # TYPE kisanroute_http_requests_total counter\n",
+        );
+        for ((route, status), count) in &data.requests {
+            output.push_str(&format!(
+                "kisanroute_http_requests_total{{route=\"{route}\",status=\"{status}\"}} {count}\n"
+            ));
+        }
+        output.push_str(
+            "# HELP kisanroute_doses_blocked_total Doses blocked by gate verdict.\n\
+             # TYPE kisanroute_doses_blocked_total counter\n",
+        );
+        output.push_str(&format!(
+            "kisanroute_doses_blocked_total{{verdict=\"unsafe\"}} {}\n\
+             kisanroute_doses_blocked_total{{verdict=\"unknown\"}} {}\n",
+            data.unsafe_doses, data.unknown_doses
+        ));
+        output.push_str(&format!(
+            "# HELP kisanroute_audit_write_failures_total Failed audit record appends.\n\
+             # TYPE kisanroute_audit_write_failures_total counter\n\
+             kisanroute_audit_write_failures_total {}\n",
+            data.audit_write_failures
+        ));
+        output.push_str(
+            "# HELP kisanroute_inr_spent_total Cumulative INR represented by completed traces.\n\
+             # TYPE kisanroute_inr_spent_total counter\n",
+        );
+        output.push_str(&format!(
+            "kisanroute_inr_spent_total {}\n\
+             # HELP kisanroute_request_duration_seconds Request latency distribution.\n\
+             # TYPE kisanroute_request_duration_seconds histogram\n",
+            data.inr_spent
+        ));
+        for (bound, count) in LATENCY_BUCKETS_SECONDS
+            .iter()
+            .zip(data.latency_buckets.iter())
+        {
+            output.push_str(&format!(
+                "kisanroute_request_duration_seconds_bucket{{le=\"{bound}\"}} {count}\n"
+            ));
+        }
+        output.push_str(&format!(
+            "kisanroute_request_duration_seconds_bucket{{le=\"+Inf\"}} {}\n\
+             kisanroute_request_duration_seconds_sum {}\n\
+             kisanroute_request_duration_seconds_count {}\n",
+            data.latency_count, data.latency_sum_seconds, data.latency_count
+        ));
+        output
+    }
+}
+
+#[derive(Clone)]
+struct RateLimitState {
+    buckets: Arc<Mutex<BTreeMap<IpAddr, TokenBucket>>>,
+    requests_per_minute: u32,
+    burst: u32,
+    trust_proxy: bool,
+}
+
+struct TokenBucket {
+    tokens: f64,
+    updated: Instant,
+}
+
+impl RateLimitState {
+    fn new(settings: &Server) -> Self {
+        Self {
+            buckets: Arc::new(Mutex::new(BTreeMap::new())),
+            requests_per_minute: settings.rate_limit_per_minute,
+            burst: settings.rate_limit_burst,
+            trust_proxy: settings.trust_proxy,
+        }
+    }
+
+    fn retry_after(&self, ip: IpAddr, now: Instant) -> Option<Duration> {
+        let mut buckets = self.buckets.lock().unwrap_or_else(|e| e.into_inner());
+        if !buckets.contains_key(&ip) && buckets.len() >= MAX_RATE_LIMIT_CLIENTS {
+            buckets.retain(|_, bucket| {
+                now.saturating_duration_since(bucket.updated) < Duration::from_secs(120)
+            });
+            if !buckets.contains_key(&ip) && buckets.len() >= MAX_RATE_LIMIT_CLIENTS {
+                return Some(Duration::from_secs(60));
+            }
+        }
+        let bucket = buckets.entry(ip).or_insert(TokenBucket {
+            tokens: f64::from(self.burst),
+            updated: now,
+        });
+        let elapsed = now.saturating_duration_since(bucket.updated).as_secs_f64();
+        let refill = elapsed * f64::from(self.requests_per_minute) / 60.0;
+        bucket.tokens = (bucket.tokens + refill).min(f64::from(self.burst));
+        bucket.updated = now;
+        if bucket.tokens >= 1.0 {
+            bucket.tokens -= 1.0;
+            None
+        } else {
+            let seconds = (1.0 - bucket.tokens) * 60.0 / f64::from(self.requests_per_minute);
+            Some(Duration::from_secs_f64(seconds.max(1.0)))
+        }
+    }
+}
+
+fn client_ip(req: &Request, trust_proxy: bool) -> IpAddr {
+    if trust_proxy
+        && let Some(ip) = req
+            .headers()
+            .get("x-forwarded-for")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(',').next())
+            .and_then(|value| value.trim().parse().ok())
+    {
+        return ip;
+    }
+    req.extensions()
+        .get::<axum::extract::ConnectInfo<SocketAddr>>()
+        .map_or(IpAddr::V4(Ipv4Addr::LOCALHOST), |peer| peer.0.ip())
+}
+
+fn route_label(path: &str) -> &str {
+    match path {
+        "/" | "/app.js" | "/health" | "/ready" | "/metrics" | "/ask" => path,
+        "/api/ask" | "/api/ask-audio" | "/api/ask-image" | "/api/presets" | "/api/capabilities"
+        | "/api/benchmarks" | "/api/dose-evidence" => path,
+        _ => "unmatched",
+    }
+}
+
+fn valid_request_id(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if bytes.is_empty() || bytes.len() > 64 {
+        return false;
+    }
+    if bytes.iter().all(u8::is_ascii_alphanumeric) {
+        return true;
+    }
+    bytes.len() == 36
+        && [8, 13, 18, 23].iter().all(|index| bytes[*index] == b'-')
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(index, byte)| [8, 13, 18, 23].contains(&index) || byte.is_ascii_hexdigit())
+}
+
+fn new_request_id() -> String {
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let sequence = NEXT_REQUEST_ID.fetch_add(1, Ordering::Relaxed);
+    format!("{timestamp:x}{sequence:x}")
+}
+
+async fn request_observability(
+    State(metrics): State<Arc<Metrics>>,
+    mut req: Request,
+    next: Next,
+) -> Response {
+    let request_id = req
+        .headers()
+        .get("x-request-id")
+        .and_then(|value| value.to_str().ok())
+        .filter(|value| valid_request_id(value))
+        .map_or_else(new_request_id, str::to_owned);
+    req.extensions_mut().insert(RequestId(request_id.clone()));
+    let route = route_label(req.uri().path()).to_owned();
+    let method = req.method().to_string();
+    let span = tracing::info_span!(
+        "http_request",
+        request_id = %request_id,
+        method = %method,
+        route = %route,
+        status = tracing::field::Empty,
+        latency_ms = tracing::field::Empty
+    );
+    let started = Instant::now();
+    let mut response = next.run(req).instrument(span.clone()).await;
+    let elapsed = started.elapsed();
+    let status = response.status();
+    span.record("status", status.as_u16());
+    span.record("latency_ms", elapsed.as_secs_f64() * 1000.0);
+    metrics.observe_request(&route, status.as_u16(), elapsed);
+    if let Ok(value) = HeaderValue::from_str(&request_id) {
+        response.headers_mut().insert("x-request-id", value);
+    }
+    tracing::info!(
+        request_id = %request_id,
+        method = %method,
+        route = %route,
+        status = status.as_u16(),
+        latency_ms = elapsed.as_secs_f64() * 1000.0,
+        "HTTP request completed"
+    );
+    response
+}
+
+async fn limit_client(State(limits): State<RateLimitState>, req: Request, next: Next) -> Response {
+    if req.uri().path() == "/health" {
+        return next.run(req).await;
+    }
+    let ip = client_ip(&req, limits.trust_proxy);
+    match limits.retry_after(ip, Instant::now()) {
+        None => next.run(req).await,
+        Some(retry) => {
+            let seconds = retry.as_secs_f64().ceil() as u64;
+            let request_id = request_id_from(&req);
+            let mut response = AppError::new(
+                StatusCode::TOO_MANY_REQUESTS,
+                "rate limit exceeded; try again later",
+            )
+            .with_request_id(&request_id)
+            .into_response();
+            if let Ok(value) = HeaderValue::from_str(&seconds.to_string()) {
+                response.headers_mut().insert(header::RETRY_AFTER, value);
+            }
+            response
+        }
+    }
+}
+
+async fn api_timeout(State(timeout): State<Duration>, req: Request, next: Next) -> Response {
+    if req.uri().path().starts_with("/api/") {
+        let request_id = request_id_from(&req);
+        match tokio::time::timeout(timeout, next.run(req)).await {
+            Ok(response) => response,
+            Err(_) => AppError::new(StatusCode::GATEWAY_TIMEOUT, "request timed out")
+                .with_request_id(&request_id)
+                .into_response(),
+        }
+    } else {
+        next.run(req).await
+    }
+}
 
 /// Add CSP, nosniff, DENY framing and no-referrer to every response,
 /// and `no-store` to API replies.
@@ -404,11 +945,15 @@ async fn limit_in_flight(
 ) -> Response {
     match permits.try_acquire() {
         Ok(_permit) => next.run(req).await,
-        Err(_) => AppError {
-            status: StatusCode::SERVICE_UNAVAILABLE,
-            message: "busy: too many questions at once, try again in a moment".into(),
+        Err(_) => {
+            let request_id = request_id_from(&req);
+            AppError::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "busy: too many questions at once, try again in a moment",
+            )
+            .with_request_id(&request_id)
+            .into_response()
         }
-        .into_response(),
     }
 }
 
@@ -443,15 +988,23 @@ async fn require_token(State(token): State<Arc<str>>, req: Request, next: Next) 
     if constant_time_eq(given.as_bytes(), token.as_bytes()) {
         next.run(req).await
     } else {
-        let mut res = AppError {
-            status: StatusCode::UNAUTHORIZED,
-            message: "this server needs an access token".into(),
-        }
+        let request_id = request_id_from(&req);
+        let mut res = AppError::new(
+            StatusCode::UNAUTHORIZED,
+            "this server needs an access token",
+        )
+        .with_request_id(&request_id)
         .into_response();
         res.headers_mut()
             .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
         res
     }
+}
+
+fn request_id_from(req: &Request) -> String {
+    req.extensions()
+        .get::<RequestId>()
+        .map_or_else(String::new, |request_id| request_id.0.clone())
 }
 
 /// The token from [`TOKEN_ENV`]; unset or blank means no token.
@@ -468,35 +1021,65 @@ fn token_from(v: Option<String>) -> Option<Arc<str>> {
 /// Build the router with `in_flight` concurrent asks (tests use 0 or 1); with `token`, every
 /// POST endpoint needs it as a bearer token.
 pub fn app_with(ctx: Arc<Ctx>, in_flight: usize, token: Option<Arc<str>>) -> Router {
+    app_with_audit(ctx, in_flight, token, None)
+}
+
+fn app_with_audit(
+    ctx: Arc<Ctx>,
+    in_flight: usize,
+    token: Option<Arc<str>>,
+    audit: Option<Arc<AuditLog>>,
+) -> Router {
     let permits = Arc::new(Semaphore::new(in_flight));
+    let metrics_state = Arc::new(Metrics::default());
+    let rate_limit = RateLimitState::new(&ctx.settings.server);
+    let api_timeout_duration = Duration::from_secs(ctx.settings.server.api_timeout_seconds);
     let asks = Router::new()
-        .route("/ask", post(ask))
-        .route("/api/ask", post(api_ask))
+        .route("/ask", post(tracked_ask))
+        .route("/api/ask", post(tracked_api_ask))
         .route(
             "/api/ask-audio",
-            post(api_ask_audio).layer(DefaultBodyLimit::max(MAX_AUDIO_BYTES)),
+            post(tracked_api_ask_audio).layer(DefaultBodyLimit::max(MAX_AUDIO_BYTES)),
         )
         .route(
             "/api/ask-image",
-            post(api_ask_image).layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES)),
+            post(tracked_api_ask_image).layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES)),
         )
         .route_layer(middleware::from_fn_with_state(permits, limit_in_flight));
     // Added after the slot limit, so it runs first: a request without the
     // token never takes an ask slot.
-    let asks = match token {
-        Some(t) => asks.route_layer(middleware::from_fn_with_state(t, require_token)),
+    let asks = match token.as_ref() {
+        Some(t) => asks.route_layer(middleware::from_fn_with_state(t.clone(), require_token)),
         None => asks,
+    };
+    let metrics_route = Router::new().route("/metrics", get(metrics));
+    let metrics_route = match token {
+        Some(t) => metrics_route.route_layer(middleware::from_fn_with_state(t, require_token)),
+        None => metrics_route,
     };
     Router::new()
         .route("/", get(|| async { Html(PAGE) }))
         .route("/app.js", get(script))
         .route("/health", get(|| async { "ok" }))
+        .route("/ready", get(readiness))
         .route("/api/presets", get(presets))
         .route("/api/capabilities", get(capabilities))
         .route("/api/benchmarks", get(crate::benchmarks::benchmarks))
         .route("/api/dose-evidence", get(crate::benchmarks::dose_evidence))
+        .merge(metrics_route)
         .merge(asks)
+        .layer(Extension(metrics_state.clone()))
+        .layer(Extension(AuditService(audit)))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .layer(middleware::from_fn_with_state(
+            api_timeout_duration,
+            api_timeout,
+        ))
+        .layer(middleware::from_fn_with_state(rate_limit, limit_client))
+        .layer(middleware::from_fn_with_state(
+            metrics_state,
+            request_observability,
+        ))
         .layer(middleware::from_fn(security_headers))
         .with_state(ctx)
 }
@@ -513,7 +1096,8 @@ pub fn exposure_warning(host: IpAddr, token: bool) -> Option<String> {
     ))
 }
 
-/// Serve on `host:port` until Ctrl-C; with `token`, POSTs need it.
+/// Serve on `host:port` until Ctrl-C or SIGTERM; with `token`, POSTs and
+/// `/metrics` need it.
 ///
 /// # Errors
 /// Fails if the port cannot be bound.
@@ -526,19 +1110,89 @@ pub async fn serve(
     let listener = tokio::net::TcpListener::bind((host, port)).await?;
     let addr = listener.local_addr()?;
     if let Some(w) = exposure_warning(host, token.is_some()) {
-        eprintln!("\n{w}\n");
         tracing::warn!("{w}");
     }
-    eprintln!(
-        "KisanRoute on http://{addr} (API token {})",
-        if token.is_some() { "required" } else { "off" }
+    tracing::info!(
+        address = %addr,
+        api_token = if token.is_some() { "required" } else { "off" },
+        "KisanRoute server listening"
     );
-    axum::serve(listener, app_with(Arc::new(ctx), MAX_IN_FLIGHT, token))
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
+    let audit = (ctx.settings.audit.enabled && ctx.backend.readiness_mode() != "mock").then(|| {
+        Arc::new(AuditLog::open(
+            &ctx.settings.audit.path,
+            ctx.settings.audit.store_question_text,
+        ))
+    });
+    let app = match audit {
+        Some(audit) => app_with_audit(Arc::new(ctx), MAX_IN_FLIGHT, token, Some(audit)),
+        None => app_with(Arc::new(ctx), MAX_IN_FLIGHT, token),
+    };
+    #[cfg(unix)]
+    {
+        let mut terminate =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(async move {
+            tokio::select! {
+                result = tokio::signal::ctrl_c() => {
+                    if let Err(error) = result {
+                        tracing::error!(%error, "failed to listen for Ctrl-C");
+                    }
+                }
+                _ = terminate.recv() => {}
+            }
         })
         .await?;
+    }
+    #[cfg(not(unix))]
+    {
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(async {
+            if let Err(error) = tokio::signal::ctrl_c().await {
+                tracing::error!(%error, "failed to listen for Ctrl-C");
+            }
+        })
+        .await?;
+    }
     Ok(())
+}
+
+/// Check the local server with the same `/health` endpoint used by Docker.
+pub async fn healthcheck(port: u16) -> bool {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let probe = async {
+        let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .ok()?;
+        stream
+            .write_all(b"GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+            .await
+            .ok()?;
+        let mut response = Vec::new();
+        stream.read_to_end(&mut response).await.ok()?;
+        Some(healthy_response(&response))
+    };
+    matches!(
+        tokio::time::timeout(Duration::from_secs(3), probe).await,
+        Ok(Some(true))
+    )
+}
+
+fn healthy_response(response: &[u8]) -> bool {
+    let Some(line) = response.split(|byte| *byte == b'\n').next() else {
+        return false;
+    };
+    let Ok(line) = std::str::from_utf8(line) else {
+        return false;
+    };
+    line.trim_end_matches('\r').split_whitespace().nth(1) == Some("200")
 }
 
 #[cfg(test)]

@@ -30,6 +30,6 @@ COPY data/*.csv data/*.json /app/data/
 RUN mkdir -p /app/results /app/cache && chown -R kisan /app/results /app/cache
 USER kisan
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=3s CMD ["/bin/bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+HEALTHCHECK --interval=30s --timeout=3s CMD ["/app/kisanroute", "healthcheck", "--port", "8080"]
 ENTRYPOINT ["/app/kisanroute"]
 CMD ["serve", "--host", "0.0.0.0", "--port", "8080"]

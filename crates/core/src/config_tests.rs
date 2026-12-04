@@ -30,6 +30,38 @@ fn real_config_loads_without_keys() {
     assert_eq!(names, vec!["T1", "T3"]);
     assert_eq!(s.seed, 42);
     assert!(s.usd_to_inr > 0.0);
+    assert_eq!(s.server.rate_limit_per_minute, 120);
+    assert_eq!(s.server.rate_limit_burst, 60);
+    assert_eq!(s.server.api_timeout_seconds, 60);
+    assert!(!s.server.trust_proxy);
+    assert!(s.audit.enabled);
+    assert_eq!(s.audit.path, PathBuf::from("results/audit.jsonl"));
+    assert!(!s.audit.store_question_text);
+}
+
+#[test]
+fn audit_defaults_off_and_rejects_unknown_fields() {
+    let defaults = Audit::default();
+    assert!(!defaults.enabled);
+    assert_eq!(defaults.path, PathBuf::from("results/audit.jsonl"));
+    assert!(!defaults.store_question_text);
+
+    let base = std::fs::read_to_string(real_config()).unwrap();
+    let without_audit = base.replace(
+        "[audit]\nenabled = true\npath = \"results/audit.jsonl\"\nstore_question_text = false\n\n",
+        "",
+    );
+    let settings = load_text(&without_audit).unwrap();
+    assert!(!settings.audit.enabled);
+    assert_eq!(settings.audit.path, PathBuf::from("results/audit.jsonl"));
+    assert!(!settings.audit.store_question_text);
+
+    let bad = base.replace(
+        "store_question_text = false",
+        "store_question_text = false\nunexpected = true",
+    );
+    let error = load_text(&bad).unwrap_err();
+    assert!(matches!(error, ConfigError::Parse(_)), "{error}");
 }
 
 #[test]
@@ -146,6 +178,26 @@ fn real_config_has_a_positive_question_budget() {
     )
     .unwrap();
     assert!(s.budget.max_inr_per_question > 0.0);
+}
+
+#[test]
+fn zero_server_limits_and_timeout_are_rejected() {
+    let dir = tempfile::tempdir().unwrap();
+    let original = std::fs::read_to_string(real_config()).unwrap();
+    for (field, invalid) in [
+        ("rate_limit_per_minute = 120", "rate_limit_per_minute = 0"),
+        ("rate_limit_burst = 60", "rate_limit_burst = 0"),
+        ("api_timeout_seconds = 60", "api_timeout_seconds = 0"),
+    ] {
+        let config = original.replacen(field, invalid, 1);
+        let path = dir.path().join("invalid.toml");
+        std::fs::write(&path, config).unwrap();
+        let error = load(&path, &dir.path().join("none.env"), &empty_env, false).unwrap_err();
+        assert!(
+            matches!(error, ConfigError::Invalid(_)),
+            "{invalid}: {error}"
+        );
+    }
 }
 
 /// The real config with the budget line replaced by `line`.

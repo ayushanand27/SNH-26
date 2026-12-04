@@ -17,6 +17,11 @@ in their committed result files.
   verified.
 - Offline evaluation and committed benchmark results, with limitations
   documented in the README and result reports.
+- Server readiness and Prometheus metrics, request IDs and tracing, per-client
+  rate limits, API request deadlines, and graceful SIGTERM shutdown.
+- Tamper-evident JSONL audit records for successful live answers, with a
+  verification CLI and audit health in `/ready`.
+- A `healthcheck` subcommand used by the container health check.
 
 ### Changed
 

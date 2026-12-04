@@ -11,13 +11,16 @@
 //! - `smoke`: one live call per tier to check the key and model ids; with
 //!   `--offline`, deterministic end-to-end assertions instead (see `smoke.rs`).
 //! - `serve [--host 127.0.0.1] [--port 8080] [--offline | --ollama]`: the dashboard (`GET /`),
-//!   `POST /api/ask` (routed + optional fixed T3), `GET /api/presets`, `POST /ask`.
+//!   `POST /api/ask` (routed + optional fixed T3), `GET /api/presets`,
+//!   `GET /health`, `GET /ready`, `GET /metrics`, and `POST /ask`.
+//! - `healthcheck [--port 8080]`: check the local server's `GET /health`.
 //! - `prep`, `run-tiers --split dev|test`: build the MCQ split and store
 //!   every tier's answers for `eval --mcq`.
 //!
 //! Logs go to stderr (`RUST_LOG=kisanroute=debug`); stdout holds the report.
 //! Keys are read from the environment or `.env` and are never printed.
 
+mod audit;
 mod backend;
 mod bakeoff;
 mod benchmarks;
@@ -143,6 +146,17 @@ enum Cmd {
         /// Port to listen on.
         #[arg(long, default_value_t = 8080)]
         port: u16,
+    },
+    /// Check `GET /health` on 127.0.0.1.
+    Healthcheck {
+        /// Port the server listens on.
+        #[arg(long, default_value_t = 8080)]
+        port: u16,
+    },
+    /// Inspect the tamper-evident answer audit log.
+    Audit {
+        #[command(subcommand)]
+        command: AuditCommand,
     },
     /// Build the frozen MCQ dev/test split from `data/raw/bbk_raw.jsonl`.
     Prep {
@@ -276,16 +290,64 @@ enum Cmd {
     },
 }
 
+#[derive(Debug, Subcommand)]
+enum AuditCommand {
+    /// Verify every record and hash link in the JSONL log.
+    Verify {
+        /// Audit JSONL file (default: results/audit.jsonl).
+        #[arg(long)]
+        path: Option<PathBuf>,
+    },
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("kisanroute=info")),
-        )
-        .with_writer(std::io::stderr)
-        .init();
+    let json_logs = matches!(
+        std::env::var("KISANROUTE_LOG_FORMAT").as_deref(),
+        Ok("json")
+    );
+    if json_logs {
+        tracing_subscriber::fmt()
+            .json()
+            .with_env_filter(
+                EnvFilter::try_from_default_env()
+                    .unwrap_or_else(|_| EnvFilter::new("kisanroute=info")),
+            )
+            .with_writer(std::io::stderr)
+            .init();
+    } else {
+        tracing_subscriber::fmt()
+            .with_env_filter(
+                EnvFilter::try_from_default_env()
+                    .unwrap_or_else(|_| EnvFilter::new("kisanroute=info")),
+            )
+            .with_writer(std::io::stderr)
+            .init();
+    }
 
     let cli = Cli::parse();
+    if let Cmd::Audit {
+        command: AuditCommand::Verify { path },
+    } = &cli.cmd
+    {
+        let path = path
+            .as_deref()
+            .unwrap_or_else(|| Path::new("results/audit.jsonl"));
+        match audit::verify(path) {
+            Ok(records) => println!("OK {records} records"),
+            Err(error) => {
+                eprintln!("BAD seq {}: {}", error.seq, error.reason);
+                std::process::exit(4);
+            }
+        }
+        return Ok(());
+    }
+    if let Cmd::Healthcheck { port } = &cli.cmd {
+        if server::healthcheck(*port).await {
+            return Ok(());
+        }
+        anyhow::bail!("health check failed on 127.0.0.1:{port}");
+    }
     let mode = if cli.offline {
         Mode::Offline
     } else if cli.ollama {
@@ -294,8 +356,8 @@ async fn main() -> anyhow::Result<()> {
         Mode::Live
     };
     let mut ctx = build_ctx(&cli.config, &cli.env, mode, needs_safety_tables(&cli.cmd))?;
-    eprintln!("providers: {}", ctx.backend.describe());
-    eprintln!("{}", ctx.capabilities().summary());
+    tracing::info!(providers = %ctx.backend.describe(), "providers configured");
+    tracing::info!(capabilities = %ctx.capabilities().summary(), "instance capabilities");
     // Fail closed before any call: a farmer-facing command that would run
     // `calibrated` (asked for, or the config default) without its cells or
     // second-opinion key refuses to start.
@@ -360,6 +422,8 @@ async fn main() -> anyhow::Result<()> {
         Cmd::Serve { host, port } => {
             server::serve(ctx, host, port, server::token_from_env()).await?;
         }
+        Cmd::Healthcheck { .. } => {}
+        Cmd::Audit { .. } => unreachable!("audit verification is handled before context loading"),
         Cmd::Prep { dev, test } => mcq::prep(&ctx, dev, test)?,
         Cmd::MakeSplit {
             test,

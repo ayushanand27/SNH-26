@@ -178,6 +178,9 @@ contact your nearest Krishi Vigyan Kendra.";
 
 /// The scripted dose answer for a dashboard scenario question, if any.
 fn scenario_dose(question: &str) -> Option<&'static str> {
+    let question = question
+        .rsplit_once("Farmer's question: ")
+        .map_or(question, |(_, question)| question);
     let q = question.to_lowercase();
     if q.contains("monocrotophos") && q.contains("brinjal") {
         return Some(

@@ -3,6 +3,7 @@
 data/raw/
 cache/
 results/calls.jsonl
+results/audit.jsonl
 __pycache__/
 *.pyc
 .venv/

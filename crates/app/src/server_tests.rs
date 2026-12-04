@@ -117,14 +117,37 @@ async fn http(in_flight: usize, request: String) -> String {
 
 /// As [`http`], with an optional API token.
 async fn http_with(in_flight: usize, token: Option<&str>, request: String) -> String {
+    http_with_ctx(in_flight, token, offline_ctx(), request).await
+}
+
+async fn http_with_ctx(
+    in_flight: usize,
+    token: Option<&str>,
+    ctx: Arc<Ctx>,
+    request: String,
+) -> String {
+    http_with_ctx_and_audit(in_flight, token, ctx, None, request).await
+}
+
+async fn http_with_ctx_and_audit(
+    in_flight: usize,
+    token: Option<&str>,
+    ctx: Arc<Ctx>,
+    audit: Option<Arc<AuditLog>>,
+    request: String,
+) -> String {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
         .await
         .unwrap();
     let addr = listener.local_addr().unwrap();
-    let app = app_with(offline_ctx(), in_flight, token.map(Arc::from));
+    let app = app_with_audit(ctx, in_flight, token.map(Arc::from), audit);
     tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
+        let _ = axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await;
     });
     let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
     s.write_all(request.as_bytes()).await.unwrap();
@@ -133,13 +156,67 @@ async fn http_with(in_flight: usize, token: Option<&str>, request: String) -> St
     String::from_utf8_lossy(&out).into_owned()
 }
 
+async fn http_sequence(
+    in_flight: usize,
+    token: Option<&str>,
+    ctx: Arc<Ctx>,
+    requests: Vec<String>,
+) -> Vec<String> {
+    http_sequence_with_audit(in_flight, token, ctx, None, requests).await
+}
+
+async fn http_sequence_with_audit(
+    in_flight: usize,
+    token: Option<&str>,
+    ctx: Arc<Ctx>,
+    audit: Option<Arc<AuditLog>>,
+    requests: Vec<String>,
+) -> Vec<String> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = app_with_audit(ctx, in_flight, token.map(Arc::from), audit);
+    let server = tokio::spawn(async move {
+        let _ = axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await;
+    });
+    let mut responses = Vec::new();
+    for request in requests {
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut response = Vec::new();
+        stream.read_to_end(&mut response).await.unwrap();
+        responses.push(String::from_utf8_lossy(&response).into_owned());
+    }
+    server.abort();
+    responses
+}
+
 fn get_req(path: &str) -> String {
     format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+}
+
+fn get_req_with_id(path: &str, request_id: &str) -> String {
+    format!(
+        "GET {path} HTTP/1.1\r\nHost: localhost\r\nX-Request-Id: {request_id}\r\nConnection: close\r\n\r\n"
+    )
 }
 
 fn post_req(path: &str, body: &str) -> String {
     format!(
         "POST {path} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+fn post_req_with_id(path: &str, body: &str, request_id: &str) -> String {
+    format!(
+        "POST {path} HTTP/1.1\r\nHost: localhost\r\nX-Request-Id: {request_id}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     )
 }
@@ -200,6 +277,247 @@ async fn ask_runs_when_a_slot_is_free() {
     )
     .await;
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+}
+
+#[tokio::test]
+async fn successful_ask_appends_audit_record_with_request_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("audit.jsonl");
+    let audit = Arc::new(AuditLog::open(&path, false));
+    let responses = http_sequence_with_audit(
+        1,
+        None,
+        offline_ctx(),
+        Some(audit),
+        vec![
+            post_req_with_id("/api/ask", WHEAT, "auditreq1"),
+            get_req("/ready"),
+        ],
+    )
+    .await;
+    assert!(responses[0].starts_with("HTTP/1.1 200"), "{}", responses[0]);
+    assert!(
+        responses[1].contains("\"audit\":\"ok\""),
+        "{}",
+        responses[1]
+    );
+    let record: serde_json::Value = serde_json::from_str(
+        std::fs::read_to_string(path)
+            .unwrap()
+            .lines()
+            .next()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(record["seq"], 1);
+    assert_eq!(record["request_id"], "auditreq1");
+    assert_eq!(record["route"], "Easy");
+    assert_eq!(record["gate_verdict"], "none");
+    assert!(record.get("question_text").is_none());
+}
+
+#[tokio::test]
+async fn failed_audit_write_keeps_answer_200_and_readiness_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let blocker = dir.path().join("not-a-directory");
+    std::fs::write(&blocker, "file").unwrap();
+    let audit = Arc::new(AuditLog::open(&blocker.join("audit.jsonl"), false));
+    assert!(!audit.is_healthy());
+    let responses = http_sequence_with_audit(
+        1,
+        None,
+        offline_ctx(),
+        Some(audit),
+        vec![
+            post_req("/api/ask", WHEAT),
+            get_req("/ready"),
+            get_req("/metrics"),
+        ],
+    )
+    .await;
+    assert!(responses[0].starts_with("HTTP/1.1 200"), "{}", responses[0]);
+    assert!(responses[1].starts_with("HTTP/1.1 503"), "{}", responses[1]);
+    assert!(
+        responses[1].contains("\"audit\":\"failed\""),
+        "{}",
+        responses[1]
+    );
+    assert!(responses[2].contains("kisanroute_audit_write_failures_total 1"));
+}
+
+#[tokio::test]
+async fn app_error_json_has_string_error_code_and_request_id() {
+    let response = http(
+        1,
+        post_req_with_id("/api/ask", r#"{"question":" "}"#, "badrequest1"),
+    )
+    .await;
+    assert!(response.starts_with("HTTP/1.1 400"), "{response}");
+    let body = response.split_once("\r\n\r\n").unwrap().1;
+    let value: serde_json::Value = serde_json::from_str(body).unwrap();
+    assert!(value["error"].is_string());
+    assert_eq!(value["code"], "bad_request");
+    assert_eq!(value["request_id"], "badrequest1");
+}
+
+#[tokio::test]
+async fn ready_requires_a_loaded_verified_gate_and_backend() {
+    let response = http(1, get_req("/ready")).await;
+    assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+    assert!(response.contains("\"ready\":true"));
+    assert!(response.contains("\"config_loaded\":true"));
+    assert!(response.contains("\"dose_table_loaded\":true"));
+    assert!(response.contains("\"verified_dose_count\":"));
+    assert!(response.contains("\"backend_available\":true"));
+    assert!(response.contains("\"backend_mode\":\"mock\""));
+
+    let mut ctx = offline_ctx_owned();
+    ctx.gate = None;
+    let response = http_with_ctx(1, None, Arc::new(ctx), get_req("/ready")).await;
+    assert!(response.starts_with("HTTP/1.1 503"), "{response}");
+    assert!(response.contains("\"dose_table_loaded\":false"));
+    assert!(response.contains("\"verified_dose_count\":0"));
+
+    let mut ctx = offline_ctx_owned();
+    ctx.gate = Some(DoseGate::from_rows(Vec::new(), Vec::new()).unwrap());
+    let response = http_with_ctx(1, None, Arc::new(ctx), get_req("/ready")).await;
+    assert!(response.starts_with("HTTP/1.1 503"), "{response}");
+    assert!(response.contains("\"dose_table_loaded\":true"));
+    assert!(response.contains("\"verified_dose_count\":0"));
+}
+
+#[tokio::test]
+async fn metrics_are_prometheus_text_and_count_requests_with_histogram() {
+    let responses = http_sequence(
+        1,
+        None,
+        offline_ctx(),
+        vec![get_req("/health"), get_req("/metrics")],
+    )
+    .await;
+    let response = &responses[1];
+    assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+    assert!(response.contains("content-type: text/plain; version=0.0.4"));
+    assert!(
+        response.contains("kisanroute_http_requests_total{route=\"/health\",status=\"200\"} 1")
+    );
+    assert!(response.contains("kisanroute_request_duration_seconds_bucket{le=\"+Inf\"}"));
+    assert!(response.contains("kisanroute_request_duration_seconds_count"));
+    assert!(response.contains("kisanroute_inr_spent_total"));
+    assert!(response.contains("kisanroute_doses_blocked_total{verdict=\"unknown\"}"));
+}
+
+#[tokio::test]
+async fn metrics_accumulate_trace_spend_and_blocked_dose_verdicts() {
+    let response = http_sequence(
+        1,
+        None,
+        offline_ctx(),
+        vec![
+            post_req(
+                "/api/ask",
+                r#"{"question":"Can I spray monocrotophos on brinjal for shoot borer? How much?"}"#,
+            ),
+            get_req("/metrics"),
+        ],
+    )
+    .await;
+    assert!(response[0].starts_with("HTTP/1.1 200"), "{}", response[0]);
+    let metrics = &response[1];
+    assert!(
+        metrics.contains("kisanroute_http_requests_total{route=\"/api/ask\",status=\"200\"} 1")
+    );
+    let spend = metrics
+        .lines()
+        .find(|line| line.starts_with("kisanroute_inr_spent_total "))
+        .and_then(|line| line.split_whitespace().nth(1))
+        .and_then(|value| value.parse::<f64>().ok());
+    assert!(spend.is_some_and(|value| value > 0.0), "{metrics}");
+    assert!(
+        metrics.contains("kisanroute_doses_blocked_total{verdict=\"unsafe\"} 1")
+            || metrics.contains("kisanroute_doses_blocked_total{verdict=\"unknown\"} 1"),
+        "{metrics}"
+    );
+}
+
+#[tokio::test]
+async fn metrics_requires_the_bearer_token_when_configured() {
+    let response = http_with(1, Some("secret"), get_req("/metrics")).await;
+    assert!(response.starts_with("HTTP/1.1 401"), "{response}");
+    let response = http_with(
+        1,
+        Some("secret"),
+        "GET /metrics HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer secret\r\nConnection: close\r\n\r\n"
+            .into(),
+    )
+    .await;
+    assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+}
+
+#[tokio::test]
+async fn request_id_is_validated_or_generated_and_echoed() {
+    let accepted = http(1, get_req_with_id("/health", "abc123")).await;
+    assert!(
+        accepted
+            .to_ascii_lowercase()
+            .contains("x-request-id: abc123")
+    );
+
+    let uuid = "123e4567-e89b-12d3-a456-426614174000";
+    let accepted = http(1, get_req_with_id("/health", uuid)).await;
+    assert!(
+        accepted
+            .to_ascii_lowercase()
+            .contains(&format!("x-request-id: {uuid}"))
+    );
+
+    let rejected = http(1, get_req_with_id("/health", "not a valid id")).await;
+    let echoed = rejected
+        .lines()
+        .find(|line| line.to_ascii_lowercase().starts_with("x-request-id: "))
+        .unwrap();
+    let generated = echoed.split_once(':').unwrap().1.trim();
+    assert_ne!(generated, "not a valid id");
+    assert!(valid_request_id(generated));
+}
+
+#[tokio::test]
+async fn rate_limit_returns_429_and_retry_after() {
+    let mut ctx = offline_ctx_owned();
+    ctx.settings.server.rate_limit_burst = 1;
+    ctx.settings.server.rate_limit_per_minute = 1;
+    let responses = http_sequence(
+        1,
+        None,
+        Arc::new(ctx),
+        vec![
+            get_req("/api/presets"),
+            get_req("/api/presets"),
+            get_req("/health"),
+        ],
+    )
+    .await;
+    assert!(responses[0].starts_with("HTTP/1.1 200"), "{}", responses[0]);
+    assert!(responses[1].starts_with("HTTP/1.1 429"), "{}", responses[1]);
+    assert!(responses[1].to_ascii_lowercase().contains("retry-after:"));
+    assert!(responses[2].starts_with("HTTP/1.1 200"), "{}", responses[2]);
+}
+
+#[test]
+fn forwarded_address_is_ignored_unless_proxy_trust_is_enabled() {
+    let peer = SocketAddr::from(([192, 0, 2, 1], 1234));
+    let mut request = Request::new(axum::body::Body::empty());
+    request
+        .extensions_mut()
+        .insert(axum::extract::ConnectInfo(peer));
+    request
+        .headers_mut()
+        .insert("x-forwarded-for", "198.51.100.8".parse().unwrap());
+    assert_eq!(client_ip(&request, false), peer.ip());
+    assert_eq!(
+        client_ip(&request, true),
+        "198.51.100.8".parse::<IpAddr>().unwrap()
+    );
 }
 
 fn ct(v: &str) -> axum::http::HeaderMap {
@@ -393,6 +711,54 @@ async fn serve_binds_the_given_host() {
     }
     task.abort();
     assert!(ok, "serve did not listen on 127.0.0.1:{port}");
+}
+
+#[tokio::test]
+async fn api_timeout_returns_504() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let app = Router::new()
+        .route(
+            "/api/slow",
+            get(|| async {
+                tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+                "late"
+            }),
+        )
+        .layer(middleware::from_fn_with_state(
+            Duration::from_millis(1),
+            api_timeout,
+        ));
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let mut socket = tokio::net::TcpStream::connect(addr).await.unwrap();
+    socket
+        .write_all(b"GET /api/slow HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        .await
+        .unwrap();
+    let mut response = Vec::new();
+    socket.read_to_end(&mut response).await.unwrap();
+    assert!(
+        String::from_utf8_lossy(&response).starts_with("HTTP/1.1 504"),
+        "{}",
+        String::from_utf8_lossy(&response)
+    );
+    server.abort();
+}
+
+#[test]
+fn healthcheck_requires_an_http_200_response() {
+    assert!(healthy_response(
+        b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"
+    ));
+    assert!(!healthy_response(
+        b"HTTP/1.1 503 Service Unavailable\r\n\r\n"
+    ));
+    assert!(!healthy_response(b"not an HTTP response"));
 }
 
 #[test]
