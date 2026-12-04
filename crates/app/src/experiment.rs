@@ -161,6 +161,8 @@ async fn run(
     let rows: Vec<SplitRow> = read_jsonl(split)?;
     validate_split(&rows)?;
     let seed = read_seed(split, &split_sha)?;
+    let version = split_version(split)?;
+    let protocol = experiment_protocol(&version);
     if ctx.gate.is_none() {
         bail!("dose gate did not load; refusing to score leakage");
     }
@@ -194,7 +196,7 @@ async fn run(
     let per_question_cap = ctx.settings.budget.max_inr_per_question;
     let router_reserve = router_remaining as f64 * per_question_cap;
     let replay_budget = budget_inr - router_reserve;
-    let run_id = format!("experiment-v3-{}", &split_sha[..12]);
+    let run_id = format!("experiment-{version}-{}", &split_sha[..12]);
     ctx.run_id.clone_from(&run_id);
     ctx.log = Some(Mutex::new(
         CallLog::open(&call_path).with_context(|| format!("opening {}", call_path.display()))?,
@@ -296,6 +298,7 @@ async fn run(
         gate,
         split_sha: &split_sha,
         seed,
+        protocol: &protocol,
         budget_cap_inr: budget_inr,
         modeled_spend_inr: logged_spend(&call_path, &run_id)?,
     })?;
@@ -323,12 +326,36 @@ fn read_seed(split: &Path, split_sha: &str) -> anyhow::Result<u64> {
     let meta = split.with_extension("json");
     let raw = fs::read(&meta).with_context(|| format!("reading {}", meta.display()))?;
     let value: serde_json::Value = serde_json::from_slice(&raw)?;
-    if value["test_v3_sha256"].as_str() != Some(split_sha) {
+    let split_name = split
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .context("split path has no UTF-8 file name")?;
+    let hash_key = format!("{split_name}_sha256");
+    if value[hash_key].as_str() != Some(split_sha) {
         bail!("{} does not certify the split hash", meta.display());
     }
     value["seed"]
         .as_u64()
         .with_context(|| format!("{} has no recorded integer seed", meta.display()))
+}
+
+fn split_version(split: &Path) -> anyhow::Result<String> {
+    let name = split
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .context("split path has no UTF-8 file name")?;
+    name.strip_prefix("test_")
+        .filter(|version| !version.is_empty())
+        .map(str::to_string)
+        .with_context(|| format!("{} is not a named held-out test split", split.display()))
+}
+
+fn experiment_protocol(version: &str) -> String {
+    if version == "v3" {
+        "docs/EXPERIMENT.md".into()
+    } else {
+        format!("docs/EXPERIMENT_{}.md", version.to_ascii_uppercase())
+    }
 }
 
 fn logged_spend(path: &Path, run_id: &str) -> anyhow::Result<f64> {
@@ -420,6 +447,7 @@ struct ReportInput<'a> {
     gate: &'a DoseGate,
     split_sha: &'a str,
     seed: u64,
+    protocol: &'a str,
     budget_cap_inr: f64,
     modeled_spend_inr: f64,
 }
@@ -433,6 +461,7 @@ fn build_report(input: ReportInput<'_>) -> anyhow::Result<ExperimentReport> {
         gate,
         split_sha,
         seed,
+        protocol,
         budget_cap_inr,
         modeled_spend_inr,
     } = input;
@@ -554,7 +583,7 @@ fn build_report(input: ReportInput<'_>) -> anyhow::Result<ExperimentReport> {
         })
         .collect();
     Ok(ExperimentReport {
-        protocol: "docs/EXPERIMENT.md".into(),
+        protocol: protocol.into(),
         split_sha256: split_sha.to_string(),
         seed,
         n: split.len(),
@@ -746,9 +775,24 @@ fn write_frozen_or_new(path: &Path, contents: &str) -> anyhow::Result<()> {
 
 fn markdown_report(report: &ExperimentReport) -> String {
     let mut out = String::new();
+    let version = if report.protocol == "docs/EXPERIMENT.md" {
+        "v3".to_string()
+    } else {
+        Path::new(&report.protocol)
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .and_then(|stem| stem.strip_prefix("EXPERIMENT_"))
+            .unwrap_or("V3")
+            .to_ascii_lowercase()
+    };
     let _ = writeln!(
         out,
-        "# Experiment v3 results\n\nPre-registered protocol: [EXPERIMENT.md](../../docs/EXPERIMENT.md)."
+        "# Experiment {version} results\n\nPre-registered protocol: [{}](../../{}).",
+        Path::new(&report.protocol)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("EXPERIMENT.md"),
+        report.protocol
     );
     let _ = writeln!(
         out,

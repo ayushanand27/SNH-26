@@ -25,6 +25,8 @@ pub const TEST_V2_NAME: &str = "test_v2";
 pub const DEV_V2_NAME: &str = "dev_v2";
 /// File stem of the fresh held-out test split.
 pub const TEST_V3_NAME: &str = "test_v3";
+/// File stem of the replication held-out test split.
+pub const TEST_V4_NAME: &str = "test_v4";
 /// Default test MCQs per route in v2 (3 routes → 180).
 pub const TEST_V2_PER_ROUTE: usize = 60;
 /// Default dev MCQs per route in v2 (3 routes → 240).
@@ -33,6 +35,10 @@ pub const DEV_V2_PER_ROUTE: usize = 80;
 pub const TEST_V3_SEED: u64 = 20261204;
 /// Target count per route for the pre-registered test_v3 sample.
 pub const TEST_V3_PER_ROUTE: usize = 67;
+/// Fixed seed for the pre-registered test_v4 sample.
+pub const TEST_V4_SEED: u64 = 20261205;
+/// Target count per route for the pre-registered test_v4 sample.
+pub const TEST_V4_PER_ROUTE: usize = 67;
 
 /// Read the raw downloads and turn every usable row into a split candidate.
 ///
@@ -194,14 +200,49 @@ pub fn make_split_v2(
 /// Fails if a frozen split/hash is missing or changed, raw inputs are missing,
 /// or there are no eligible MCQs in any route.
 pub fn make_split_v3(raw_dir: &Path, splits_dir: &Path, seed: u64) -> anyhow::Result<()> {
+    make_fresh_test_split(
+        raw_dir,
+        splits_dir,
+        TEST_V3_NAME,
+        &[TEST_NAME, DEV_NAME, TEST_V2_NAME, DEV_V2_NAME],
+        TEST_V3_PER_ROUTE,
+        seed,
+    )
+}
+
+/// Build `test_v4` from MCQs absent by id and normalized question text from
+/// every v1/v2/v3 split.
+///
+/// # Errors
+/// Fails if a frozen split/hash is missing or changed, raw inputs are missing,
+/// or there are no eligible MCQs in every route.
+pub fn make_split_v4(raw_dir: &Path, splits_dir: &Path) -> anyhow::Result<()> {
+    make_fresh_test_split(
+        raw_dir,
+        splits_dir,
+        TEST_V4_NAME,
+        &[TEST_NAME, DEV_NAME, TEST_V2_NAME, DEV_V2_NAME, TEST_V3_NAME],
+        TEST_V4_PER_ROUTE,
+        TEST_V4_SEED,
+    )
+}
+
+fn make_fresh_test_split(
+    raw_dir: &Path,
+    splits_dir: &Path,
+    name: &str,
+    excluded_names: &[&str],
+    target_per_route: usize,
+    seed: u64,
+) -> anyhow::Result<()> {
     let rows = candidates(raw_dir)?;
     let mut ids = std::collections::HashSet::new();
     let mut texts = std::collections::HashSet::new();
     let mut source_hashes = std::collections::BTreeMap::new();
-    for name in [TEST_NAME, DEV_NAME, TEST_V2_NAME, DEV_V2_NAME] {
-        let path = splits_dir.join(format!("{name}.jsonl"));
+    for &source_name in excluded_names {
+        let path = splits_dir.join(format!("{source_name}.jsonl"));
         let hash = crate::replay::verify_split(&path)?;
-        source_hashes.insert(name, hash);
+        source_hashes.insert(source_name, hash);
         let old: Vec<SplitRow> = read_jsonl(&path)?;
         for row in old {
             ids.insert(row.id);
@@ -228,9 +269,9 @@ pub fn make_split_v3(raw_dir: &Path, splits_dir: &Path, seed: u64) -> anyhow::Re
         .map(|route| eligible.iter().filter(|row| row.route == *route).count())
         .min()
         .unwrap_or(0)
-        .min(TEST_V3_PER_ROUTE);
+        .min(target_per_route);
     if per_route == 0 {
-        bail!("no eligible labelled MCQs remain in every route after excluding v1/v2");
+        bail!("no eligible labelled MCQs remain in every route after exclusions");
     }
 
     let (split, notes) = route_split_fresh(
@@ -244,25 +285,34 @@ pub fn make_split_v3(raw_dir: &Path, splits_dir: &Path, seed: u64) -> anyhow::Re
     );
     if !split.dev.is_empty() || split.test.len() != per_route * 3 {
         bail!(
-            "test_v3 selection was not balanced: requested {per_route} per route, got {} rows",
+            "{name} selection was not balanced: requested {per_route} per route, got {} rows",
             split.test.len()
         );
     }
-    let hash = freeze(splits_dir, TEST_V3_NAME, &split.test, false)?;
-    let metadata = serde_json::json!({
-        "seed": seed,
-        "sampling": "sha256(seed|route|source|id), ascending, tie by id",
-        "source": "bbk",
-        "target_per_route": TEST_V3_PER_ROUTE,
-        "selected_per_route": per_route,
-        "n": split.test.len(),
-        "source_split_sha256": source_hashes,
-        "test_v3_sha256": hash,
-        "excluded_normalized_question_text_from": [
-            TEST_NAME, DEV_NAME, TEST_V2_NAME, DEV_V2_NAME
-        ],
-    });
-    let metadata_path = splits_dir.join(format!("{TEST_V3_NAME}.json"));
+    let hash = freeze(splits_dir, name, &split.test, false)?;
+    let mut metadata = serde_json::Map::new();
+    metadata.insert("seed".into(), serde_json::json!(seed));
+    metadata.insert(
+        "sampling".into(),
+        serde_json::json!("sha256(seed|route|source|id), ascending, tie by id"),
+    );
+    metadata.insert("source".into(), serde_json::json!("bbk"));
+    metadata.insert(
+        "target_per_route".into(),
+        serde_json::json!(target_per_route),
+    );
+    metadata.insert("selected_per_route".into(), serde_json::json!(per_route));
+    metadata.insert("n".into(), serde_json::json!(split.test.len()));
+    metadata.insert(
+        "source_split_sha256".into(),
+        serde_json::json!(source_hashes),
+    );
+    metadata.insert(format!("{name}_sha256"), serde_json::json!(hash));
+    metadata.insert(
+        "excluded_normalized_question_text_from".into(),
+        serde_json::json!(excluded_names),
+    );
+    let metadata_path = splits_dir.join(format!("{name}.json"));
     let serialized = format!("{}\n", serde_json::to_string_pretty(&metadata)?);
     if metadata_path.exists() {
         let existing = std::fs::read_to_string(&metadata_path)
@@ -282,7 +332,7 @@ pub fn make_split_v3(raw_dir: &Path, splits_dir: &Path, seed: u64) -> anyhow::Re
     }
     println!("seed {seed}");
     println!("{}", route_counts(&split.test));
-    println!("{TEST_V3_NAME}.jsonl sha256 {hash}");
+    println!("{name}.jsonl sha256 {hash}");
     Ok(())
 }
 

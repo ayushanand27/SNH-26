@@ -129,6 +129,151 @@ fn test_v3_refuses_changed_frozen_split_hashes() {
 }
 
 #[test]
+fn regenerating_test_v3_matches_the_committed_bytes_and_hash() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let raw = repo.join("data/raw");
+    let source_splits = repo.join("data/splits");
+    let out = tempfile::tempdir().unwrap();
+    for name in [TEST_NAME, DEV_NAME, TEST_V2_NAME, DEV_V2_NAME] {
+        for suffix in [".jsonl", ".jsonl.sha256"] {
+            std::fs::copy(
+                source_splits.join(format!("{name}{suffix}")),
+                out.path().join(format!("{name}{suffix}")),
+            )
+            .unwrap();
+        }
+    }
+
+    make_split_v3(&raw, out.path(), TEST_V3_SEED).unwrap();
+    let regenerated = out.path().join(format!("{TEST_V3_NAME}.jsonl"));
+    let committed = source_splits.join(format!("{TEST_V3_NAME}.jsonl"));
+    assert_eq!(
+        sha256_file(&regenerated).unwrap(),
+        "8757834868c91cebefe0f7f14e94d9f31abca9374bc20c532122bfaebc0e6092"
+    );
+    assert_eq!(
+        std::fs::read(regenerated).unwrap(),
+        std::fs::read(committed).unwrap()
+    );
+    assert_eq!(
+        std::fs::read(out.path().join(format!("{TEST_V3_NAME}.json"))).unwrap(),
+        std::fs::read(source_splits.join(format!("{TEST_V3_NAME}.json"))).unwrap()
+    );
+}
+
+#[test]
+fn test_v4_is_disjoint_by_id_and_text_and_has_equal_hash_checked_strata() {
+    let repo_splits = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/splits");
+    let committed: Vec<SplitRow> =
+        read_jsonl(&repo_splits.join(format!("{TEST_V4_NAME}.jsonl"))).unwrap();
+    let committed_ids: std::collections::HashSet<&str> =
+        committed.iter().map(|row| row.id.as_str()).collect();
+    let committed_texts: std::collections::HashSet<String> = committed
+        .iter()
+        .map(|row| text_key(&row.question))
+        .collect();
+    for name in [TEST_NAME, DEV_NAME, TEST_V2_NAME, DEV_V2_NAME, TEST_V3_NAME] {
+        let source: Vec<SplitRow> = read_jsonl(&repo_splits.join(format!("{name}.jsonl"))).unwrap();
+        assert!(
+            source
+                .iter()
+                .all(|row| !committed_ids.contains(row.id.as_str()))
+        );
+        assert!(
+            source
+                .iter()
+                .all(|row| !committed_texts.contains(&text_key(&row.question)))
+        );
+    }
+    for route in kisanroute_core::route_split::ROUTES {
+        assert_eq!(
+            committed.iter().filter(|row| row.route == route).count(),
+            67
+        );
+    }
+    let committed_path = repo_splits.join(format!("{TEST_V4_NAME}.jsonl"));
+    let committed_hash = sha256_file(&committed_path).unwrap();
+    assert_eq!(
+        committed_hash,
+        "f71676b33c6286960f0b96f9953a4f10a627cf4555c014c1ac4d792036862a94"
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo_splits.join(format!("{TEST_V4_NAME}.jsonl.sha256"))).unwrap(),
+        format!("{committed_hash}  {TEST_V4_NAME}.jsonl\n")
+    );
+
+    let raw = raw_dir();
+    let out = tempfile::tempdir().unwrap();
+    let exclusion_names = [TEST_NAME, DEV_NAME, TEST_V2_NAME, DEV_V2_NAME, TEST_V3_NAME];
+    for (index, name) in exclusion_names.iter().enumerate() {
+        let id_collision = SplitRow {
+            id: format!("0-{index}"),
+            question: format!("unique excluded id question {index}"),
+            route: kisanroute_core::estimator::estimate("simple question").route,
+            gold: "B".into(),
+            source: "bbk".into(),
+            options: vec!["a".into(), "b".into(), "c".into(), "d".into()],
+        };
+        let original_text = format!(
+            "Leaves of my tomato are curling and yellow, what disease is it and how to manage case 1-{index}?"
+        );
+        let text_collision = SplitRow {
+            id: format!("excluded-text-{index}"),
+            question: format!("  {}  ", original_text.to_uppercase()),
+            route: kisanroute_core::estimator::estimate(&original_text).route,
+            gold: "B".into(),
+            source: "bbk".into(),
+            options: vec!["a".into(), "b".into(), "c".into(), "d".into()],
+        };
+        freeze(out.path(), name, &[id_collision, text_collision], false).unwrap();
+    }
+
+    make_split_v4(raw.path(), out.path()).unwrap();
+
+    let selected: Vec<SplitRow> =
+        read_jsonl(&out.path().join(format!("{TEST_V4_NAME}.jsonl"))).unwrap();
+    let selected_ids: std::collections::HashSet<&str> =
+        selected.iter().map(|row| row.id.as_str()).collect();
+    let selected_texts: std::collections::HashSet<String> =
+        selected.iter().map(|row| text_key(&row.question)).collect();
+    for name in exclusion_names {
+        let source: Vec<SplitRow> = read_jsonl(&out.path().join(format!("{name}.jsonl"))).unwrap();
+        assert!(
+            source
+                .iter()
+                .all(|row| !selected_ids.contains(row.id.as_str()))
+        );
+        assert!(
+            source
+                .iter()
+                .all(|row| !selected_texts.contains(&text_key(&row.question)))
+        );
+    }
+    for route in kisanroute_core::route_split::ROUTES {
+        assert_eq!(selected.iter().filter(|row| row.route == route).count(), 55);
+    }
+
+    let split_path = out.path().join(format!("{TEST_V4_NAME}.jsonl"));
+    let hash = sha256_file(&split_path).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(out.path().join(format!("{TEST_V4_NAME}.jsonl.sha256"))).unwrap(),
+        format!("{hash}  {TEST_V4_NAME}.jsonl\n")
+    );
+    let metadata: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(out.path().join(format!("{TEST_V4_NAME}.json"))).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(metadata["seed"], TEST_V4_SEED);
+    assert_eq!(metadata["test_v4_sha256"], hash);
+    assert_eq!(metadata["target_per_route"], TEST_V4_PER_ROUTE);
+    assert_eq!(metadata["selected_per_route"], 55);
+    assert_eq!(metadata["n"], 165);
+    for name in exclusion_names {
+        assert!(metadata["source_split_sha256"][name].is_string());
+    }
+}
+
+#[test]
 fn make_split_writes_both_files_with_matching_sha256() {
     let raw = raw_dir();
     let out = tempfile::tempdir().unwrap();

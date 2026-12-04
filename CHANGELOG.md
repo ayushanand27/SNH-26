@@ -26,6 +26,8 @@ in their committed result files.
   codes; deterministic dose-gate property tests; and nightly fuzz targets.
 - A fresh, hash-checked test_v3 split and a pre-registered, resumable
   router-versus-fixed-pipeline experiment harness.
+- A pre-registered test_v4 replication protocol with a pre-decided pooled
+  analysis and a v4 split builder that excludes test_v3 by id and text.
 
 ### Changed
 

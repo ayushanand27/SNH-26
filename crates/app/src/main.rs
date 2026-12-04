@@ -210,6 +210,8 @@ enum Cmd {
     },
     /// Freeze the pre-registered, held-out test_v3 sample from fresh BBK MCQs.
     MakeSplitV3,
+    /// Freeze the pre-registered test_v4 replication sample from fresh BBK MCQs.
+    MakeSplitV4,
     /// Record T1, T3 and verify calls for every question of a frozen split.
     Replay {
         /// Split file; its `.sha256` must sit beside it and match.
@@ -241,7 +243,7 @@ enum Cmd {
         #[arg(long, requires = "fit_split")]
         fit_replay: Option<PathBuf>,
     },
-    /// Run the pre-registered test_v3 comparison using live providers.
+    /// Run a pre-registered held-out comparison using live providers.
     Experiment {
         /// Frozen held-out MCQ split.
         #[arg(long, default_value = "data/splits/test_v3.jsonl")]
@@ -683,6 +685,9 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             &ctx.settings.paths.splits_dir,
             split::TEST_V3_SEED,
         )?,
+        Cmd::MakeSplitV4 => {
+            split::make_split_v4(&ctx.settings.paths.raw_dir, &ctx.settings.paths.splits_dir)?
+        }
         Cmd::Replay { split, out, extra } => run_replay(&ctx, &split, &out, &extra).await?,
         Cmd::Bakeoff {
             split,

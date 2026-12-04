@@ -218,7 +218,8 @@ The goal is a fair, repeatable comparison against fixed pipelines.
 All formulas with worked examples: [docs/CALCULATIONS.md](docs/CALCULATIONS.md).
 
 The fresh held-out router-versus-fixed-pipeline experiment is pre-registered
-in [docs/EXPERIMENT.md](docs/EXPERIMENT.md); test_v3 has not been scored yet.
+in [docs/EXPERIMENT.md](docs/EXPERIMENT.md); its test_v4 replication is
+pre-registered in [docs/EXPERIMENT_V4.md](docs/EXPERIMENT_V4.md).
 
 ## The dose gate
 
@@ -442,6 +443,7 @@ Code licence: MIT (see `Cargo.toml`).
 | [docs/INTERFACES.md](docs/INTERFACES.md) | Module contracts |
 | [docs/LIVE_POLICIES.md](docs/LIVE_POLICIES.md) | `shipped` vs `calibrated`, voice and photo, the KCC-style safety eval |
 | [docs/EXPERIMENT.md](docs/EXPERIMENT.md) | Pre-registered test_v3 comparison, metrics, statistics and spend cap |
+| [docs/EXPERIMENT_V4.md](docs/EXPERIMENT_V4.md) | Pre-registered test_v4 replication and pooled analysis |
 | [docs/JUDGES.md](docs/JUDGES.md) | SNH-AI-02 requirements mapped to implementation, commands and gaps |
 | [docs/SUBMISSION.md](docs/SUBMISSION.md) | Evidence-based Specto AI-track submission checklist |
 | [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | Five-minute video shot list with live/mock labels |

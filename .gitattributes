@@ -1,5 +1,6 @@
 # Frozen splits are hashed byte for byte: never convert line endings.
 data/splits/*.jsonl -text
+data/splits/*.json -text
 data/splits/*.sha256 -text
 
 *.toml text eol=lf

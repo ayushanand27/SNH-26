@@ -57,6 +57,28 @@ fn split_file(dir: &Path) -> PathBuf {
     path
 }
 
+#[test]
+fn v4_seed_and_labels_are_derived_from_the_split_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("test_v4.jsonl");
+    let mut file = std::fs::File::create(&path).unwrap();
+    for row in test_rows() {
+        serde_json::to_writer(&mut file, &row).unwrap();
+        writeln!(file).unwrap();
+    }
+    let hash = sha256_file(&path).unwrap();
+    std::fs::write(
+        dir.path().join("test_v4.json"),
+        serde_json::json!({"seed": 20261205, "test_v4_sha256": hash}).to_string(),
+    )
+    .unwrap();
+
+    assert_eq!(read_seed(&path, &hash).unwrap(), 20261205);
+    assert_eq!(split_version(&path).unwrap(), "v4");
+    assert_eq!(experiment_protocol("v4"), "docs/EXPERIMENT_V4.md");
+    assert_eq!(experiment_protocol("v3"), "docs/EXPERIMENT.md");
+}
+
 fn context(raw_dir: &Path) -> Ctx {
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut settings = config::load(
@@ -221,7 +243,7 @@ fn report_keeps_a_worse_than_baseline_arm_visible_and_signed() {
         observation("q4", false, false, 0.1, 50.0),
     ];
     let comparison = compare("router as shipped", &worse, "fixed T3", &base);
-    let report = ExperimentReport {
+    let mut report = ExperimentReport {
         protocol: "docs/EXPERIMENT.md".into(),
         split_sha256: "hash".into(),
         seed: 1,
@@ -244,4 +266,9 @@ fn report_keeps_a_worse_than_baseline_arm_visible_and_signed() {
 
     assert!(markdown.contains("| router as shipped |"));
     assert!(markdown.contains("| router as shipped | -50.0 | +0.0 |"));
+
+    report.protocol = "docs/EXPERIMENT_V4.md".into();
+    let markdown = markdown_report(&report);
+    assert!(markdown.starts_with("# Experiment v4 results"));
+    assert!(markdown.contains("[EXPERIMENT_V4.md](../../docs/EXPERIMENT_V4.md)"));
 }
