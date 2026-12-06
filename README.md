@@ -8,14 +8,14 @@ SpectoV National Hackathon SNH'26 · problem SNH-AI-02 *NeuroRoute* · team lead
 
 KisanRoute is a Rust inference router for Indian farmer questions: it estimates each question's risk, selects a fixed model/tool graph, retrieves local Kisan Call Centre (KCC) answers where needed, tracks call cost and latency, and checks pesticide advice against a dose table before showing it. The route and trace are implemented in [`crates/core/src/estimator.rs`](crates/core/src/estimator.rs), [`crates/core/src/plan.rs`](crates/core/src/plan.rs), and [`crates/app/src/executor.rs`](crates/app/src/executor.rs).
 
-**Honest claim.** The dose gate showed zero unsafe doses in the live test_v3 router arm and the offline KCC safety eval. On test_v3, the router was cheaper and faster on Easy questions, but more expensive and slower on Moderate questions; overall it was 29.9 points less accurate than fixed T3 and had higher mean cost and latency. We do not claim a general routing win. Sources: [`results/experiment_v3_clean/results.md`](results/experiment_v3_clean/results.md) and [`results/kcc_safety_eval.md`](results/kcc_safety_eval.md).
+**Honest claim.** The dose gate shows no unsafe dose: 0 of 48 scripted KCC-style cases ([`results/kcc_safety_eval.md`](results/kcc_safety_eval.md); these are regression tests with fixed model answers, not a field safety study) and 40 of 44 dose-table rows are checked against the CIB&RC MUP PDF. On the frozen test_v5 split (n = 183), the three-model router did **not** beat one call to the strongest model: with the Rs 0.50 per-question cap the ledger refused every escalation to the Rs 1.74 worst-case T3 call, and the router scored 31.7% with 64.5% abstention against 82.0% for fixed T3 ([`results/experiment_v5/results.md`](results/experiment_v5/results.md), [`docs/EXPERIMENT_V5.md`](docs/EXPERIMENT_V5.md)). The router is cheaper on easy questions (about Rs 0.04 against Rs 0.25 per question) but that gap is within the confidence intervals at n = 61. We do not claim a general routing win. The earlier test_v3 and test_v4 results (cheap Groq ladder) are in the same folder and also show no overall win.
 
-**Quickstart (three commands).** Offline answers are canned mocks; their latency and cost are not live measurements. The live server uses Groq and needs `GROQ_API_KEY` in `.env` ([`config.toml`](config.toml)).
+**Quickstart (three commands).** Offline answers are canned mocks; their latency and cost are not live measurements. The deployed server uses [`config.live.toml`](config.live.toml): three models through the Velona gateway (T1 `deepseek/deepseek-v4.1-flash`, T2 `google/gemini-3.8-flash`, T3 `moonshotai/kimi-k3.1-pro`) and needs `VELONA_API_KEY` (photo and voice also need `GROQ_API_KEY`) in `.env`. [`config.toml`](config.toml) is the frozen Groq reference used by the offline tests and the v1 to v4 replays.
 
 ```sh
 cargo run -p kisanroute -- --offline ask "When should I sow wheat in Bihar?" --json  # offline trace
 cargo run -p kisanroute -- --offline serve --host 127.0.0.1 --port 8080            # offline dashboard
-cargo run -p kisanroute -- serve --host 127.0.0.1 --port 8080                      # live dashboard
+cargo run -p kisanroute -- --config config.live.toml serve --host 127.0.0.1 --port 8080  # live dashboard
 ```
 
 For either server command, open `http://127.0.0.1:8080`. **Live demo (Azure Container Apps, Southeast Asia, open to the public with a spend cap):** https://kisanroute.proudbeach-00e2b0a0.southeastasia.azurecontainerapps.io
@@ -69,7 +69,7 @@ The full statement is in [docs/PROBLEM.md](docs/PROBLEM.md).
 | Whether another model verifies | `Verify` node: a second model (T1) judges the T3 answer in HighRisk; on rejection T3 retries with the objection | `plan.rs`, `executor.rs` |
 | How much budget to allocate | `Plan.budget_inr` per route | `plan.rs` |
 | When to stop reasoning | `Stop` node, confidence rule, budget rule, dose gate | `plan.rs`, `executor.rs` |
-| At least 3 components/models | Live: 2 LLM tiers (T1 `gpt-oss-20b`, T3 `gpt-oss-120b`), BM25 retrieval, code-only evidence check, dose gate, input/output guards. A third model from a different family (DeepSeek, via Velona) runs in the opt-in `calibrated` policy; photo input uses Groq `qwen3.8-27b` and voice uses Groq Whisper | `config.toml`, `bm25.rs`, `dose.rs`, `live_calibrated.rs` |
+| At least 3 components/models | Live: 3 LLM tiers (T1 `deepseek-v4.1-flash`, T2 `gemini-3.8-flash`, T3 `kimi-k3.1-pro`), BM25 retrieval, code-only evidence check, dose gate, input/output guards. A third model from a different family (DeepSeek, via Velona) runs in the opt-in `calibrated` policy; photo input uses Groq `qwen3.8-27b` and voice uses Groq Whisper | `config.toml`, `bm25.rs`, `dose.rs`, `live_calibrated.rs` |
 | Dynamic routing | Route and plan chosen per question | `estimator.rs`, `plan.rs` |
 | Confidence estimation | Vote agreement; calibration measured with ECE | `confidence.rs`, `crates/core/src/eval.rs` |
 | Cost/latency tracking | Every call logged with tokens (reasoning included), ms, USD, INR and the DAG node | `crates/core/src/cost.rs`, `results/calls.jsonl` |
@@ -85,8 +85,8 @@ flowchart TD
     subgraph EX[Execution]
         direction TB
         R[BM25 retrieval<br/>KCC corpus]
-        T1[T1 gpt-oss-20b]
-        T3[T3 gpt-oss-120b]
+        T1[T1 deepseek-v4.1-flash]
+        T3[T3 kimi-k3.1-pro]
         V[Cross-model verify]
         DG[Dose gate<br/>unit conversion + label table]
     end
@@ -122,15 +122,17 @@ Every answer then passes the output guard. The latency column is the example in 
 
 ## Model tiers and prices
 
-The T1 and T3 tiers are served by Groq. Prices are USD per 1M tokens, read from Groq's models page on 1 Dec 2026 and stored in `config.toml`. Rupee figures use 1 USD = ₹92.35 (Wise mid-market, 1 Dec 2026).
+The deployed ladder ([`config.live.toml`](config.live.toml)) goes through the Velona gateway (velona.in, OpenAI-compatible, UPI top-up). Prices are USD per 1M tokens as stored in the config; the ledger uses these, and the real bill is on the Velona dashboard. Rupee figures use 1 USD = ₹92.35 (Wise mid-market, 1 Dec 2026).
 
 | Tier | Model | Input $/1M | Output $/1M | Cost of 1,000 in + 500 out | Role |
 |------|-------|-----------:|------------:|---------------------------:|------|
-| T1 | `openai/gpt-oss-20b` | 0.075 | 0.30 | $0.000225 = ₹0.02078 | Cheap first answer, self-check samples |
-| T3 | `openai/gpt-oss-120b` | 0.15 | 0.60 | $0.000450 = ₹0.04156 | Stronger answer, first escalation step |
-| ~~T2~~ | `qwen/qwen3.8-27b` (preview) | 0.80 | 4.00 | $0.002800 = ₹0.25858 | **Dropped 1 Dec 2026** (cost, preview status) |
+| T1 | `deepseek/deepseek-v4.1-flash` | 0.30 | 1.20 | $0.0009 = ₹0.083 | Cheapest; first answer, verifier |
+| T2 | `google/gemini-3.8-flash` | 0.50 | 3.00 | $0.0020 = ₹0.185 | Middle; best measured on dev_sweep (85.6%, n = 90) |
+| T3 | `moonshotai/kimi-k3.1-pro` | 2.00 | 10.00 | $0.0070 = ₹0.646 | Highest priced; escalation. **Validated on only 15 easy rows (93.3%)**; its test_v5 score as a fixed model is 82.0% (n = 183) |
 
-**Note on the names.** T2 was planned as the middle tier, but Groq prices it above T3 and it is a preview model, so it was dropped from `config.toml` on 1 Dec 2026. The ladder is now **T1 (0.375) → T3 (0.75)**, and in HighRisk T1 judges the T3 answer. Tier names keep their meaning, so T2 is simply absent.
+How the ladder was chosen: 11 models were scored on `dev_sweep` (90 MCQs from dev_v2, disjoint from test_v5) and the three above were picked for price spread and family diversity; the full table is in [docs/EXPERIMENT_V5.md](docs/EXPERIMENT_V5.md). Kimi's and the other 15-row scores are not comparable with the 90-row scores. Independent general-intelligence indexes (Artificial Analysis) rank Kimi K3.1 Pro above GPT-5.6 Terra, which matches our result but is not an agriculture benchmark. The frozen Groq reference ladder (`config.toml`: `gpt-oss-20b` at $0.075 / $0.30 and `gpt-oss-120b` at $0.15 / $0.60) is what the offline tests and the v1 to v4 replays use.
+
+**Cap and the T3 price.** One kimi call can cost up to ₹1.74 in the ledger's worst-case arithmetic, so the deployed cap is ₹4.00 per question (the first test_v5 run used ₹0.50 and starved every escalation). Real per-call spend with this ladder was ₹0.02 to ₹0.35.
 
 Free-tier limits per model (from `config.toml` and Groq's rate-limits page): 30 requests/min, 8,000 tokens/min, 1,000 requests/day. The research notes also record 200,000 tokens/day.
 
@@ -401,7 +403,9 @@ The tuned router matches the safe pipeline's wrong rate with 1.9 pts more right 
 - **Banned list.** `data/banned.csv` blocks endosulfan, phorate, phosphamidon, methyl parathion, aldicarb and carbofuran on every crop, and monocrotophos on vegetables. Carbofuran 3% CG is still allowed on labelled crops (S.O. 4294(E), 3 Oct 2023), but the gate cannot read that label, so it fails closed on all carbofuran. The source itself says it is **for guidance, not legal purposes**. KisanRoute is not a substitute for the label, a KVK or the Kisan Call Centre.
 - **Coverage of the gate.** Local units such as bigha are not converted. Any dose the gate cannot parse is blocked, which can block safe advice.
 - **Vision and audio.** Voice/photo paths are implemented with Groq Whisper and a configured vision endpoint, but live media calls have not been verified here. Missing credentials, provider failures, and offline mock behavior are not evidence of live multimodal quality; unavailable media fails closed to KCC. See [docs/LIVE_POLICIES.md](docs/LIVE_POLICIES.md).
-- **Two tiers.** With T2 dropped, the HighRisk verifier (T1 gpt-oss-20b) is the same model family as the answer (T3 gpt-oss-120b), so their errors may correlate. The dose gate runs after it regardless.
+- **Three tiers, three families.** The deployed ladder mixes DeepSeek, Google and Moonshot models, so the verifier and the answer are not the same family. The dose gate runs after them regardless. Kimi (T3) is validated on only 15 easy dev rows; its other evidence is its fixed-model score on test_v5 and a general-intelligence index.
+- **Tier 0 label lookup skips the model and the answer-text gate.** For a question that names exactly one chemical, the label dose (or a ban notice) is built from verified table rows only and shown with its source page; the unit conversion (per hectare to per acre and per litre) is plain arithmetic in `crates/core/src/label.rs` and is covered by unit tests, but it does not pass through the answer-text dose gate. Off in `config.toml`, on in `config.live.toml`, and forced off inside `experiment`.
+- **Farmer evidence is one conversation.** One recorded phone call with one farmer (n = 1, with consent) is in `docs/notes/farmer_interviews.md`. It is an anecdote, not a user study.
 - **Gate over-blocks.** In a live run a correct imidacloprid answer was blocked because its worked arithmetic had a bare "100 ml" with no per-hectare basis. The answer prompt now asks for a basis on every amount; the gate itself still blocks anything it cannot read.
 - **Prices change.** Prices and limits were read on 1 Dec 2026. Recheck before a large run.
 

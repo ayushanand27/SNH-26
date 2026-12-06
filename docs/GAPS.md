@@ -4,15 +4,15 @@ Last updated 6 Dec 2026. Judging weights from the SNH'26 site: technical 25, inn
 
 | # | Gap | Weight | Evidence needed | Status |
 |---|-----|--------|-----------------|--------|
-| 1 | Router does not beat a fixed T3 + dose gate (test_v4: 59.7% vs 59.2%, about 9% cheaper, about 2x slower). Cause: T1 and T3 are the same model family, and Moderate escalates 93.8% of the time. | Tech, impact | test_v5 on a fresh pre-registered split: RouteDirect (one call per route) with a wide-gap tier pair chosen on dev only | code written (`routing.direct`); tier choice waits for `dev_sweep` |
-| 2 | Dose table: 40 of 44 rows verified against the MUP (12 dimethoate rows added from p24, 16 more confirmed). 4 stay unchecked (lambda-cyhalothrin cotton, spinosad cotton, chlorpyrifos rice x2) and fail closed. | Innovation, impact | Done; tests and `kcc_safety_eval` regenerated (48/48). | done |
+| 1 | Router did not beat fixed T3 on test_v5 run 1 (31.7%, 64.5% abstention vs 82.0%). Cause: the Rs 0.50 cap is below one kimi call's worst case (Rs 1.74), so every escalation was refused. Run 2 (cap Rs 4.00, router arm only, post-hoc) is the planned second look. | Tech, impact | `docs/EXPERIMENT_V5.md`, `results/experiment_v5/results.md`; run 2 in `results/experiment_v5b/` | run 1 done and reported; run 2 pending |
+| 2 | Dose table: 40 of 44 rows checked against the MUP by one person (the owner). No independent second reviewer. 4 rows stay unchecked and fail closed. | Innovation, impact | `docs/DOSE_EVIDENCE.md` (6 Dec update); `results/kcc_safety_eval.md` (48 scripted cases) | done, single reviewer |
 | 3 | Real-life testing is thin: 12 free-form cases, MCQs otherwise. | Impact | Larger Hinglish/Hindi farmer-style set (dose, banned chemical, wrong unit, local unit "bigha", photo, voice) run through the deployed demo; leak, abstain and latency reported | to build |
-| 4 | No farmer or KVK feedback committed. `FARMER_INTERVIEW.md` is only a guide. | Impact, UX | 3 to 5 real conversations, notes only (no names). Cannot be written by us. | owner task |
+| 4 | Farmer evidence is one recorded phone call (n = 1, consent given), anonymized in `docs/notes/farmer_interviews.md`. No KVK feedback. | Impact, UX | 2 to 4 more conversations if time allows | partial |
 | 5 | Photo and voice never tested live end to end. | UX | Owner supplies `test_media/leaf.jpg` and `q.wav`; result file committed | owner task |
 | 6 | Scalability: `MAX_IN_FLIGHT = 4`, one replica. | Scalability | `docs/LOAD_TEST.md` live numbers at concurrency 4 and 32 on the Azure URL; raise the limit only with a measured reason | partial (`results/load/`) |
-| 7 | Cost table in `config.toml` is stale (0.075/0.30 and 0.15/0.60). | Tech | Update to the prices actually billed, then `scripts/recost.py`, after all v4 runs end | held until runs end |
-| 8 | v4 amendment: first 133 router rows served by Groq, rest by Velona (same model ids); concurrent-run cleanup; duplicate rows removed. | Tech (honesty) | Amendment 2 in `docs/EXPERIMENT_V4.md` | to write |
-| 9 | Deployed demo is on the v3 build. | UX, presentation | Redeploy with the final config, `TRUST_PROXY=true`, min replicas 1, Velona key as a secret | owner task |
+| 7 | `config.toml` keeps the frozen Groq prices on purpose (offline tests and v1 to v4 replays). The deployed ladder prices are in `config.live.toml` (some are Velona list prices, not billed amounts). | Tech | Real spend is the Velona dashboard; ledger values are modelled | accepted, documented |
+| 8 | v4 amendment: first 133 router rows served by Groq, rest by Velona (same model ids). | Tech (honesty) | Amendment 2 in `docs/EXPERIMENT_V4.md` | done |
+| 9 | Deployed demo is on the v3 build. | UX, presentation | Redeploy `config.live.toml` image (`docs/AZURE.md`): Velona and Groq keys as secrets, `TRUST_PROXY=true`, one replica minimum; then re-test voice and photo | owner task |
 | 10 | Video (5 min max), deck, submission form. | Presentation | Recorded after items 1 to 3 and 9 are done | pending |
 | 11 | Keys pasted into chats and logs. | Hygiene | Rotate every key after submission | owner task |
 

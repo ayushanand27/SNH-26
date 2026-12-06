@@ -15,10 +15,12 @@ snh26-kisanroute --set-env-vars "KISANROUTE_API_TOKEN=secretref:api-token"`.
 ## What the container runs
 
 - `serve --host 0.0.0.0 --port 8080` (the `Dockerfile` CMD), with the
-  shipped plan: Easy T1, Moderate T1 + evidence, HighRisk T3 + T1 verifier,
-  then the dose gate.
-- It needs `VELONA_API_KEY` (all three tiers go through Velona: T1 deepseek-v4.1-flash, T2 gemini-3.8-flash, T3 kimi-k3.1-pro) and `GROQ_API_KEY` (photos only). Label lookup (Tier 0) is on in `config.toml`. The policy is `[policy] default` in
-  `config.toml` (`shipped`). A request can ask for `"policy":"calibrated"`;
+  shipped plan: Easy T1, Moderate T1 + evidence check (escalates up the
+  ladder if the evidence is weak), HighRisk answered by T2 with a T1 verifier
+  and escalation to T3 (kimi) if it fails, then the dose gate. The image
+  contains `config.live.toml` as `/app/config.toml`.
+- It needs `VELONA_API_KEY` (all three tiers go through Velona: T1 deepseek-v4.1-flash, T2 gemini-3.8-flash, T3 kimi-k3.1-pro) and `GROQ_API_KEY` (photos only). Label lookup (Tier 0) is on in `config.live.toml`. The policy is `[policy] default` in
+  that file (`shipped`). A request can ask for `"policy":"calibrated"`;
   that needs `DEEPSEEK_API_KEY` and the cells file
   `data/calibrated_cells_dev_v2.json` (copied into the image), and returns
   503 without the key. Photos use the Groq `qwen/qwen3.8-27b` vision model and need `GROQ_API_KEY`; without it they fail
@@ -48,6 +50,7 @@ snh26-kisanroute --set-env-vars "KISANROUTE_API_TOKEN=secretref:api-token"`.
 
    ```powershell
    $groq  = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString 'GROQ_API_KEY')).Password
+   $velona = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString 'VELONA_API_KEY')).Password
    $token = [Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Maximum 256 }))
    ```
 
@@ -64,9 +67,9 @@ snh26-kisanroute --set-env-vars "KISANROUTE_API_TOKEN=secretref:api-token"`.
    `--env-vars` values):
 
    ```powershell
-   az containerapp secret set -n kisanroute -g snh26-kisanroute --secrets "groq-api-key=$groq" "api-token=$token"
-   az containerapp update -n kisanroute -g snh26-kisanroute --set-env-vars "GROQ_API_KEY=secretref:groq-api-key" "KISANROUTE_API_TOKEN=secretref:api-token" --cpu 0.5 --memory 1.0Gi --min-replicas 1 --max-replicas 1
-   Remove-Variable groq
+   az containerapp secret set -n kisanroute -g snh26-kisanroute --secrets "groq-api-key=$groq" "velona-api-key=$velona" "api-token=$token"
+   az containerapp update -n kisanroute -g snh26-kisanroute --set-env-vars "GROQ_API_KEY=secretref:groq-api-key" "VELONA_API_KEY=secretref:velona-api-key" "KISANROUTE_API_TOKEN=secretref:api-token" --cpu 0.5 --memory 1.0Gi --min-replicas 1 --max-replicas 1
+   Remove-Variable groq, velona
    ```
 
    Add `deepseek-api-key` the same way only if you need DeepSeek.

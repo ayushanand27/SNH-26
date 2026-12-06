@@ -1,15 +1,14 @@
 # KisanRoute dose table. Shape follows CIB&RC "Major Uses of Pesticides (Insecticides)" (MUP, as on 30.09.2026).
 # CIB&RC: the list is "for guidance, not legal purposes". Doses are of the FORMULATION (product), per hectare.
 # Source PDF: https://ppqs.gov.in/sites/default/files/MUP%20%28insecticide%29%20%2030.09.2026.pdf
-# PROVENANCE (3 Dec 2026): an AI-assisted step compared the top 8 rows with the MUP PDF (docs/DOSE_EVIDENCE.md);
-# the project owner reviewed that evidence and set checked=yes on exactly 12 rows:
-#   imidacloprid 17.8% SL cotton, rice, chilli (MUP p36); lambda-cyhalothrin 5% EC rice (p38);
-#   chlorantraniliprole 18.5% SC rice (p12); thiamethoxam 25% WG rice (p52);
-#   emamectin benzoate 5% SG cotton and chilli (p25); fipronil 5% SC rice (p29);
-#   chlorantraniliprole 18.5% SC tomato and chilli (p12); acetamiprid 20% SP cotton aphids/jassids (p3).
-# Only these 12 rows are used by the shipped gate (safety::verified_only).
-# chlorpyrifos 20% EC rice stays checked=no: its waiting period is not in the MUP.
-# All remaining rows stay checked=no, including thiamethoxam cotton and chlorpyrifos; rows with source_page "unread" are NOT used.
+# PROVENANCE: rows are compared with the MUP PDF by the project owner and set checked=yes only after that.
+# 3 Dec 2026: 12 rows (imidacloprid cotton/rice/chilli, lambda-cyhalothrin rice, chlorantraniliprole rice/tomato/chilli,
+#   thiamethoxam rice, emamectin benzoate cotton/chilli, fipronil rice, acetamiprid cotton).
+# 3-6 Dec 2026: 16 more rows confirmed against the PDF, and 12 dimethoate 30% EC rows (MUP p24) read by the owner on 6 Dec.
+# Today 40 of 44 rows are checked=yes. Row-by-row evidence: docs/DOSE_EVIDENCE.md.
+# Still checked=no (fail closed, never shown as SAFE): lambda-cyhalothrin cotton, spinosad cotton, chlorpyrifos rice (2 rows).
+# Blank waiting_days means the MUP row gives no waiting period; the answer then says so and sends the farmer to the label.
+# CIB&RC: the list is "for guidance, not legal purposes". Rows with source_page "unread" are NOT used.
 chemical,formulation,crop,pest,dose_min,dose_max,dose_unit,water_l_min,water_l_max,waiting_days,source_page,checked
 imidacloprid,17.8% SL,cotton,"aphids, jassids, thrips, whitefly",100,125,ml/ha,500,700,40,MUP 30.09.2026 p36,yes
 imidacloprid,17.8% SL,rice,"brown plant hopper, white backed plant hopper, green leaf hopper",100,125,ml/ha,500,700,40,MUP 30.09.2026 p36,yes

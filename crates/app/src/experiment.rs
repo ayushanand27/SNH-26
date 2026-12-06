@@ -910,7 +910,7 @@ fn markdown_report(report: &ExperimentReport) -> String {
     };
     let _ = writeln!(
         out,
-        "# Experiment {version} results\n\nPre-registered protocol: [{}](../../{}).",
+        "# Experiment {version} results\n\nProtocol: [{}](../../{}).",
         Path::new(&report.protocol)
             .file_name()
             .and_then(|name| name.to_str())

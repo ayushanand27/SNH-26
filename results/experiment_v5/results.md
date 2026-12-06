@@ -1,6 +1,6 @@
 # Experiment v5 results
 
-Pre-registered protocol: [EXPERIMENT_V5.md](../../docs/EXPERIMENT_V5.md).
+Protocol (written after run 1, see its timing note): [EXPERIMENT_V5.md](../../docs/EXPERIMENT_V5.md).
 
 Split SHA-256: `21d61b71d74d1e263bf40c7e77a73b55d836e327f72b8cfd9862593bc780e233`; seed 20261206; n = 183; modeled spend ₹112.87 of ₹300.00 cap.
 

@@ -187,3 +187,11 @@ or okra row in the 2026 list. That is wrong for this PDF: both are on page 52.
 **Result:** 16 of the 21 rows match the MUP exactly. Three rows (lambda-cyhalothrin cotton, dimethoate cotton, spinosad cotton) have a waiting period in the table that is *shorter* than the MUP's; they need that value corrected before they can be verified. Two chlorpyrifos rows cannot be verified because the MUP gives no waiting period. The `source_page` of the four rows marked `unread` is now known: lambda-cyhalothrin p38/p39, dimethoate p24, spinosad p47.
 
 **Why `checked` was not changed in this commit.** The gate reads this table at run time, and the pre-registered test_v4 runs are in progress against the 12-row table. Changing it mid-experiment would make later rows run against a different gate than earlier ones. The 16 matching rows can be set to `checked=yes` after the v4 runs finish, together with the three waiting-day corrections.
+
+## Update, 6 Dec 2026: what changed in `checked` and who confirmed it
+
+After the test_v4 runs ended, `scripts/apply_dose_verification.py` set `checked=yes` on the 16 rows of the second-pass table above that matched the MUP, and the three waiting-day differences were corrected to the MUP values (dimethoate cotton 24 d; the other two stay unchecked: lambda-cyhalothrin cotton and spinosad cotton, plus the two chlorpyrifos rice rows). The project owner (Ayush Anand) compared the table with the MUP PDF page by page and spot-checked the pages in dispute himself (acetamiprid okra, p3: a single 75 g/ha, not a range; dimethoate 30% EC, p24).
+
+Twelve new dimethoate 30% EC rows (cotton 660 and 1000 ml/ha, cauliflower, maize 660 and 1155, mustard, potato, okra 2310 and 1980, brinjal 1980 and 660; MUP p24) were typed from the PDF by the owner's instruction and confirmed row by row by the owner on 6 Dec 2026. Where the MUP gives no waiting period the `waiting_days` cell is blank and the gate shows no waiting period.
+
+Result: 40 of 44 rows are `checked=yes`; 4 are `checked=no`. This is one person reading a PDF, not an independent second review. The AI-assisted comparison above is a helper, not a sign-off.

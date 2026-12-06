@@ -23,20 +23,17 @@ calls_log = "results/calls.jsonl"
 # call <= this limit, else it makes no call and sends the farmer to KCC.
 # Worst case of a call = every prompt byte as a token + the full max_tokens.
 #
-# Rs 0.50, set by Ayush on 1 Dec 2026 (T7's tuner may revisit it). The worst
-# case of the longest route (HighRisk with its one escalation: T3 answer, T1
-# verify, T3 retry, T1 recheck) at the largest prompts in the 1 Dec 2026 cache
-# (3,423 bytes for an answer, 2,202 for a judge) and the prices below is:
-#   T3 call: (3423 x 0.15 + 1200 x 0.60) / 1e6 = $0.00123345
-#   T1 judge: (2202 x 0.075 + 600 x 0.30) / 1e6 = $0.00034515
-#   2 x 0.00123345 + 2 x 0.00034515 = $0.0031572 x 92.35 = Rs 0.2916.
-# 0.50 leaves headroom above that for the provider's chat-template tokens
-# (not in the message bytes) and for one provider retry of a call.
+# Rs 4.00 for the deployed ladder (T1 deepseek-v4.1-flash, T2 gemini-3.8-flash, T3 kimi-k3.1-pro).
+# The first test_v5 run used Rs 0.50: the worst case of ONE kimi call at the largest prompts,
+# (3,423 x 2 + 1,200 x 10) / 1e6 = $0.0188 = Rs 1.74, is above Rs 0.50, so every escalation to
+# T3 was refused and the router abstained on 64.5% of questions (docs/EXPERIMENT_V5.md).
+# Rs 4.00 lets one T3 call and the cheaper calls around it fit. Real per-call spend with this
+# ladder is Rs 0.02 to 0.35 (Velona dashboard, 6 Dec 2026); the cap is a worst-case bound.
 [budget]
-max_inr_per_question = 0.50
+max_inr_per_question = 4.00
 # Hard cap on what the whole service may bill in one UTC day. At the cap the
 # ask endpoints answer 503 "service limit reached" until the next UTC day.
-max_inr_per_day = 50.0
+max_inr_per_day = 150.0
 
 # HTTP server limits. These defaults allow short bursts while limiting
 # sustained traffic per client. X-Forwarded-For is ignored unless trust_proxy
