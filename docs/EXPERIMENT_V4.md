@@ -26,6 +26,15 @@ Written after the test_v3 result and before any v4 router row was produced. At t
 
 **Not changed.** Split, seed, metrics, statistical analysis, ₹150 cap per run and the stopping rule. No router, threshold or prompt changes after this amendment; a further change needs a new split. Cost figures in the run use `config.toml` prices as recorded at run time (an older table than Groq's current one); `scripts/recost.py` converts to published prices afterwards and is reported separately.
 
+## Amendment 2 — 6 December 2026 (execution disclosures; no change to arms, split, metrics or thresholds)
+
+Written after the v4 runs were underway, to say exactly what happened during execution. Nothing here changes a registered arm, the split, a metric, a threshold or the ₹150 cap.
+
+1. **Two hosts for the same models.** The first 133 router rows were produced through Groq; the rest through Velona, an OpenAI-compatible host, with the same model names and the same prompts (`config.lite.velona.toml` differs from `config.lite.toml` only in host and key; a test checks this). Prices in the run follow the table recorded at run time.
+2. **Concurrent runs.** Two runs wrote to the same output files for a while. Duplicate and torn rows were removed afterwards; the originals are kept as `results/calls_v4_lite.bak` and `results/router_v4_lite.bak`.
+3. **The shipped-router arm is unfinished.** It stopped after repeated Velona network errors (about 05:11 UTC, 6 December) and was not resumed. Its partial rows are in `results/experiment_v4_shipped/` and are not used for any claim. It is reported as unfinished, not as a result.
+4. **What replaces it.** A new, separately registered experiment (`docs/EXPERIMENT_V5.md`) on a new frozen split (`test_v5`) tests one router shape against fixed baselines. v4 numbers are not mixed into v5.
+
 ## Question
 
 Does the shipped KisanRoute router show a measurable improvement over fixed

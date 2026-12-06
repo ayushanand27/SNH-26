@@ -16,6 +16,22 @@ fn empty_env(_: &str) -> Option<String> {
     None
 }
 
+/// The deployed `config.live.toml` loads, has the three-model Velona ladder and
+/// turns label lookup on. Only this file reaches the container.
+#[test]
+fn live_config_has_the_three_tier_velona_ladder_and_label_lookup() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config.live.toml");
+    let s = load(&path, &dir.path().join("none.env"), &empty_env, false).unwrap();
+    let names: Vec<&str> = s.tiers.keys().map(String::as_str).collect();
+    assert_eq!(names, vec!["T1", "T2", "T3"]);
+    assert_eq!(s.tiers["T1"].model, "deepseek/deepseek-v4.1-flash");
+    assert_eq!(s.tiers["T2"].model, "google/gemini-3.8-flash");
+    assert_eq!(s.tiers["T3"].model, "moonshotai/kimi-k3.1-pro");
+    assert!(s.routing.label_lookup);
+    assert!(!s.server.trust_proxy);
+}
+
 #[test]
 fn real_config_loads_without_keys() {
     let dir = tempfile::tempdir().unwrap();

@@ -10,5 +10,6 @@
     "dev_v2_not_in_dev_sweep": 150
   },
   "tier_choice_made_on": "dev_sweep (90 rows of dev_v2), disjoint from test_v5",
-  "test_v5_sha256": "21d61b71d74d1e263bf40c7e77a73b55d836e327f72b8cfd9862593bc780e233"
+  "test_v5_sha256": "21d61b71d74d1e263bf40c7e77a73b55d836e327f72b8cfd9862593bc780e233",
+  "seed": 20261206
 }

@@ -33,7 +33,7 @@ Evidence: [`crates/core/src/`](../crates/core/src), [`crates/llm/src/`](../crate
 
 ## Limitations
 
-- Only 12 of 33 dose-table rows are verified; all other rows must remain fail-closed.
+- Only 40 of 44 dose-table rows are verified; all other rows must remain fail-closed.
 - Offline mode uses canned deterministic answers and mocks; it does not establish model quality, real latency, or provider billing.
 - The test_v3 result is one held-out split and one seed; it cannot establish population-wide performance or replication. `router.jsonl` also holds superseded rows from an aborted first attempt (no Groq key was loaded, so calls failed); the report uses the final row per question and shows 0 provider failures.
 - Live operation depends on external provider availability, keys, rate limits, and model behavior. Vision configuration is explicitly unverified; voice/photo live paths have not been verified for this submission.

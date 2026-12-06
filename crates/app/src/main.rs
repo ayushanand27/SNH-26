@@ -1466,7 +1466,20 @@ async fn run_replay(
     if fill {
         // Same corpus as `experiment` builds: only the split's own ids left out.
         let rows: Vec<kisanroute_core::route_split::SplitRow> = read_jsonl(split)?;
-        let own: std::collections::HashSet<String> = rows.into_iter().map(|r| r.id).collect();
+        let mut own: std::collections::HashSet<String> = rows.into_iter().map(|r| r.id).collect();
+        // `dev_sweep` is a subset of dev_v2 whose stored calls were made under the
+        // plain `replay` corpus (every earlier split left out), so fill under the
+        // same corpus: the evidence must match what the stored answers saw.
+        if split.file_stem().is_some_and(|s| s == "dev_sweep") {
+            let dir = &ctx.settings.paths.splits_dir;
+            for name in ["test_v1", "dev_v1", "test_v2", "dev_v2"] {
+                let p = dir.join(format!("{name}.jsonl"));
+                if p.exists() {
+                    let rows: Vec<kisanroute_core::route_split::SplitRow> = read_jsonl(&p)?;
+                    own.extend(rows.into_iter().map(|r| r.id));
+                }
+            }
+        }
         let index = replay::corpus_without(&ctx.settings.paths.raw_dir, &own)?;
         let s = replay::fill_extra(
             ctx,

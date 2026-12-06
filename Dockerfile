@@ -25,7 +25,7 @@ COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certifica
 RUN useradd --system --uid 10001 --home-dir /app kisan
 WORKDIR /app
 COPY --from=build /src/target/release/kisanroute /app/kisanroute
-COPY config.toml /app/config.toml
+COPY config.live.toml /app/config.toml
 RUN if [ "$TRUST_PROXY" = "true" ]; then \
     count="$(grep -Fxc 'trust_proxy = false' /app/config.toml || true)"; \
     if [ "$count" -ne 1 ]; then \

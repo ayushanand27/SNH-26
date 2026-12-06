@@ -17,7 +17,7 @@ snh26-kisanroute --set-env-vars "KISANROUTE_API_TOKEN=secretref:api-token"`.
 - `serve --host 0.0.0.0 --port 8080` (the `Dockerfile` CMD), with the
   shipped plan: Easy T1, Moderate T1 + evidence, HighRisk T3 + T1 verifier,
   then the dose gate.
-- It needs `GROQ_API_KEY`. The policy is `[policy] default` in
+- It needs `VELONA_API_KEY` (all three tiers go through Velona: T1 deepseek-v4.1-flash, T2 gemini-3.8-flash, T3 kimi-k3.1-pro) and `GROQ_API_KEY` (photos only). Label lookup (Tier 0) is on in `config.toml`. The policy is `[policy] default` in
   `config.toml` (`shipped`). A request can ask for `"policy":"calibrated"`;
   that needs `DEEPSEEK_API_KEY` and the cells file
   `data/calibrated_cells_dev_v2.json` (copied into the image), and returns
@@ -97,6 +97,15 @@ otherwise every visitor shares one rate-limit bucket (the ingress address).
 ```powershell
 az acr build -r cab7ed0e4d1cacr -t kisanroute:v3 --build-arg TRUST_PROXY=true .
 az containerapp update -n kisanroute -g snh26-kisanroute --image cab7ed0e4d1cacr.azurecr.io/kisanroute:v3 --min-replicas 1 --max-replicas 1
+```
+
+Add the Velona key (the tiers need it) the same way, then redeploy:
+
+```powershell
+$v = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString 'VELONA_API_KEY')).Password
+az containerapp secret set -n kisanroute -g snh26-kisanroute --secrets "velona-api-key=$v"
+az containerapp update -n kisanroute -g snh26-kisanroute --set-env-vars "VELONA_API_KEY=secretref:velona-api-key"
+Remove-Variable v
 ```
 
 Rotate a provider key (example: DeepSeek via the Velona gateway) without
