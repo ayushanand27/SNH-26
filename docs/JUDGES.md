@@ -55,4 +55,8 @@ The test_v2 benchmark is an MCQ accuracy/cost/latency comparison, not a pesticid
 
 **Derived row, not a run.** A "fixed T3 + dose gate" row can be computed from stored fixed-T3 answers by applying the gate offline. It will be labelled derived in any table, never as a live arm.
 
-**Still missing, stated plainly.** No Always-RAG + medium-model baseline; no component ablations (without evidence check, without dose gate, without escalation); no risk-coverage curve for the shipped router; escalation rate was not recorded per row in test_v3 (one recorded live trace exists); the second model family (DeepSeek) is used only in the offline calibrated replay; photo and voice paths are untested live.
+**Derived rows (test_v3, `results/experiment_v3_clean/derived.md`, from stored answers, not live arms).** Fixed T3 + dose gate: 60.7% accuracy, 0.0% leakage, ₹0.0155, p50 696 ms. Fixed T3+verify + dose gate: 51.7%, 0.0%. Shipped router: 35.3%, 0.0%, ₹0.0214, p50 1233 ms. So on test_v3 the router is strictly worse than the simplest safe baseline. By route the router scored Easy 65.7%, Moderate 13.4% (77.6% abstained), HighRisk 26.9% (55.2% abstained). The Moderate route escalated T1 to T3 on 93.8% of questions (HighRisk 34.3%, Easy 0%), because KCC passage support is almost always low on MCQs; Moderate is therefore T1 + T3 nearly every time.
+
+**Baselines.** Each fixed arm already receives the same BM25 top-5 passages and prompt as the router, so the comparison is against always-RAG pipelines at both tiers. There is no middle tier, so there is no always-RAG + medium arm.
+
+**Still missing, stated plainly.** Component ablations (without evidence check, without dose gate, without escalation); no risk-coverage curve for the shipped router (confidence is not stored per row); the second model family (DeepSeek) is used only in the offline calibrated replay; photo and voice paths are untested live.
