@@ -156,3 +156,34 @@ formulation. No requested row has a "-" waiting period.
 
 Another assistant's secondary table said thiamethoxam 25% WG had no cotton
 or okra row in the 2026 list. That is wrong for this PDF: both are on page 52.
+
+## Second pass: the remaining 21 rows (6 Dec 2026)
+
+**Source:** the same CIB&RC "Major Uses of Pesticides (Insecticides)" PDF, as on 30.09.2026 (page numbers are PDF page numbers). **Method:** the PDF text was extracted with `pdftotext -layout`, and each remaining row of `data/dose_table.csv` was compared with the MUP row for the same chemical, formulation, crop and pest on dose, spray water volume and waiting days. This is a comparison for the owner to confirm; nothing here changes `checked`, and `data/dose_table.csv` is unchanged.
+
+| Row | Page | Table | MUP | Result |
+|---|---|---|---|---|
+| thiamethoxam 25% WG, cotton (jassid, aphid, thrips) | 52 | 100 g/ha, 500–750 L, 21 d | 100 g/ha, 500–750 L, 21 d | match |
+| thiamethoxam 25% WG, cotton (whitefly) | 52 | 200 g/ha, 500–750 L, 21 d | 200 g/ha, 500–750 L, 21 d | match |
+| thiamethoxam 25% WG, okra | 52 | 100 g/ha, 500–1000 L, 5 d | 100 g/ha, 500–1000 L, 5 d | match |
+| lambda-cyhalothrin 5% EC, brinjal | 39 | 300 ml/ha, 400–600 L, 4 d | 300 ml/ha, 400–600 L, 4 d | match |
+| lambda-cyhalothrin 5% EC, cotton | 38 | 500 ml/ha, 400–600 L, 15 d | 300–500 ml/ha, 400–600 L, **21 d** | **waiting days differ** (15 d is the rice figure) |
+| emamectin benzoate 5% SG, okra | 25 | 135–170 g/ha, 500 L, 5 d | 135–170 g/ha, 500 L, 5 d | match |
+| emamectin benzoate 5% SG, brinjal | 25 | 200 g/ha, 500 L, 3 d | 200 g/ha, 500 L, 3 d | match |
+| emamectin benzoate 5% SG, cabbage | 25 | 150–200 g/ha, 500 L, 3 d | 150–200 g/ha, 500 L, 3 d | match |
+| fipronil 5% SC, chilli | 29 | 800–1000 ml/ha, 500 L, 7 d | 800–1000 ml/ha, 500 L, 7 d | match |
+| fipronil 5% SC, cabbage | 29 | 800–1000 ml/ha, 500 L, 7 d | 800–1000 ml/ha, 500 L, 7 d | match |
+| fipronil 5% SC, cotton (aphid, jassid, thrips, whitefly) | 30 | 1500–2000 ml/ha, 500 L, 6 d | 1500–2000 ml/ha, 500 L, 6 d | match |
+| fipronil 5% SC, cotton (bollworms) | 30 | 2000 ml/ha, 500 L, 7 d | 2000 ml/ha, 500 L, 7 d | match |
+| chlorantraniliprole 18.5% SC, cotton | 12 | 150 ml/ha, 500 L, 9 d | 150 ml/ha, 500 L, 9 d | match |
+| chlorantraniliprole 18.5% SC, sugarcane (shoot borer, top borer) | 12 | 375 ml/ha, 1000 L, 208 d | 375 ml/ha, 1000 L, 208 d | match |
+| acetamiprid 20% SP, cotton (whitefly) | 3 | 100 g/ha, 500–600 L, 15 d | 100 g/ha, 500–600 L, 15 d | match |
+| acetamiprid 20% SP, chilli | 3 | 50–100 g/ha, 500–600 L, 3 d | 50–100 g/ha, 500–600 L, 3 d | match |
+| acetamiprid 20% SP, okra | 3 | 75 g/ha, 500–600 L, 3 d | 75 g/ha, 500–600 L, 3 d | match |
+| dimethoate 30% EC, cotton | 24 | 660 ml/ha, 500–1000 L, 30 d | 660 ml/ha, 500–1000 L, **24 d** | **waiting days differ** |
+| spinosad 45% SC, cotton | 47 | 165–220 ml/ha, 500 L, 7 d | 165–220 ml/ha, 500 L, **10 d** | **waiting days differ** |
+| chlorpyrifos 20% EC, rice (two rows) | 16 | 1250 / 1875 ml/ha, 30 d | doses match; waiting days not given ("-") | **not confirmable**, stays unchecked |
+
+**Result:** 16 of the 21 rows match the MUP exactly. Three rows (lambda-cyhalothrin cotton, dimethoate cotton, spinosad cotton) have a waiting period in the table that is *shorter* than the MUP's; they need that value corrected before they can be verified. Two chlorpyrifos rows cannot be verified because the MUP gives no waiting period. The `source_page` of the four rows marked `unread` is now known: lambda-cyhalothrin p38/p39, dimethoate p24, spinosad p47.
+
+**Why `checked` was not changed in this commit.** The gate reads this table at run time, and the pre-registered test_v4 runs are in progress against the 12-row table. Changing it mid-experiment would make later rows run against a different gate than earlier ones. The 16 matching rows can be set to `checked=yes` after the v4 runs finish, together with the three waiting-day corrections.
