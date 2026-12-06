@@ -167,6 +167,8 @@ Worked example (**illustrative**: 1,000 in and 500 out per call):
 | Moderate | Retrieve → Answer(T1) → SelfCheck(T1, 2 extra samples) → Stop | 3 × ₹0.02078 = ₹0.06234 |
 | HighRisk | Retrieve → Answer(T3) → Verify(T2) → DoseGate → Stop | ₹0.04156 + ₹0.25858 = ₹0.30014 |
 
+*Illustrative only.* This table predates decision D27 and the removal of T2. The shipped plans are Easy: Answer(T1) → Stop; Moderate: Retrieve → Answer(T1) → EvidenceCheck → Stop (the check is code, no model call); HighRisk: Retrieve → Answer(T3) → Verify(T1) → DoseGate → Stop. Live traces on 6 Dec 2026 show planned budgets of ₹0.0152 for Easy and ₹0.0610 for Moderate, escalation reserve included.
+
 Two things this example shows:
 - In HighRisk, the T2 verify call is about 86% of the cost (0.25858 / 0.30014).
 - Three T1 calls (₹0.06234) cost more than one T3 call (₹0.04156) at the same token counts. So the self-check only saves money if T1 uses fewer tokens than T3 in practice, or if fewer samples are used. We must check this on real call logs, not assume it.

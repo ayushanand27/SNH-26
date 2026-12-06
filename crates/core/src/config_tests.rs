@@ -32,6 +32,9 @@ fn real_config_loads_without_keys() {
     assert!(s.usd_to_inr > 0.0);
     assert_eq!(s.server.rate_limit_per_minute, 120);
     assert_eq!(s.server.rate_limit_burst, 60);
+    assert_eq!(s.server.ask_rate_limit_per_minute, 12);
+    assert_eq!(s.server.ask_rate_limit_burst, 8);
+    assert!((s.budget.max_inr_per_day - 50.0).abs() < 1e-12);
     assert_eq!(s.server.api_timeout_seconds, 60);
     assert!(!s.server.trust_proxy);
     assert!(s.audit.enabled);
@@ -188,6 +191,12 @@ fn zero_server_limits_and_timeout_are_rejected() {
         ("rate_limit_per_minute = 120", "rate_limit_per_minute = 0"),
         ("rate_limit_burst = 60", "rate_limit_burst = 0"),
         ("api_timeout_seconds = 60", "api_timeout_seconds = 0"),
+        (
+            "ask_rate_limit_per_minute = 12",
+            "ask_rate_limit_per_minute = 0",
+        ),
+        ("ask_rate_limit_burst = 8", "ask_rate_limit_burst = 0"),
+        ("max_inr_per_day = 50.0", "max_inr_per_day = 0.0"),
     ] {
         let config = original.replacen(field, invalid, 1);
         let path = dir.path().join("invalid.toml");

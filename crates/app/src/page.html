@@ -152,7 +152,7 @@
   kbd { padding: .1rem .35rem; border: 1px solid rgba(255,255,255,.55); border-radius: .25rem; color: #fff; font-family: var(--mono); font-size: .75rem; }
   .session { margin-top: 1rem; }
   .session-title { margin: 0 0 .625rem .25rem; color: #544632; font-size: 1.5rem; font-weight: 750; }
-  .tele { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: .75rem; }
+  .tele { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem,1fr)); gap: .75rem; }
   .tele-card { min-width: 0; padding: .875rem 1rem; border: 1px solid rgba(255,255,255,.55); border-radius: 16px; background: var(--surface); box-shadow: var(--raised-small); }
   .tele-card span { display: block; color: var(--muted); font-size: .875rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
   .tele-card b { display: block; margin-top: .25rem; color: var(--ink); font-family: var(--mono); font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -334,8 +334,8 @@
     </div>
     <span class="pill" id="mode" title="How this server answers" data-i18n-title="mode_help"><i aria-hidden="true"></i><span id="modeText" aria-live="polite" data-i18n="connecting">Connecting…</span></span>
     <div class="seg policy-seg" role="group" aria-label="Policy" id="policySeg" data-i18n-aria-label="policy_label">
-      <button type="button" data-p="shipped" aria-pressed="true" title="Standard routing with a dose safety check" data-i18n="standard_mode" data-i18n-title="standard_help">Standard Mode</button>
-      <button type="button" data-p="calibrated" aria-pressed="false" title="Two-model agreement check for higher-risk questions" data-i18n="dual_check" data-i18n-title="dual_help">High-Safety Dual Check</button>
+      <button type="button" data-p="shipped" aria-pressed="true" title="The router picks the route for each question, with a dose safety check" data-i18n="standard_mode" data-i18n-title="standard_help">Auto-route</button>
+      <button type="button" data-p="calibrated" aria-pressed="false" title="Override: always adds a second-family opinion and abstains below a per-route threshold; costs about 4 times more" data-i18n="dual_check" data-i18n-title="dual_help">Force dual-check (override)</button>
     </div>
     <div class="bar-spacer"></div>
     <div class="size-group" role="group" aria-label="Text size" data-i18n-aria-label="text_size">
@@ -373,6 +373,9 @@
       <div class="tele-card"><span data-i18n="queries">Queries</span><b id="queries">0</b></div>
       <div class="tele-card"><span data-i18n="doses_blocked">Doses blocked</span><b id="blocked">0</b></div>
       <div class="tele-card"><span data-i18n="per_question_cap">Cap</span><b id="cap">₹0.50/q</b></div>
+      <div class="tele-card"><span data-i18n="avg_ms">Avg server time</span><b id="avgMs">–</b></div>
+      <div class="tele-card"><span data-i18n="escalations">Escalations</span><b id="escal">0</b></div>
+      <div class="tele-card"><span data-i18n="route_mix">Routes: simple / local / higher risk</span><b id="routeMix">0 / 0 / 0</b></div>
     </div>
   </section>
   <nav class="tabs" role="tablist" aria-label="KisanRoute sections" data-i18n-aria-label="nav_sections">
@@ -425,7 +428,7 @@
       </div>
       <div class="stack">
         <div class="panel">
-          <div class="ph"><h2 data-i18n="dual_check">High-Safety Dual Check</h2></div>
+          <div class="ph"><h2 data-i18n="dual_check">Force dual-check (override)</h2></div>
           <div class="stats" id="calStats"></div>
           <div class="pb muted" id="calNote"></div>
         </div>

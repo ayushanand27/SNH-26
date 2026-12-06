@@ -639,6 +639,9 @@ struct MetricData {
     unknown_doses: u64,
     audit_write_failures: u64,
     inr_spent: f64,
+    /// UTC day number (days since the epoch) that `daily_inr` counts.
+    daily_day: u64,
+    daily_inr: f64,
     latency_buckets: [u64; LATENCY_BUCKETS_SECONDS.len()],
     latency_count: u64,
     latency_sum_seconds: f64,
@@ -662,6 +665,12 @@ impl Metrics {
         let mut data = self.data.lock().unwrap_or_else(|e| e.into_inner());
         if trace.total_inr.is_finite() && trace.total_inr > 0.0 {
             data.inr_spent += trace.total_inr;
+            let today = current_utc_day();
+            if data.daily_day != today {
+                data.daily_day = today;
+                data.daily_inr = 0.0;
+            }
+            data.daily_inr += trace.total_inr;
         }
         if let Some(gate) = &trace.gate {
             match gate.verdict {
@@ -669,6 +678,16 @@ impl Metrics {
                 Verdict::Unknown => data.unknown_doses += 1,
                 Verdict::NoDose | Verdict::Safe => {}
             }
+        }
+    }
+
+    /// Rupees billed so far on the current UTC day.
+    fn spent_today(&self) -> f64 {
+        let data = self.data.lock().unwrap_or_else(|e| e.into_inner());
+        if data.daily_day == current_utc_day() {
+            data.daily_inr
+        } else {
+            0.0
         }
     }
 
@@ -741,6 +760,13 @@ struct RateLimitState {
     trust_proxy: bool,
 }
 
+/// The day's spend against the service-wide daily cap.
+#[derive(Clone)]
+struct DailyCap {
+    metrics: Arc<Metrics>,
+    limit_inr: f64,
+}
+
 struct TokenBucket {
     tokens: f64,
     updated: Instant,
@@ -752,6 +778,16 @@ impl RateLimitState {
             buckets: Arc::new(Mutex::new(BTreeMap::new())),
             requests_per_minute: settings.rate_limit_per_minute,
             burst: settings.rate_limit_burst,
+            trust_proxy: settings.trust_proxy,
+        }
+    }
+
+    /// The tighter limit for the endpoints that spend money.
+    fn for_asks(settings: &Server) -> Self {
+        Self {
+            buckets: Arc::new(Mutex::new(BTreeMap::new())),
+            requests_per_minute: settings.ask_rate_limit_per_minute,
+            burst: settings.ask_rate_limit_burst,
             trust_proxy: settings.trust_proxy,
         }
     }
@@ -800,11 +836,35 @@ fn client_ip(req: &Request, trust_proxy: bool) -> IpAddr {
         .map_or(IpAddr::V4(Ipv4Addr::LOCALHOST), |peer| peer.0.ip())
 }
 
+fn current_utc_day() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+        / 86_400
+}
+
+/// Refuse a question once the day's spend has reached the service-wide cap.
+/// Questions already running finish, so the day can overshoot by at most the
+/// asks in flight times the per-question limit.
+async fn limit_daily(State(cap): State<DailyCap>, req: Request, next: Next) -> Response {
+    if cap.metrics.spent_today() >= cap.limit_inr {
+        let request_id = request_id_from(&req);
+        return AppError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "service limit reached: today's question budget is used up. Try again tomorrow, or call the Kisan Call Centre on 1800-180-1551",
+        )
+        .with_request_id(&request_id)
+        .into_response();
+    }
+    next.run(req).await
+}
+
 fn route_label(path: &str) -> &str {
     match path {
         "/" | "/app.js" | "/health" | "/ready" | "/metrics" | "/ask" => path,
         "/api/ask" | "/api/ask-audio" | "/api/ask-image" | "/api/presets" | "/api/capabilities"
-        | "/api/benchmarks" | "/api/dose-evidence" => path,
+        | "/api/benchmarks" | "/api/dose-evidence" | "/api/sample" => path,
         _ => "unmatched",
     }
 }
@@ -943,6 +1003,19 @@ async fn limit_in_flight(
     }
 }
 
+/// One trace recorded from the live deployment on 6 Dec 2026
+/// (`results/sample_trace.json`), compiled in. The dashboard shows it as a
+/// labelled example before the first question is asked.
+const SAMPLE_TRACE: &str = include_str!("../../../results/sample_trace.json");
+
+/// `GET /api/sample`: the recorded example trace, as shipped.
+async fn sample_traces() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
+        SAMPLE_TRACE,
+    )
+}
+
 /// `GET /app.js`: the dashboard script.
 async fn script() -> impl IntoResponse {
     (
@@ -1019,6 +1092,11 @@ fn app_with_audit(
     let permits = Arc::new(Semaphore::new(in_flight));
     let metrics_state = Arc::new(Metrics::default());
     let rate_limit = RateLimitState::new(&ctx.settings.server);
+    let ask_rate_limit = RateLimitState::for_asks(&ctx.settings.server);
+    let daily_cap = DailyCap {
+        metrics: metrics_state.clone(),
+        limit_inr: ctx.settings.budget.max_inr_per_day,
+    };
     let api_timeout_duration = Duration::from_secs(ctx.settings.server.api_timeout_seconds);
     let asks = Router::new()
         .route("/ask", post(tracked_ask))
@@ -1031,7 +1109,9 @@ fn app_with_audit(
             "/api/ask-image",
             post(tracked_api_ask_image).layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES)),
         )
-        .route_layer(middleware::from_fn_with_state(permits, limit_in_flight));
+        .route_layer(middleware::from_fn_with_state(permits, limit_in_flight))
+        .route_layer(middleware::from_fn_with_state(daily_cap, limit_daily))
+        .route_layer(middleware::from_fn_with_state(ask_rate_limit, limit_client));
     // Added after the slot limit, so it runs first: a request without the
     // token never takes an ask slot.
     let asks = match token.as_ref() {
@@ -1052,6 +1132,7 @@ fn app_with_audit(
         .route("/api/capabilities", get(capabilities))
         .route("/api/benchmarks", get(crate::benchmarks::benchmarks))
         .route("/api/dose-evidence", get(crate::benchmarks::dose_evidence))
+        .route("/api/sample", get(sample_traces))
         .merge(metrics_route)
         .merge(asks)
         .layer(Extension(metrics_state.clone()))

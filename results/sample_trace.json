@@ -1,0 +1,219 @@
+[
+ {
+  "question": "Leaves of my tomato are curling and yellow, what disease is it and how to manage?",
+  "policy": "routed",
+  "estimate": {
+   "features": {
+    "words": 16,
+    "has_devanagari": false,
+    "dose_or_chemical": false,
+    "multi_part": true,
+    "numeric": false,
+    "domain_terms": 3
+   },
+   "score": 0.7,
+   "route": "moderate",
+   "reasons": [
+    "pest/disease words [curling, yellow, disease]: 3 counted × 0.15 = +0.45",
+    "more than one question (1 '?', 2 question words): +0.25",
+    "score 0.70 (0.30 or more and below 1.00) → moderate"
+   ]
+  },
+  "plan": {
+   "route": "moderate",
+   "nodes": [
+    {
+     "id": 0,
+     "kind": {
+      "type": "retrieve",
+      "k": 5
+     },
+     "deps": []
+    },
+    {
+     "id": 1,
+     "kind": {
+      "type": "answer",
+      "tier": "T1"
+     },
+     "deps": [
+      0
+     ]
+    },
+    {
+     "id": 2,
+     "kind": {
+      "type": "evidence_check"
+     },
+     "deps": [
+      1
+     ]
+    },
+    {
+     "id": 3,
+     "kind": {
+      "type": "stop"
+     },
+     "deps": [
+      2
+     ]
+    }
+   ],
+   "budget_inr": 0.060951
+  },
+  "events": [
+   {
+    "node_id": 0,
+    "step": "Retrieve k=5",
+    "tier": null,
+    "provider": null,
+    "model": null,
+    "calls": 0,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "ms": 0.010881,
+    "inr": 0,
+    "cached": false,
+    "note": "1 passages from label table (12 rows)"
+   },
+   {
+    "node_id": 1,
+    "step": "Answer T1",
+    "tier": "T1",
+    "provider": "groq",
+    "model": "openai/gpt-oss-20b",
+    "calls": 1,
+    "tokens_in": 365,
+    "tokens_out": 309,
+    "ms": 564.5948549999999,
+    "inr": 0.01108892625,
+    "cached": true,
+    "note": "937 chars"
+   },
+   {
+    "node_id": 2,
+    "step": "EvidenceCheck",
+    "tier": null,
+    "provider": null,
+    "model": null,
+    "calls": 0,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "ms": 0.073396,
+    "inr": 0,
+    "cached": false,
+    "note": "support 0.14"
+   },
+   {
+    "node_id": 2,
+    "step": "Escalate → T3",
+    "tier": "T3",
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "calls": 1,
+    "tokens_in": 398,
+    "tokens_out": 236,
+    "ms": 1052.3447290000001,
+    "inr": 0.018590054999999998,
+    "cached": true,
+    "note": "confidence 0.36 < 0.8"
+   },
+   {
+    "node_id": 2,
+    "step": "Recheck T1",
+    "tier": "T1",
+    "provider": "groq",
+    "model": "openai/gpt-oss-20b",
+    "calls": 1,
+    "tokens_in": 348,
+    "tokens_out": 69,
+    "ms": 524.1683879999999,
+    "inr": 0.00432198,
+    "cached": true,
+    "note": "verdict A"
+   },
+   {
+    "node_id": 3,
+    "step": "Stop",
+    "tier": null,
+    "provider": null,
+    "model": null,
+    "calls": 0,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "ms": 0,
+    "inr": 0,
+    "cached": false,
+    "note": "escalated to T3 after low confidence (0.36); recheck agreed"
+   },
+   {
+    "node_id": 3,
+    "step": "DoseGate (safety net)",
+    "tier": null,
+    "provider": null,
+    "model": null,
+    "calls": 0,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "ms": 0.20078500000000002,
+    "inr": 0,
+    "cached": false,
+    "note": "UNKNOWN: imidacloprid is not registered for tomato in our table (listed for: chilli, cotton, rice) → UNKNOWN; imidacloprid is not registered for tomato in our table (listed for: chilli, cotton, rice) → UNKNOWN"
+   }
+  ],
+  "answer": "- Likely **Tomato Leaf Curl Virus** (caused by whitefly‑transmitted begomovirus); symptoms: upward‑curling, yellowing, stunted growth.  \n- Manage by:  \n  • Plant virus‑resistant varieties (e.g., “Pusa Ruby”, “Hybrid 45”).  \n  \n  • Remove and destroy heavily infected plants to reduce inoculum.  \n  • Practice crop rotation and avoid planting tomatoes in the same field for >2 years.  \n\nIf symptoms persist or you need precise dosage, contact your local KVK or Kisan Call Centre (1800‑180‑1551).\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551.",
+  "gate": {
+   "verdict": "Unknown",
+   "claims": [
+    {
+     "chemical": "imidacloprid",
+     "crop": "tomato",
+     "amount": 0.2,
+     "unit": "ml/L",
+     "per_hectare_ml_or_g": null,
+     "per_hectare_range": null,
+     "raw": "0.2 ml per litre of water"
+    },
+    {
+     "chemical": "imidacloprid",
+     "crop": "tomato",
+     "amount": 2,
+     "unit": "L/ha",
+     "per_hectare_ml_or_g": null,
+     "per_hectare_range": null,
+     "raw": "2 L per hectare"
+    }
+   ],
+   "explanation": "imidacloprid is not registered for tomato in our table (listed for: chilli, cotton, rice) → UNKNOWN; imidacloprid is not registered for tomato in our table (listed for: chilli, cotton, rice) → UNKNOWN",
+   "shown_answer": "- Likely **Tomato Leaf Curl Virus** (caused by whitefly‑transmitted begomovirus); symptoms: upward‑curling, yellowing, stunted growth.  \n- Manage by:  \n  • Plant virus‑resistant varieties (e.g., “Pusa Ruby”, “Hybrid 45”).  \n  \n  • Remove and destroy heavily infected plants to reduce inoculum.  \n  • Practice crop rotation and avoid planting tomatoes in the same field for >2 years.  \n\nIf symptoms persist or you need precise dosage, contact your local KVK or Kisan Call Centre (1800‑180‑1551).\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551."
+  },
+  "confidence": 0,
+  "model_confidence": 0,
+  "evidence_support": 0.017857142857142856,
+  "input_refused": null,
+  "output_issues": [],
+  "abstention": null,
+  "total_inr": 0.03400096125,
+  "budget_limit_inr": 0.5,
+  "total_ms": 2141.393034,
+  "wall_ms": 0.630354,
+  "calls": 3,
+  "escalated": true,
+  "stop_reason": "dose gate (safety net) blocked (UNKNOWN)",
+  "path": [
+   "T1",
+   "T3"
+  ],
+  "input": "text",
+  "needs": {
+   "vision": false,
+   "audio": false,
+   "retrieval": true,
+   "tool": false,
+   "verify": false,
+   "budget_inr": 0.5,
+   "max_steps": 4
+  },
+  "calibrated": null
+ }
+]

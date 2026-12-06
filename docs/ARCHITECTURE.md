@@ -74,9 +74,9 @@ The executor (`executor.rs`) takes a `Plan`, walks it in topological order, and 
 ```mermaid
 flowchart LR
     Q[Question] --> E[Complexity estimator<br/>estimator.rs]
-    E -->|Easy| P1[Plan: Answer T1 → SelfCheck T1 ×1 → Stop]
-    E -->|Moderate| P2[Plan: Retrieve → Answer T1 → SelfCheck → Stop]
-    E -->|HighRisk| P3[Plan: Retrieve → Answer T3 → Verify T2 → DoseGate → Stop]
+    E -->|Easy| P1[Plan: Answer T1 → Stop]
+    E -->|Moderate| P2[Plan: Retrieve → Answer T1 → EvidenceCheck → Stop]
+    E -->|HighRisk| P3[Plan: Retrieve → Answer T3 → Verify T1 → DoseGate → Stop]
     P1 --> X[Executor<br/>executor.rs]
     P2 --> X
     P3 --> X

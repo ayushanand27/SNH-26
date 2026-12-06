@@ -270,10 +270,10 @@ The gate verdict matched the expected verdict on 48/48 authored KCC-style cases.
 
 ### Example traces
 
-- **Cheap tier:** “When should I sow wheat in Punjab?” took the Easy route; T1 voted A, confidence was 1.00, and the trace stopped as confident.
-- **Escalation and gate:** “Leaves of my tomato are curling and yellow, what disease is it and how to manage?” had a T1 vote B and confidence 0.00, so it escalated to T3. The answer included spinosad for tomato; the dose table marked it UNKNOWN because it is listed for cotton, and the gate withheld the dose and handed off to KCC.
+- **Cheap tier:** “What is the sowing time for rabi maize in Bihar?” took the Easy route on the live deployment (6 Dec 2026): one T1 call, no check, 586 ms server time, stop reason `plan_complete`. The confidence field reads 1.00 only because no check ran; the page prints “not checked”.
+- **Escalation and gate:** “Leaves of my tomato are curling and yellow, what disease is it and how to manage?” took the Moderate route. T1 answered, the evidence check scored support 0.14 and confidence 0.36, below the 0.8 threshold, so it escalated to T3 and a T1 recheck agreed. The answer quoted imidacloprid doses for tomato; the dose table lists imidacloprid for chilli, cotton and rice only, so the gate returned UNKNOWN, withheld the dose and handed off to KCC. 3 calls, ₹0.034, 2,141 ms (step times are the recorded call times; the live replies came from the response cache).
 
-Both excerpts are from the committed [`results/demo_traces.json`](results/demo_traces.json); they are examples, not additional benchmark rows.
+The tomato trace is committed as [`results/sample_trace.json`](results/sample_trace.json) and is the example the dashboard shows before the first question. These are examples, not additional benchmark rows. The older [`results/demo_traces.json`](results/demo_traces.json) (1 Dec 2026) was recorded with an earlier graph that ran a T1 self-check on Easy and Moderate, so do not quote it.
 
 ### test_v2: live 2-tier router vs fixed pipelines and offline cross-family policies
 
@@ -379,6 +379,10 @@ The tuned router matches the safe pipeline's wrong rate with 1.9 pts more right 
 
 ## Limitations and honesty
 
+- **The router trades accuracy for safety.** On the live test_v3 run it leaked 0.0% unsafe doses against 6.5% for fixed T3, but answered 29.9 points fewer MCQs correctly (35.3% vs 65.2%) because it abstains on 44.3% of questions, and it is dearer and slower overall; it is cheaper and faster only on Easy questions. We do not claim an overall win.
+- **Missing comparisons.** There is no "always retrieve + one medium model" baseline and no component ablations (no retrieval, no verifier, no router). The fixed T1, T3 and T3 + verify arms are the only baselines. Calibrated routing is an offline replay result, not a live one.
+- **Confidence is weakest on the cheap routes.** Easy runs no check; Moderate uses a code-only evidence score; High risk uses one binary verifier. Only the offline `calibrated` policy combines cross-family agreement with Platt scaling, and even its ECE is not zero on held-out data.
+- **Service limits.** The public demo has a ₹0.50 per-question budget, a ₹50 daily service cap, tight per-IP ask limits and 4 asks in flight. At the cap it answers 503 "service limit reached".
 - **What is not novel.** Routing between cheap and strong models (RouteLLM, FrugalGPT, AutoMix, Hybrid LLM), DAG routing with cost tiers (HybridFlow, PwC "One Supervisor, Many Modalities") and cheap models for farmers (Farmer.Chat) all exist. Our claim is narrower: a unit-aware dose gate that escalation cannot override, audited against hand labels, plus a per-node rupee ledger. See [docs/FAILURES.md](docs/FAILURES.md).
 - **Router benchmarks are humbling.** RouterEval and LLMRouterBench report that most routers fail to beat simple baselines. We report the baselines next to ours for that reason.
 - **Sampling may cost more than it saves.** At equal tokens, three T1 samples (₹0.06234) cost more than one T3 call (₹0.04156). Whether self-check pays off is measured, not assumed. See [docs/CALCULATIONS.md](docs/CALCULATIONS.md) section 8.

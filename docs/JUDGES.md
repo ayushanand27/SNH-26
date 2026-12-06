@@ -43,6 +43,6 @@ The test_v2 benchmark is an MCQ accuracy/cost/latency comparison, not a pesticid
 
 **"Photo diagnosis."** The photo path is not tested live (see docs/LIVE_POLICIES.md). Do not present it as validated.
 
-**"Public endpoint abuse."** Per-question budget (Rs 0.50), 4 asks in flight and a per-IP rate limit exist. There is no global daily spend cap; the provider keys' own limits and balance are the backstop. Set a billing alert before sharing the link.
+**"Public endpoint abuse."** Per-question budget (Rs 0.50), 4 asks in flight and a per-IP rate limit exist. The server also enforces a global daily spend cap (`[budget] max_inr_per_day`, ₹50 by default; at the cap asks return 503 "service limit reached" until the next UTC day) and a tighter per-IP limit on asks (12 per minute, burst 8). Questions already running when the cap trips can overshoot it by at most the asks in flight times ₹0.50. The provider keys' own limits are the second backstop.
 
-**"Cold start / region."** The app runs in Central India. Scale to zero is on by default; set `--min-replicas 1` before the demo (command in docs/AZURE.md).
+**"Cold start / region."** The live app runs in Azure Southeast Asia, so a browser in India pays roughly 100 to 200 ms of network round trip on top of the server-side step times in every trace (the `ms` fields are server time only). Scale to zero is on by default; keep `--min-replicas 1` for the demo (command in docs/AZURE.md).

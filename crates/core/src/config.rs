@@ -194,6 +194,15 @@ pub struct Budget {
     /// Rupees one question may be billed, over every model call it makes.
     /// See [`crate::budget`] for the check made before each call.
     pub max_inr_per_question: f64,
+    /// Rupees the whole service may bill in one UTC day, over every question.
+    /// When the day's total reaches it, the ask endpoints answer 503
+    /// "service limit reached" until the next UTC day.
+    #[serde(default = "default_max_inr_per_day")]
+    pub max_inr_per_day: f64,
+}
+
+fn default_max_inr_per_day() -> f64 {
+    50.0
 }
 
 /// Where data, results and the cache live, relative to the repo root.
@@ -242,6 +251,13 @@ pub struct Server {
     /// Maximum token-bucket size for one client IP.
     #[serde(default = "default_rate_limit_burst")]
     pub rate_limit_burst: u32,
+    /// Maximum sustained ask requests per minute from one client IP. Asks cost
+    /// money, so this is far tighter than the general limit.
+    #[serde(default = "default_ask_rate_limit_per_minute")]
+    pub ask_rate_limit_per_minute: u32,
+    /// Maximum token-bucket size of ask requests for one client IP.
+    #[serde(default = "default_ask_rate_limit_burst")]
+    pub ask_rate_limit_burst: u32,
     /// Trust the first `X-Forwarded-For` address instead of the socket peer.
     #[serde(default)]
     pub trust_proxy: bool,
@@ -258,6 +274,14 @@ fn default_rate_limit_burst() -> u32 {
     60
 }
 
+fn default_ask_rate_limit_per_minute() -> u32 {
+    12
+}
+
+fn default_ask_rate_limit_burst() -> u32 {
+    8
+}
+
 fn default_api_timeout_seconds() -> u64 {
     60
 }
@@ -267,6 +291,8 @@ impl Default for Server {
         Self {
             rate_limit_per_minute: default_rate_limit_per_minute(),
             rate_limit_burst: default_rate_limit_burst(),
+            ask_rate_limit_per_minute: default_ask_rate_limit_per_minute(),
+            ask_rate_limit_burst: default_ask_rate_limit_burst(),
             trust_proxy: false,
             api_timeout_seconds: default_api_timeout_seconds(),
         }
@@ -364,8 +390,19 @@ impl Settings {
                 "budget.max_inr_per_question must be a number above 0".into(),
             ));
         }
+        let day_limit = self.budget.max_inr_per_day;
+        if !(day_limit.is_finite() && day_limit > 0.0) {
+            return Err(ConfigError::Invalid(
+                "budget.max_inr_per_day must be a number above 0".into(),
+            ));
+        }
         if self.tiers.is_empty() {
             return Err(ConfigError::Invalid("at least one tier is needed".into()));
+        }
+        if self.server.ask_rate_limit_per_minute == 0 || self.server.ask_rate_limit_burst == 0 {
+            return Err(ConfigError::Invalid(
+                "server ask rate limits must be above 0".into(),
+            ));
         }
         if self.server.rate_limit_per_minute == 0 || self.server.rate_limit_burst == 0 {
             return Err(ConfigError::Invalid(

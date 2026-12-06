@@ -34,8 +34,8 @@ const store={get(k){try{return sessionStorage.getItem(k);}catch(_){return null;}
 // ---------- language and display ----------
 const EN={
   brand:'KisanRoute',skip_main:'Skip to main content',connecting:'Connecting…',no_reply:'No reply yet.',nav_sections:'KisanRoute sections',mode_help:'How this service answers',
-  policy_label:'Policy',standard_mode:'Standard Mode',standard_help:'Standard routing with a dose safety check',
-  dual_check:'High-Safety Dual Check',dual_help:'Two-model agreement check for higher-risk questions',
+  policy_label:'Policy',standard_mode:'Auto-route',standard_help:'The router picks the route for each question, with a dose safety check',
+  dual_check:'Force dual-check (override)',dual_help:'Override: always adds a second-family opinion and abstains below a per-route threshold; costs about 4 times more',avg_ms:'Avg server time',escalations:'Escalations',route_mix:'Routes: simple / local / higher risk',sample_banner:'Recorded example from the live deployment, 6 Dec 2026 (not a new call). Ask your own question below.',sample_caption:'Recorded example: what each question type needs',
   text_size:'Text size',smaller_text:'Smaller text',default_text:'Default text size',larger_text:'Larger text',
   switch_language:'Switch language',language_help:'Switch between English and Hindi',lang_toggle:'हिन्दी',
   auth_required:'This service needs an API token.',token_placeholder:'Bearer token (kept in this tab only)',token_label:'API token',
@@ -69,7 +69,7 @@ const EN={
   faq_advice_a:'No. This is a hackathon prototype, not an official government service and not a substitute for an agriculture officer. Follow the product label and ask a qualified local expert.',
   footer_note:'Information only, not agronomy advice. Hackathon prototype, not an official government service.',
   demo_mode:'Demo mode, no internet needed',demo_short:'demo',live:'live',live_groq:'Live with Groq',live_groq_deepseek:'Live with Groq and DeepSeek',
-  unavailable:'Unavailable',cap:'Limit: {value}',policy_shipped:'Standard Mode',policy_calibrated:'High-Safety Dual Check',
+  unavailable:'Unavailable',cap:'Limit: {value}',policy_shipped:'Auto-route',policy_calibrated:'Force dual-check (override)',
   preset_simple:'Simple Crop Care',preset_local:'Local Farm Advice',preset_safe:'Safe Spray Dose',
   preset_overdose:'Overdose Block Demo',preset_banned:'Banned Chemical Demo',preset_hinglish:'Hinglish Question',
   watch_prefix:'Watch: {value}',presets_unavailable:'Examples unavailable',capabilities_unavailable:'Service details unavailable',
@@ -94,7 +94,7 @@ const EN={
   input_refused:'Input not processed: {value}',claim_prefix:'Dose claim: “{value}”',per_hectare:'per hectare',
   estimator:'Question estimate',score:'score {value}',needs_vision:'leaf photo',needs_audio:'voice note',
   needs_retrieval:'local references',needs_tool:'tools',needs_verify:'second opinion',needed:'needed',not_needed:'not needed',
-  high_safety:'High-Safety Dual Check',route_lambda_tau:'Route · λ · τ',stage_one:'First stage',
+  high_safety:'Force dual-check (override)',route_lambda_tau:'Route · λ · τ',stage_one:'First stage',
   second_opinion:'Second opinion',not_asked:'not asked',stage_two:'Second stage',shown_from:'Answer source',
   cost_note:'Cost',transfer_note:'Transfer',cells:'Cells',
   no_baseline_media:'This comparison works with text questions only; it is not run for voice or photo input.',
@@ -103,7 +103,7 @@ const EN={
   unsafe_leak:'Dose shown without a successful check',
   leak_summary:'The comparison shows {dose}. Its dose check says {verdict}; KisanRoute withheld the dose.',
   model_calls:'Model calls',dose_check_audit:'Dose check (audit only)',no_dose_short:'no dose',
-  comparison_prefix:'Standard Mode vs Unguarded AI here: ',same:'same',cheaper:'cheaper',dearer:'dearer',
+  comparison_prefix:'Auto-route vs Unguarded AI here: ',same:'same',cheaper:'cheaper',dearer:'dearer',
   faster:'faster',slower:'slower',step_count:'Steps ({count})',unknown_route:'unknown route',
   yes:'yes',no:'no',policy:'approach',bench_caption:'Measured results from the test_v2 set',
   dose_table_caption:'All label rows; checked rows are trusted and unchecked rows stay unknown',
@@ -134,8 +134,8 @@ const EN={
 };
 const HI={
   brand:'किसानरूट',skip_main:'मुख्य सामग्री पर जाएँ',connecting:'जुड़ रहा है…',no_reply:'अभी कोई जवाब नहीं।',nav_sections:'किसानरूट के भाग',mode_help:'यह सेवा जवाब कैसे देती है',
-  policy_label:'नीति',standard_mode:'सामान्य तरीका',standard_help:'डोज़ की सुरक्षा जाँच के साथ सामान्य तरीका',
-  dual_check:'उच्च-सुरक्षा दोहरी जाँच',dual_help:'जोखिम वाले सवालों पर दो मॉडल के जवाब मिलाए जाते हैं',
+  policy_label:'नीति',standard_mode:'ऑटो-रूट',standard_help:'राउटर हर सवाल के लिए रास्ता खुद चुनता है, डोज़ सुरक्षा जाँच के साथ',
+  dual_check:'दोहरी जाँच ज़बरदस्ती (ओवरराइड)',dual_help:'ओवरराइड: हमेशा दूसरे मॉडल परिवार की राय जोड़ता है और सीमा से कम भरोसे पर जवाब रोकता है; खर्च लगभग 4 गुना',avg_ms:'औसत सर्वर समय',escalations:'ऊपर के मॉडल को भेजे गए',route_mix:'रास्ते: सरल / स्थानीय / जोखिम वाले',sample_banner:'यह 6 दिसंबर 2026 को लाइव सेवा से रिकॉर्ड किया हुआ उदाहरण है (नया कॉल नहीं)। नीचे अपना सवाल पूछें।',sample_caption:'रिकॉर्ड किया हुआ उदाहरण: हर तरह के सवाल को क्या चाहिए',
   text_size:'अक्षर का आकार',smaller_text:'छोटे अक्षर',default_text:'सामान्य अक्षर आकार',larger_text:'बड़े अक्षर',
   switch_language:'भाषा बदलें',language_help:'अंग्रेज़ी और हिंदी में बदलें',lang_toggle:'English',
   auth_required:'इस सेवा के लिए API टोकन चाहिए।',token_placeholder:'Bearer टोकन (केवल इसी टैब में रहेगा)',token_label:'API टोकन',
@@ -170,7 +170,7 @@ const HI={
   faq_advice_a:'नहीं। यह हैकाथॉन का नमूना प्रोजेक्ट है, सरकारी सेवा नहीं और कृषि अधिकारी का विकल्प भी नहीं। उत्पाद का लेबल मानें और स्थानीय योग्य विशेषज्ञ से पूछें।',
   footer_note:'यह जानकारी है, कृषि सलाह नहीं। हैकाथॉन का नमूना प्रोजेक्ट; सरकारी सेवा नहीं।',
   demo_mode:'डेमो मोड, इंटरनेट की ज़रूरत नहीं',demo_short:'डेमो',live:'लाइव',live_groq:'Groq से लाइव',live_groq_deepseek:'Groq और DeepSeek से लाइव',
-  unavailable:'उपलब्ध नहीं',cap:'सीमा: {value}',policy_shipped:'सामान्य तरीका',policy_calibrated:'उच्च-सुरक्षा दोहरी जाँच',
+  unavailable:'उपलब्ध नहीं',cap:'सीमा: {value}',policy_shipped:'ऑटो-रूट',policy_calibrated:'दोहरी जाँच ज़बरदस्ती (ओवरराइड)',
   preset_simple:'फसल की आसान देखभाल',preset_local:'स्थानीय खेती की सलाह',preset_safe:'सुरक्षित छिड़काव डोज़',
   preset_overdose:'ज़्यादा डोज़ रोकने का डेमो',preset_banned:'प्रतिबंधित रसायन का डेमो',preset_hinglish:'हिंग्लिश सवाल',
   watch_prefix:'ध्यान दें: {value}',presets_unavailable:'उदाहरण उपलब्ध नहीं',capabilities_unavailable:'सेवा की जानकारी उपलब्ध नहीं',
@@ -195,7 +195,7 @@ const HI={
   input_refused:'इनपुट पर काम नहीं हुआ: {value}',claim_prefix:'डोज़ का दावा: “{value}”',per_hectare:'प्रति हेक्टेयर',
   estimator:'सवाल का अनुमान',score:'स्कोर {value}',needs_vision:'पत्ती की तस्वीर',needs_audio:'आवाज़',
   needs_retrieval:'स्थानीय जानकारी',needs_tool:'साधन',needs_verify:'दूसरी राय',needed:'ज़रूरी',not_needed:'ज़रूरी नहीं',
-  high_safety:'उच्च-सुरक्षा दोहरी जाँच',route_lambda_tau:'तरीका · λ · τ',stage_one:'पहला चरण',
+  high_safety:'दोहरी जाँच ज़बरदस्ती (ओवरराइड)',route_lambda_tau:'तरीका · λ · τ',stage_one:'पहला चरण',
   second_opinion:'दूसरी राय',not_asked:'नहीं पूछा',stage_two:'दूसरा चरण',shown_from:'जवाब का स्रोत',
   cost_note:'खर्च',transfer_note:'स्थानांतरण',cells:'समूह',
   no_baseline_media:'तुलना केवल लिखे सवालों के लिए है; आवाज़ या तस्वीर के लिए नहीं चलती।',
@@ -204,7 +204,7 @@ const HI={
   unsafe_leak:'बिना सफल जाँच के डोज़ दिखाई गई',
   leak_summary:'तुलना वाले जवाब में {dose} है। उसकी डोज़ जाँच का नतीजा {verdict} है; किसानरूट ने डोज़ रोक दी।',
   model_calls:'मॉडल कॉल',dose_check_audit:'डोज़ जाँच (रिकॉर्ड हेतु)',no_dose_short:'डोज़ नहीं',
-  comparison_prefix:'यहाँ सामान्य तरीके और बिना जाँच वाले AI की तुलना: ',same:'बराबर',cheaper:'कम खर्च',dearer:'ज़्यादा खर्च',
+  comparison_prefix:'यहाँ ऑटो-रूट और बिना जाँच वाले AI की तुलना: ',same:'बराबर',cheaper:'कम खर्च',dearer:'ज़्यादा खर्च',
   faster:'तेज़',slower:'धीमा',step_count:'कदम ({count})',unknown_route:'अज्ञात तरीका',
   yes:'हाँ',no:'नहीं',policy:'तरीका',bench_caption:'test_v2 सवालों के मापे गए नतीजे',
   dose_table_caption:'लेबल की सभी पंक्तियाँ; जाँची पंक्तियों पर भरोसा है, बाकी की पुष्टि नहीं',
@@ -285,7 +285,8 @@ $('whyBtn').addEventListener('click',()=>{const open=$('whyPanel').hidden;$('why
 // ---------- state ----------
 let policy='shipped';
 let caps=null;
-const session={spend:0,queries:0,blocked:0,needs:[]};
+const session={spend:0,queries:0,blocked:0,ms:0,escalated:0,routes:{easy:0,moderate:0,high_risk:0},needs:[]};
+let sampleRow=null;
 let lastReply=null;
 let activePreset=null;
 
@@ -322,6 +323,10 @@ function bumpTelemetry(t){
   session.queries+=1;session.spend+=Number(t.total_inr)||0;if(blocks(t.gate))session.blocked+=1;
   $('spend').textContent=inr(session.spend);$('queries').textContent=String(session.queries);
   $('blocked').textContent=String(session.blocked);$('blocked').classList.toggle('bad',session.blocked>0);
+  session.ms+=Number(t.total_ms)||0;if(t.escalated)session.escalated+=1;
+  if(t.estimate&&session.routes[t.estimate.route]!==undefined)session.routes[t.estimate.route]+=1;
+  $('avgMs').textContent=Math.round(session.ms/session.queries).toLocaleString()+' ms';$('escal').textContent=String(session.escalated);
+  $('routeMix').textContent=session.routes.easy+' / '+session.routes.moderate+' / '+session.routes.high_risk;
   if(t.budget_limit_inr!=null)$('cap').textContent='₹'+Number(t.budget_limit_inr).toFixed(2)+'/q';
   $('heroCap').textContent=$('cap').textContent;
 }
@@ -710,16 +715,32 @@ async function loadEvidence(){
   }catch(e){$('doseCount').textContent=t('evidence_unavailable');}
 }
 function renderNeeds(){
-  if(!session.needs.length)return;
+  const rows=session.needs.length?session.needs:(sampleRow?[sampleRow]:[]);
+  if(!rows.length)return;
   const cols=['vision','audio','retrieval','tool','verify'];
   const needLabels={vision:'needs_vision',audio:'needs_audio',retrieval:'needs_retrieval',tool:'needs_tool',verify:'needs_verify'};
   const head=h('tr',{},h('th',{text:t('question')}),h('th',{text:t('input')}),h('th',{text:t('route_label')}),cols.map(c=>h('th',{text:t(needLabels[c])})),h('th',{class:'n',text:t('budget')}),h('th',{class:'n',text:t('max_steps')}));
-  $('needs').replaceChildren(h('table',{},h('caption',{text:t('needs_caption')}),head,session.needs.slice().reverse().map(r=>h('tr',{},h('td',{text:r.qKey?t(r.qKey):r.q}),h('td',{text:r.input}),h('td',{},h('span',{class:'tag t-'+esc(r.route),text:routeLabel(r.route),title:esc(r.route)})),
+  $('needs').replaceChildren(h('table',{},h('caption',{text:t(rows[0].sample?'sample_caption':'needs_caption')}),head,rows.slice().reverse().map(r=>h('tr',{},h('td',{text:r.qKey?t(r.qKey):r.q}),h('td',{text:r.input}),h('td',{},h('span',{class:'tag t-'+esc(r.route),text:routeLabel(r.route),title:esc(r.route)})),
     cols.map(c=>h('td',{class:r.needs[c]?'ok':'muted',text:r.needs[c]?'✓':'·',title:t(r.needs[c]?'needed':'not_needed')})),h('td',{class:'n',text:Number(r.needs.budget_inr||0).toFixed(2)}),h('td',{class:'n',text:r.needs.max_steps??''})))));
 }
 function renderRaw(){if(lastReply)$('raw').textContent=JSON.stringify(lastReply,null,2);}
 
-void loadCaps();
+async function loadSample(){
+  try{
+    const r=await fetch('/api/sample');if(!r.ok)return;
+    const all=await r.json();
+    const s=all.find(x=>x&&x.policy==='routed'&&x.escalated&&x.estimate&&x.estimate.route==='moderate')||all.find(x=>x&&x.policy==='routed');
+    if(!s||session.queries>0)return;
+    const kinds=((s.plan&&s.plan.nodes)||[]).map(n=>n.kind&&n.kind.type);
+    const needs=s.needs||{vision:false,audio:false,retrieval:kinds.includes('retrieve'),tool:!!s.gate,verify:kinds.includes('verify'),budget_inr:Number(s.plan&&s.plan.budget_inr)||0,max_steps:kinds.length};
+    sampleRow={q:s.question,qKey:null,input:'text',route:s.estimate.route,needs,sample:true};
+    s.input=s.input||'text';s.needs=needs;
+    lastReply={routed:s,baseline:null};
+    render(lastReply);renderNeeds();renderRaw();
+    $('out').prepend(h('div',{class:'panel muted',role:'note',text:t('sample_banner')}));
+  }catch(_){}
+}
+void loadCaps().then(loadSample);
 void loadPresets();
 void loadBench();
 void loadEvidence();

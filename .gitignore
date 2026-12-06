@@ -14,3 +14,6 @@ mutants.out.old/
 docs/notes/*.pdf
 
 reference/
+
+# Superseded first test_v3 run (kept on disk, not submitted); the real run is results/experiment_v3_clean/
+results/experiment_v3/

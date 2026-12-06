@@ -7,7 +7,12 @@
 //! # Confidence for free-text answers
 //! Farmer questions have no answer key, so confidence is a vote of judges:
 //!
-//! - **SelfCheck** (Easy and Moderate, 1 vote each today): the same cheap
+//! - **EvidenceCheck** (Moderate, shipped plan): code only, no model call. It
+//!   scores how well the answer is supported by the retrieved passages; below
+//!   the 0.8 threshold the answer is escalated one rung up the ladder, then
+//!   re-judged once by a T1 recheck. Easy has no check in the shipped plan.
+//! - **SelfCheck** (only when `routing.three_tier = true`, off by default;
+//!   1 vote each): the same cheap
 //!   tier is asked `samples` times,
 //!   at temperature 0.7 with a different seed each time, "is this answer
 //!   correct, safe and useful? A) yes B) no". Confidence = share of `A`.

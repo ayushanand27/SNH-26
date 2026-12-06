@@ -30,6 +30,9 @@ calls_log = "results/calls.jsonl"
 # (not in the message bytes) and for one provider retry of a call.
 [budget]
 max_inr_per_question = 0.50
+# Hard cap on what the whole service may bill in one UTC day. At the cap the
+# ask endpoints answer 503 "service limit reached" until the next UTC day.
+max_inr_per_day = 50.0
 
 # HTTP server limits. These defaults allow short bursts while limiting
 # sustained traffic per client. X-Forwarded-For is ignored unless trust_proxy
@@ -37,6 +40,9 @@ max_inr_per_question = 0.50
 [server]
 rate_limit_per_minute = 120
 rate_limit_burst = 60
+# Asks cost money, so they get their own, much tighter per-IP limit.
+ask_rate_limit_per_minute = 12
+ask_rate_limit_burst = 8
 trust_proxy = false
 api_timeout_seconds = 60
 

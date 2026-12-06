@@ -4,8 +4,12 @@ The jury demo should run on `localhost`. The submitted deployment runs in
 **open mode** (no `KISANROUTE_API_TOKEN`) because judges review a recorded
 video and the owner monitors spend. Open mode means anyone who finds the URL
 can spend the Groq/DeepSeek keys; the limits are the per-question rupee
-budget, 4 asks in flight and the per-IP rate limit. It is not a secured
-deployment. To gate it again: `az containerapp update -n kisanroute -g
+budget (₹0.50), a service-wide daily cap (`[budget] max_inr_per_day`, ₹50;
+asks return 503 "service limit reached" once it is spent), 4 asks in flight
+and per-IP rate limits (12 asks a minute, burst 8; 120 requests a minute for
+everything else). The live app runs in Southeast Asia, so a browser in India
+adds roughly 100 to 200 ms on top of the server-side `ms` in each trace. It is
+not a secured deployment. To gate it again: `az containerapp update -n kisanroute -g
 snh26-kisanroute --set-env-vars "KISANROUTE_API_TOKEN=secretref:api-token"`.
 
 ## What the container runs
@@ -36,7 +40,7 @@ snh26-kisanroute --set-env-vars "KISANROUTE_API_TOKEN=secretref:api-token"`.
    az account set --subscription "<Azure for Students>"
    az provider register -n Microsoft.App --wait
    az provider register -n Microsoft.OperationalInsights --wait
-   az group create -n snh26-kisanroute -l centralindia
+   az group create -n snh26-kisanroute -l southeastasia
    ```
 
 2. Put the secrets in the session without typing them on a command line
@@ -53,7 +57,7 @@ snh26-kisanroute --set-env-vars "KISANROUTE_API_TOKEN=secretref:api-token"`.
    roughly 15 minutes):
 
    ```powershell
-   az containerapp up --name kisanroute --resource-group snh26-kisanroute --location centralindia --environment snh26-env --source . --ingress external --target-port 8080
+   az containerapp up --name kisanroute --resource-group snh26-kisanroute --location southeastasia --environment snh26-env --source . --ingress external --target-port 8080
    ```
 
 4. Add the secrets and map them with `secretref` (never as literal
@@ -84,3 +88,25 @@ snh26-kisanroute --set-env-vars "KISANROUTE_API_TOKEN=secretref:api-token"`.
    `az group delete -n snh26-kisanroute` (deletes everything in the group).
 
 Do not run the load test against this URL; see `docs/LOAD_TEST.md`.
+
+## Updating the running app (image `v3`)
+
+Behind Azure ingress the image must be built with `TRUST_PROXY=true`;
+otherwise every visitor shares one rate-limit bucket (the ingress address).
+
+```powershell
+az acr build -r cab7ed0e4d1cacr -t kisanroute:v3 --build-arg TRUST_PROXY=true .
+az containerapp update -n kisanroute -g snh26-kisanroute --image cab7ed0e4d1cacr.azurecr.io/kisanroute:v3 --min-replicas 1 --max-replicas 1
+```
+
+Rotate a provider key (example: DeepSeek via the Velona gateway) without
+putting it on a command line:
+
+```powershell
+$k = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString 'DEEPSEEK_API_KEY')).Password
+az containerapp secret set -n kisanroute -g snh26-kisanroute --secrets "deepseek-api-key=$k"
+az containerapp update -n kisanroute -g snh26-kisanroute --set-env-vars "DEEPSEEK_API_KEY=secretref:deepseek-api-key"
+Remove-Variable k
+```
+
+A new secret value takes effect on a new revision; the `update` above creates one.

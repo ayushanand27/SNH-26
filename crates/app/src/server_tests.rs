@@ -503,6 +503,60 @@ async fn rate_limit_returns_429_and_retry_after() {
     assert!(responses[2].starts_with("HTTP/1.1 200"), "{}", responses[2]);
 }
 
+#[tokio::test]
+async fn sample_endpoint_serves_the_recorded_trace() {
+    let r = http(1, get_req("/api/sample")).await;
+    assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+    assert!(r.to_ascii_lowercase().contains("application/json"));
+    assert!(r.contains("\"escalated\""), "{r}");
+}
+
+#[tokio::test]
+async fn ask_rate_limit_is_tighter_than_the_general_limit() {
+    let mut ctx = offline_ctx_owned();
+    ctx.settings.server.ask_rate_limit_burst = 1;
+    ctx.settings.server.ask_rate_limit_per_minute = 1;
+    let responses = http_sequence(
+        1,
+        None,
+        Arc::new(ctx),
+        vec![
+            post_req("/api/ask", WHEAT),
+            post_req("/api/ask", WHEAT),
+            get_req("/api/presets"),
+        ],
+    )
+    .await;
+    assert!(responses[0].starts_with("HTTP/1.1 200"), "{}", responses[0]);
+    assert!(responses[1].starts_with("HTTP/1.1 429"), "{}", responses[1]);
+    assert!(responses[1].to_ascii_lowercase().contains("retry-after:"));
+    // Reads are not asks: the general limit still has room.
+    assert!(responses[2].starts_with("HTTP/1.1 200"), "{}", responses[2]);
+}
+
+#[tokio::test]
+async fn daily_cap_refuses_new_asks_with_service_limit_reached() {
+    let mut ctx = offline_ctx_owned();
+    // Any billed question passes this, so the first ask uses up the day.
+    ctx.settings.budget.max_inr_per_day = 1e-9;
+    let responses = http_sequence(
+        1,
+        None,
+        Arc::new(ctx),
+        vec![
+            post_req("/api/ask", WHEAT),
+            post_req("/api/ask", WHEAT),
+            get_req("/api/presets"),
+        ],
+    )
+    .await;
+    assert!(responses[0].starts_with("HTTP/1.1 200"), "{}", responses[0]);
+    assert!(responses[1].starts_with("HTTP/1.1 503"), "{}", responses[1]);
+    assert!(responses[1].contains("service limit reached"), "{}", responses[1]);
+    // The page and read endpoints keep working at the cap.
+    assert!(responses[2].starts_with("HTTP/1.1 200"), "{}", responses[2]);
+}
+
 #[test]
 fn forwarded_address_is_ignored_unless_proxy_trust_is_enabled() {
     let peer = SocketAddr::from(([192, 0, 2, 1], 1234));

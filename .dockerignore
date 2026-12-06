@@ -6,6 +6,7 @@ data/raw
 cache
 results/*
 !results/bakeoff_test_v2.md
+!results/sample_trace.json
 mutants.out
 mutants.out.old
 **/*.pdf
