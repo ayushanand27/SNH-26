@@ -72,8 +72,8 @@ use kisanroute_core::dose::{DoseGate, GateOutcome};
 use kisanroute_core::estimator::{Estimate, estimate};
 use kisanroute_core::evidence::support;
 use kisanroute_core::guard::{
-    ABSTAIN_CONFIDENCE, ABSTAIN_MESSAGE, AbstainReason, Abstention, InputVerdict, OutputAction, check_input,
-    check_output, decide_abstain, issue_name,
+    ABSTAIN_CONFIDENCE, ABSTAIN_MESSAGE, AbstainReason, Abstention, InputVerdict, OutputAction,
+    check_input, check_output, decide_abstain, issue_name,
 };
 use kisanroute_core::needs::{InputKind, Needs};
 use kisanroute_core::plan::{

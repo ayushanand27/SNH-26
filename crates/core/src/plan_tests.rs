@@ -76,7 +76,11 @@ fn lite_high_risk_plan_is_one_t3_call_then_dose_gate() {
         ]
     );
     // One T3 call, no check, so no reserve.
-    assert_relative_eq!(plan.budget_inr, call_estimate_inr(&s, "T3"), epsilon = 1e-12);
+    assert_relative_eq!(
+        plan.budget_inr,
+        call_estimate_inr(&s, "T3"),
+        epsilon = 1e-12
+    );
 }
 
 #[test]
