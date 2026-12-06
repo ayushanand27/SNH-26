@@ -8,6 +8,11 @@ in their committed result files.
 
 ### Added
 
+- Three-model Velona ladder for the deployed build (`config.live.toml`): T1 deepseek-v4.1-flash, T2 gemini-3.8-flash, T3 kimi-k3.1-pro. HighRisk is answered by T3 and checked by T2, then the dose gate. `config.toml` stays the frozen Groq reference for tests and v1 to v4 replays.
+- Tier 0 label lookup: single-chemical dose questions are answered from verified rows with no model call (off by default, on in `config.live.toml`, off inside `experiment`).
+- test_v5 experiment (n = 183) with a derived fixed-arm + dose-gate comparison; the router did not beat fixed T3 on accuracy (cap artifact in run 1, rerun reported as post-hoc).
+- Dose gate now blocks more Hinglish spelled amounts and household measures (dhai, sava, saade, glass, katori, drops).
+
 - A Rust workspace with core routing logic, model-provider clients, a CLI, and
   a local web interface.
 - Offline commands and mock responses for trying the CLI, demo, and server

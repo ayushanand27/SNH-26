@@ -1021,8 +1021,17 @@ fn doctor(config_path: &Path, env_path: &Path, json: bool) -> ExitCode {
     configured_paths.push(("paths.calls_log parent", log_parent));
     for (name, path) in configured_paths {
         let valid = fs::metadata(path).is_ok_and(|metadata| metadata.is_dir());
+        // raw_dir (downloaded, git-ignored) and cache_dir (created on first
+        // use) may legitimately be absent on a fresh clone: warn, do not fail.
+        let optional = matches!(name, "paths.raw_dir" | "paths.cache_dir");
         checks.push(DoctorCheck {
-            status: if valid { "ok" } else { "fail" },
+            status: if valid {
+                "ok"
+            } else if optional {
+                "warn"
+            } else {
+                "fail"
+            },
             check: name.into(),
             details: if valid {
                 format!("{} exists", path.display())

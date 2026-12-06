@@ -427,7 +427,10 @@ The tuned router matches the safe pipeline's wrong rate with 1.9 pts more right 
 ```text
 .
 ├── Cargo.toml              workspace, shared deps, lints
-├── config.toml             tiers, prices, limits, paths, exchange rate
+├── config.live.toml        DEPLOYED config: 3 Velona tiers, cap ₹4.00/question, ₹150/day, Tier 0 on
+├── config.toml             frozen Groq reference (offline tests, v1 to v4 replays)
+├── config.v5*.velona.toml  test_v5 experiment runs (cap ₹0.50 and ₹4.00)
+├── config.lite/three_tier/tuned.toml  earlier experiment variants used by tests
 ├── .env.example            key names (copy to .env)
 ├── rust-toolchain.toml     pinned toolchain
 ├── rustfmt.toml, clippy.toml

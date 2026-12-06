@@ -20,6 +20,8 @@ results/experiment_v3/
 
 # Local scratch, never submitted
 kr_sweep.exe
+out.txt
+ci-check/
 velona_models.json
 leaf.png
 *.bak
