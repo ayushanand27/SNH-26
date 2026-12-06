@@ -170,6 +170,34 @@ async fn moderate_question_escalates_to_t3_when_evidence_check_fails() {
 }
 
 #[tokio::test]
+async fn lite_high_risk_skips_verify_but_keeps_the_dose_gate() {
+    let mut ctx = offline_ctx();
+    ctx.settings.routing.lite = true;
+    let t = run(&ctx, DEMO_QUESTIONS[2]).await.unwrap();
+    assert_eq!(t.estimate.route, Route::HighRisk);
+    assert!(!t.events.iter().any(|e| e.step.starts_with("Verify")));
+    assert_eq!(t.calls, 1);
+    assert!(t.gate.is_some());
+}
+
+#[tokio::test]
+async fn lite_escalation_has_no_recheck_and_no_confidence_refusal() {
+    let mut ctx = offline_ctx();
+    ctx.settings.routing.lite = true;
+    ctx.index = Some(one_passage_index(
+        "tomato greenhouse drip irrigation schedule",
+    ));
+    ctx.corpus = "test".into();
+    let t = run(&ctx, DEMO_QUESTIONS[1]).await.unwrap();
+    assert!(t.escalated);
+    assert_eq!(t.path, vec!["T1".to_string(), "T3".to_string()]);
+    assert_eq!(t.calls, 2);
+    assert!(!t.events.iter().any(|e| e.step.starts_with("Recheck")));
+    assert!(t.abstention.is_none());
+    assert!(t.answer.contains("1800-180-1551"));
+}
+
+#[tokio::test]
 async fn high_risk_question_is_verified_and_dose_gated() {
     let ctx = offline_ctx();
     let t = run(&ctx, DEMO_QUESTIONS[2]).await.unwrap();

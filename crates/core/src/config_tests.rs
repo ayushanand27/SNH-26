@@ -417,3 +417,13 @@ fn calibrated_default_needs_its_second_opinion_table() {
         LivePolicy::Calibrated
     );
 }
+
+#[test]
+fn routelite_is_off_by_default_and_on_in_config_lite() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let at = |f: &str| {
+        load(&root.join(f), std::path::Path::new("/nonexistent.env"), &|_| None, false).unwrap()
+    };
+    assert!(!at("config.toml").routing.lite);
+    assert!(at("config.lite.toml").routing.lite);
+}

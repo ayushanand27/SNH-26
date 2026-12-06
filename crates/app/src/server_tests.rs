@@ -552,7 +552,11 @@ async fn daily_cap_refuses_new_asks_with_service_limit_reached() {
     .await;
     assert!(responses[0].starts_with("HTTP/1.1 200"), "{}", responses[0]);
     assert!(responses[1].starts_with("HTTP/1.1 503"), "{}", responses[1]);
-    assert!(responses[1].contains("service limit reached"), "{}", responses[1]);
+    assert!(
+        responses[1].contains("service limit reached"),
+        "{}",
+        responses[1]
+    );
     // The page and read endpoints keep working at the cap.
     assert!(responses[2].starts_with("HTTP/1.1 200"), "{}", responses[2]);
 }

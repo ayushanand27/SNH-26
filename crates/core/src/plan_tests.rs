@@ -61,6 +61,38 @@ fn call_estimate_worked_examples() {
 }
 
 #[test]
+fn lite_high_risk_plan_is_one_t3_call_then_dose_gate() {
+    let mut s = settings();
+    s.routing.lite = true;
+    let plan = plan_for(&estimate(HIGH_Q), &s);
+    assert_eq!(plan.route, Route::HighRisk);
+    assert_eq!(
+        kinds(&plan),
+        vec![
+            NodeKind::Retrieve { k: RETRIEVE_K },
+            NodeKind::Answer { tier: tier("T3") },
+            NodeKind::DoseGate,
+            NodeKind::Stop,
+        ]
+    );
+    // One T3 call, no check, so no reserve.
+    assert_relative_eq!(plan.budget_inr, call_estimate_inr(&s, "T3"), epsilon = 1e-12);
+}
+
+#[test]
+fn lite_leaves_easy_and_moderate_plans_unchanged() {
+    let base = settings();
+    let mut lite = settings();
+    lite.routing.lite = true;
+    for q in [EASY_Q, MODERATE_Q] {
+        assert_eq!(
+            kinds(&plan_for(&estimate(q), &base)),
+            kinds(&plan_for(&estimate(q), &lite))
+        );
+    }
+}
+
+#[test]
 fn easy_plan_is_one_t1_call_then_stop() {
     let s = settings();
     let plan = plan_for(&estimate(EASY_Q), &s);

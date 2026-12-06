@@ -72,7 +72,7 @@ use kisanroute_core::dose::{DoseGate, GateOutcome};
 use kisanroute_core::estimator::{Estimate, estimate};
 use kisanroute_core::evidence::support;
 use kisanroute_core::guard::{
-    ABSTAIN_MESSAGE, AbstainReason, Abstention, InputVerdict, OutputAction, check_input,
+    ABSTAIN_CONFIDENCE, ABSTAIN_MESSAGE, AbstainReason, Abstention, InputVerdict, OutputAction, check_input,
     check_output, decide_abstain, issue_name,
 };
 use kisanroute_core::needs::{InputKind, Needs};
@@ -1375,6 +1375,9 @@ struct Walked {
     path: Vec<String>,
 }
 
+/// Appended in RouteLite when confidence is low but the answer is still shown.
+const LITE_LOW_CONFIDENCE_NOTE: &str = "\n\nNote: I am not fully sure about this answer. Please check with your local agriculture officer or call the Kisan Call Centre (1800-180-1551) before acting on it.";
+
 /// After any walk: the dose-gate safety net, the final confidence
 /// `min(model, evidence, gate)`, the output guard and the abstain decision.
 /// Shared by every live policy, so none of them can skip it.
@@ -1437,7 +1440,13 @@ fn finalize(
         let s = Instant::now();
         let out = check_output(&answer);
         output_issues = out.issues.iter().map(issue_name).collect();
-        abstention = decide_abstain(final_conf, evidence_support, verdict, &out, true);
+        // RouteLite abstains only on the output guard; low confidence gets a note.
+        let lite = ctx.settings.routing.lite;
+        abstention = if lite {
+            decide_abstain(1.0, None, verdict, &out, true)
+        } else {
+            decide_abstain(final_conf, evidence_support, verdict, &out, true)
+        };
         let note = match &abstention {
             Some(a) => {
                 answer.clone_from(&a.message);
@@ -1447,6 +1456,9 @@ fn finalize(
             None => {
                 if out.action == OutputAction::Pass {
                     answer = out.cleaned;
+                }
+                if lite && final_conf < ABSTAIN_CONFIDENCE {
+                    answer.push_str(LITE_LOW_CONFIDENCE_NOTE);
                 }
                 if output_issues.is_empty() {
                     format!("pass (final confidence {final_conf:.2})")
@@ -1552,6 +1564,13 @@ async fn escalate(
         &c,
         format!("confidence {conf:.2} < {CONFIDENCE_THRESHOLD}"),
     );
+    if ctx.settings.routing.lite {
+        // RouteLite: no recheck call; the escalated answer stands.
+        return Ok((
+            format!("escalated to {next} after low confidence ({conf:.2}); no recheck (lite)"),
+            1.0,
+        ));
+    }
     // Re-check the escalated answer once (RECHECK_CALLS in plan.rs). If the
     // judge still says no, the model confidence becomes 0.0, the final
     // confidence falls under the abstain line, and the farmer is sent to KCC.

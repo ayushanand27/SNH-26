@@ -185,6 +185,13 @@ pub struct Routing {
     /// default verifier.
     #[serde(default)]
     pub verifier: String,
+    /// RouteLite (off by default): keeps T1 → T3 escalation on Moderate but
+    /// drops the HighRisk verify call, the post-escalation recheck and the
+    /// confidence/evidence abstention. The dose gate and the output guard
+    /// stay. A low-confidence answer gets a short note, not a refusal.
+    /// Ignored when `three_tier` is on.
+    #[serde(default)]
+    pub lite: bool,
 }
 
 /// The hard spending limit for one question.

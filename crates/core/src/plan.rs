@@ -27,6 +27,11 @@
 //! | Moderate | Retrieve → Answer(T2) → SelfCheck(T2) → Stop; a "no" escalates to T3 |
 //! | HighRisk | Retrieve → Answer(T3) → Verify(`routing.verifier`) → DoseGate → Stop; a "no" retries T3 once with the objection |
 //!
+//! With `routing.lite = true` (RouteLite, off by default) HighRisk becomes
+//! Retrieve → Answer(2nd cheapest) → DoseGate → Stop, with no verify call;
+//! Easy and Moderate keep their plans, but the executor skips the recheck
+//! after an escalation and does not abstain on confidence alone.
+//!
 //! A voice note or photo puts one more node in front: `Transcribe` or
 //! `Describe` (see [`Plan::with_transcribe`], [`Plan::with_describe`]).
 //!
@@ -291,6 +296,7 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
     };
 
     let three = settings.routing.three_tier;
+    let lite = settings.routing.lite && !three;
     let verifier = {
         let v = settings.routing.verifier.trim();
         if three && !v.is_empty() {
@@ -348,6 +354,16 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
                 NodeKind::Stop,
             ],
             0,
+        ),
+        // RouteLite: one strong answer, then the dose gate. No verify call.
+        Route::HighRisk if lite => (
+            vec![
+                NodeKind::Retrieve { k: RETRIEVE_K },
+                NodeKind::Answer { tier: tier_at(1) },
+                NodeKind::DoseGate,
+                NodeKind::Stop,
+            ],
+            1,
         ),
         Route::HighRisk => (
             vec![
