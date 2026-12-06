@@ -229,8 +229,13 @@ impl CallLog {
     /// # Errors
     /// Returns [`CostError::Log`] if the write fails.
     pub fn append(&mut self, record: &CallRecord) -> Result<(), CostError> {
-        let line = serde_json::to_string(record).map_err(|e| log_err(&self.path, &e))?;
-        writeln!(self.file, "{line}").map_err(|e| log_err(&self.path, &e))
+        let mut line = serde_json::to_string(record).map_err(|e| log_err(&self.path, &e))?;
+        line.push('\n');
+        // One write call, so two handles on the same file cannot split a record
+        // between them (`writeln!` issues the text and the newline separately).
+        self.file
+            .write_all(line.as_bytes())
+            .map_err(|e| log_err(&self.path, &e))
     }
 }
 
