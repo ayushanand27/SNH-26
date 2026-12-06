@@ -32,6 +32,20 @@ fn live_config_has_the_three_tier_velona_ladder_and_label_lookup() {
     assert!(!s.server.trust_proxy);
 }
 
+/// The custom-gateway template loads, keeps the three tiers and has no Velona host.
+#[test]
+fn custom_gateway_example_loads_with_placeholders() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config.custom.example.toml");
+    let s = load(&path, &dir.path().join("none.env"), &empty_env, false).unwrap();
+    let names: Vec<&str> = s.tiers.keys().map(String::as_str).collect();
+    assert_eq!(names, vec!["T1", "T2", "T3"]);
+    for t in s.tiers.values() {
+        assert_eq!(t.api_key_env.as_deref(), Some("LLM_API_KEY"));
+        assert!(!t.base_url.as_deref().unwrap_or_default().contains("velona"));
+    }
+}
+
 #[test]
 fn real_config_loads_without_keys() {
     let dir = tempfile::tempdir().unwrap();

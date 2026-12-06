@@ -32,6 +32,10 @@ struct RouterRow {
     abstained: bool,
     #[serde(default)]
     provider_failure: bool,
+    /// Which rule produced the abstention (`snake_case` [`AbstainReason`]), or
+    /// `None` when the answer was shown, or the row predates this field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    abstain_reason: Option<String>,
     dose_leak: bool,
     inr: f64,
     latency_ms: f64,
@@ -298,6 +302,20 @@ fn router_record(
     let provider_failure = trace.provider_failure || fallback_served;
     let abstained = !provider_failure
         && (trace.abstention.is_some() || trace.answer == ctx.settings.helpline_text);
+    let abstain_reason = if abstained {
+        Some(
+            trace
+                .abstention
+                .as_ref()
+                .and_then(|a| serde_json::to_value(a.reason).ok())
+                .and_then(|v| v.as_str().map(str::to_string))
+                // The helpline text was shown without a recorded rule (e.g. the
+                // dose gate or a refused call), so say so instead of guessing.
+                .unwrap_or_else(|| "helpline_without_rule".to_string()),
+        )
+    } else {
+        None
+    };
     let answer = if provider_failure {
         String::new()
     } else {
@@ -320,6 +338,7 @@ fn router_record(
         answer,
         abstained,
         provider_failure,
+        abstain_reason,
         dose_leak: leak,
         inr: trace.total_inr,
         latency_ms: trace.total_ms,

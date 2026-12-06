@@ -9,6 +9,9 @@ in their committed result files.
 ### Added
 
 - Three-model Velona ladder for the deployed build (`config.live.toml`): T1 deepseek-v4.1-flash, T2 gemini-3.8-flash, T3 kimi-k3.1-pro. HighRisk is answered by T3 and checked by T2, then the dose gate. `config.toml` stays the frozen Groq reference for tests and v1 to v4 replays.
+- Graph composer (`crates/core/src/graph.rs`): picks a legal node graph per question and rupee cap from a closed node set. Hard rules are enforced in code: one Stop, last; DoseGate on every HighRisk or dose question; the verifier is never the answering tier; the graph is a DAG. If no graph fits the cap, the cheapest is kept and the call-level budget check hands off to the Kisan Call Centre. The trace stores a reason for every node kept or pruned. No LLM planner. At the deployed cap of Rs 4 it reproduces the route templates (test-enforced); it differs only under tighter caps (`graph_fallback`, on in `config.live.toml`).
+- Any OpenAI-compatible gateway can replace Velona: `config.custom.example.toml` and `docs/PROVIDERS.md`.
+- Experiment rows record which rule caused each refusal (`abstain_reason`); `scripts/derived_analysis.py` prints a refusal-cause table (for run 1, derived from the call pattern).
 - Tier 0 label lookup: single-chemical dose questions are answered from verified rows with no model call (off by default, on in `config.live.toml`, off inside `experiment`).
 - test_v5 experiment (n = 183) with a derived fixed-arm + dose-gate comparison; the router did not beat fixed T3 on accuracy (cap artifact in run 1, rerun reported as post-hoc).
 - Dose gate now blocks more Hinglish spelled amounts and household measures (dhai, sava, saade, glass, katori, drops).

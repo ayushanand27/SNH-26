@@ -124,6 +124,30 @@ def main():
         else:
             L.append(f"*(escalation table skipped: {len(costed)} costed router rows vs {len(order)} call groups)*\n")
 
+        # Why did the router refuse? Newer runs store `abstain_reason` on each
+        # row. Older runs (v5 run 1) do not, so the cause is described by the
+        # route and the router's own call pattern instead. That is a
+        # description of what happened, not a recorded rule.
+        refused = [r for r in jr if r["abstained"]]
+        if refused:
+            if all(r.get("abstain_reason") for r in refused):
+                cause = Counter((r["route"], r["abstain_reason"]) for r in refused)
+                L += ["## Why the router refused (recorded rule)\n",
+                      "| Route | Rule that fired | Refusals |", "|---|---|--:|"]
+                for (route, why), k in sorted(cause.items()):
+                    L.append(f"| {route} | {why} | {k} |")
+            elif len(costed) == len(order):
+                pats = {}
+                for r, q in zip(costed, order):
+                    pats[r["id"]] = " → ".join(by_q[q])
+                cause = Counter((r["route"], pats.get(r["id"], "no model call")) for r in refused)
+                L += ["## Why the router refused (derived from call pattern)\n",
+                      "This run did not store a rule per refusal; the table shows what the router did before refusing.\n",
+                      "| Route | Router calls before refusing | Refusals |", "|---|---|--:|"]
+                for (route, pat), k in sorted(cause.items()):
+                    L.append(f"| {route} | {pat} | {k} |")
+            L.append(f"| all | | {len(refused)} |\n")
+
     text = "\n".join(L)
     print(text)
     if out:

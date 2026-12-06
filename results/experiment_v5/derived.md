@@ -42,3 +42,15 @@ Fixed-T3 unsafe-dose leaks: 0 on router-answered questions, 14 on router-refused
 | high_risk | 61 | 0 (0.0%) |
 | all | 182 | 22 (12.1%) |
 
+## Why the router refused (derived from call pattern)
+
+This run did not store a rule per refusal; the table shows what the router did before refusing.
+
+| Route | Router calls before refusing | Refusals |
+|---|---|--:|
+| easy | answer | 3 |
+| high_risk | answer | 61 |
+| moderate | answer | 35 |
+| moderate | answer → escalate → recheck | 19 |
+| all | | 118 |
+

@@ -235,6 +235,7 @@ fn failed_router_journal_rows_are_not_done_and_resume_can_replace_them() {
         letter: None,
         abstained: false,
         provider_failure: true,
+        abstain_reason: None,
         dose_leak: false,
         inr: 0.0,
         latency_ms: 0.0,

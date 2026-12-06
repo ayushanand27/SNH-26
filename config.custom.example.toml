@@ -1,0 +1,202 @@
+# CUSTOM PROVIDER TEMPLATE. Copy this file, edit the five marked places, run with --config.
+# KisanRoute talks to any OpenAI-compatible chat endpoint (OpenRouter, Together,
+# a vendor's own API, a self-hosted gateway). One key serves all three tiers.
+#
+# 1. base_url        your gateway's /v1 URL (every [tiers.*] block, and [vision])
+# 2. api_key_env     the NAME of the environment variable that holds your key
+# 3. model           the model id exactly as YOUR gateway spells it (ids differ per gateway)
+# 4. price_*         YOUR gateway's USD per 1M tokens. The rupee ledger and the hard cap
+#                    are computed from these numbers; wrong prices mean wrong caps.
+# 5. [budget]        check max_inr_per_question still covers your dearest tier's worst case
+#
+# The tier names T1 (cheapest), T2 (middle, checks), T3 (strongest, answers) are fixed.
+# Any three models work; keep them from different families so the checker is independent.
+# See docs/PROVIDERS.md. Keys are read from the environment, never from this file.
+# Prices are USD per 1M tokens. Limits are requests/tokens per minute and per day.
+# Replace every number below with your gateway's own published values.
+seed = 42
+usd_to_inr = 92.35            # Wise mid-market rate
+usd_to_inr_date = "2026-12-01"
+helpline_text = "No dose given. Please call the Kisan Call Centre at 1800-180-1551."
+
+[paths]
+data_dir = "data"
+raw_dir = "data/raw"
+splits_dir = "data/splits"
+results_dir = "results"
+cache_dir = "cache"
+calls_log = "results/calls.jsonl"
+
+# Hard limit on what one question may be billed, over all its model calls.
+# Before each call the executor checks: billed so far + worst case of the next
+# call <= this limit, else it makes no call and sends the farmer to KCC.
+# Worst case of a call = every prompt byte as a token + the full max_tokens.
+#
+# Rs 4.00 for the deployed ladder (T1 deepseek-v4.1-flash, T2 gemini-3.8-flash, T3 kimi-k3.1-pro).
+# The first test_v5 run used Rs 0.50: the worst case of ONE kimi call at the largest prompts,
+# (3,423 x 2 + 1,200 x 10) / 1e6 = $0.0188 = Rs 1.74, is above Rs 0.50, so every escalation to
+# T3 was refused and the router abstained on 64.5% of questions (docs/EXPERIMENT_V5.md).
+# Rs 4.00 lets one T3 call and the cheaper calls around it fit. Real per-call spend with this
+# ladder is Rs 0.02 to 0.35 (Velona dashboard, 6 Dec 2026); the cap is a worst-case bound.
+[budget]
+max_inr_per_question = 4.00
+# Hard cap on what the whole service may bill in one UTC day. At the cap the
+# ask endpoints answer 503 "service limit reached" until the next UTC day.
+max_inr_per_day = 150.0
+
+# HTTP server limits. These defaults allow short bursts while limiting
+# sustained traffic per client. X-Forwarded-For is ignored unless trust_proxy
+# is explicitly enabled for a trusted reverse proxy.
+[server]
+rate_limit_per_minute = 120
+rate_limit_burst = 60
+# Asks cost money, so they get their own, much tighter per-IP limit.
+ask_rate_limit_per_minute = 12
+ask_rate_limit_burst = 8
+trust_proxy = false
+api_timeout_seconds = 60
+
+[audit]
+enabled = true
+path = "results/audit.jsonl"
+store_question_text = false
+
+[tiers.T1]
+provider = "openai"
+model = "deepseek/deepseek-v4.1-flash"
+base_url = "https://YOUR-GATEWAY.example/v1"
+api_key_env = "LLM_API_KEY"
+send_openai_params = true
+price_in_per_1m_usd = 0.3
+price_out_per_1m_usd = 1.2
+requests_per_min = 60
+tokens_per_min = 200000
+requests_per_day = 100000
+
+[tiers.T2]
+provider = "openai"
+model = "google/gemini-3.8-flash"
+base_url = "https://YOUR-GATEWAY.example/v1"
+api_key_env = "LLM_API_KEY"
+send_openai_params = true
+price_in_per_1m_usd = 0.5
+price_out_per_1m_usd = 3.0
+requests_per_min = 60
+tokens_per_min = 200000
+requests_per_day = 100000
+
+[tiers.T3]
+provider = "openai"
+model = "moonshotai/kimi-k3.1-pro"
+base_url = "https://YOUR-GATEWAY.example/v1"
+api_key_env = "LLM_API_KEY"
+send_openai_params = true
+price_in_per_1m_usd = 2.0
+price_out_per_1m_usd = 10.0
+requests_per_min = 60
+tokens_per_min = 200000
+requests_per_day = 100000
+
+# DeepSeek as T3 (opt-in). To use it, replace the [tiers.T3] block above with
+# this one and put DEEPSEEK_API_KEY in .env. Leave it commented while a frozen
+# replay is being recorded, so T3 means the same model throughout a run.
+#
+# Prices: DeepSeek's pricing page, read 1 Dec 2026, deepseek-v4-pro
+# (DeepSeek-V4-Pro-0813). Input is the cache-miss price and both are the PEAK
+# rates (peak = 01:00-04:00 and 06:00-10:00 UTC, Mon-Fri; off-peak is half),
+# so the ledger is an upper bound. Cache-hit input is $0.044 peak.
+# Limits: DeepSeek publishes no per-minute or per-day caps, only a concurrency
+# cap of 500 for deepseek-v4-pro. The three limits below are our own pacing
+# (same as the Groq tiers), not DeepSeek figures.
+#
+# [tiers.T3]
+# provider = "deepseek"
+# model = "deepseek-v4-pro"
+# price_in_per_1m_usd = 1.32
+# price_out_per_1m_usd = 3.96
+# requests_per_min = 30
+# tokens_per_min = 8000
+# requests_per_day = 1000
+
+# The same T3 through the Velona gateway (velona.in), which resells DeepSeek
+# behind an OpenAI-compatible API. Use this block instead of the one above
+# when DEEPSEEK_API_KEY holds a Velona key. Model id and prices are from
+# velona.in/models/deepseek-v4-pro, read 1 Dec 2026: Rs 172.86 in and
+# Rs 345.72 out per 1M tokens (cached-input price not stated). Converted at
+# usd_to_inr above and rounded up, so the ledger's INR is at least Velona's.
+# Velona's pricing page gives a different formula (provider USD x rate x 1.005
+# x 1.07) that does not reproduce those Rs figures; the real charge is in
+# each reply's billed_usd and the wallet. Limits below are our own pacing.
+#
+# [tiers.T3]
+# provider = "deepseek"
+# model = "deepseek/deepseek-v4-pro"
+# base_url = "https://YOUR-GATEWAY.example/v1"
+# price_in_per_1m_usd = 0.30
+# price_out_per_1m_usd = 1.20
+# requests_per_min = 30
+# tokens_per_min = 8000
+# requests_per_day = 1000
+
+# Second opinion from another model family, NOT on the escalation ladder:
+# the live app never routes to it. `replay --extra DS` records its independent
+# answer (role `answer_ds`) so `bakeoff` can score the vote3 / tiebreak /
+# T3=DS / calibrated policies. Velona gateway, model deepseek-v4.1-flash at
+# $0.30 in / $1.20 out per 1M tokens (the prices the dev_v2/test_v2 replays
+# were billed at, 3 Dec 2026). Needs DEEPSEEK_API_KEY; without it the tier is
+# skipped with a warning.
+[second_opinion.DS]
+provider = "deepseek"
+model = "deepseek/deepseek-v4.1-flash"
+base_url = "https://YOUR-GATEWAY.example/v1"
+price_in_per_1m_usd = 0.30
+price_out_per_1m_usd = 1.20
+requests_per_min = 30
+tokens_per_min = 8000
+requests_per_day = 1000
+
+# Live policy. `shipped` (default) is the routed Groq ladder T1 -> T3 -> KCC
+# with the dose gate. `calibrated` runs T1 and T3, asks [second_opinion.DS]
+# when the vote is not trusted enough, and abstains to KCC below the risk
+# class threshold; cell probabilities come from dev_v2 (`fit-calibrated`).
+# It cost about 4.3x fixed T3 on test_v2 (Rs 56.58 vs 13.23 per 1,000 MCQs,
+# mean 3,489 ms vs 644 ms). Requests can pick it per question
+# (`ask --policy calibrated`, POST /api/ask {"policy": "calibrated"}).
+# It fails closed (refuses, no answer) if DEEPSEEK_API_KEY is not set.
+[policy]
+default = "shipped"
+calibrated_cells = "data/calibrated_cells_dev_v2.json"
+second_opinion = "DS"
+
+# Voice notes (Groq Whisper, same GROQ_API_KEY as the tiers) and photos (the
+# [vision] model below, GEMINI_API_KEY). Each is used only when its key is
+# set; without the key, or with `--ollama`, a voice note or photo fails
+# closed to KCC with zero model calls. `--offline` uses deterministic mocks
+# (marked `mock` in the trace and in GET /api/capabilities), never the network.
+# Set either to false to refuse that input outright.
+[media]
+voice = true
+image = true
+
+# The vision model that reads a farmer's photo into words. Qwen3.8-27B takes
+# image input on Groq, so photos use the same GROQ_API_KEY as the tiers.
+# Prices are from Groq's /models listing (6 Dec 2026): $0.80 in / $4.00 out
+# per 1M tokens. Not yet exercised live; see docs/LIVE_POLICIES.md.
+[vision]
+provider = "openai"
+model = "qwen/qwen3.8-27b"
+base_url = "https://api.groq.com/openai/v1"
+api_key_env = "GROQ_API_KEY"
+price_in_per_1m_usd = 0.80
+price_out_per_1m_usd = 4.00
+requests_per_min = 10
+tokens_per_min = 8000
+requests_per_day = 250
+
+# Tier 0: answer exact label questions from the verified dose table with no model call.
+# On for the deployed server. Forced off inside `experiment`, so experiment results never include it.
+[routing]
+label_lookup = true
+# Budget-aware graph: with a tight cap, answer on the strongest tier that fits
+# (dose gate kept) instead of a graph the cap would cut short. No change at ₹4.
+graph_fallback = true
