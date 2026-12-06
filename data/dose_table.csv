@@ -15,32 +15,43 @@ imidacloprid,17.8% SL,cotton,"aphids, jassids, thrips, whitefly",100,125,ml/ha,5
 imidacloprid,17.8% SL,rice,"brown plant hopper, white backed plant hopper, green leaf hopper",100,125,ml/ha,500,700,40,MUP 30.09.2026 p36,yes
 imidacloprid,17.8% SL,chilli,"aphids, jassids, thrips",125,250,ml/ha,500,700,40,MUP 30.09.2026 p36,yes
 thiamethoxam,25% WG,rice,"stem borer, gall midge, leaf folder, white backed plant hopper, brown plant hopper, green leaf hopper, thrips",100,100,g/ha,500,750,14,MUP 30.09.2026 p52,yes
-thiamethoxam,25% WG,cotton,"aphids, jassids, thrips",100,100,g/ha,500,750,21,MUP 30.09.2026 p52,no
-thiamethoxam,25% WG,cotton,whitefly,200,200,g/ha,500,750,21,MUP 30.09.2026 p52,no
-thiamethoxam,25% WG,okra,"aphids, jassids, whitefly",100,100,g/ha,500,1000,5,MUP 30.09.2026 p52,no
-lambda-cyhalothrin,5% EC,cotton,bollworms,500,500,ml/ha,400,600,15,unread,no
-lambda-cyhalothrin,5% EC,brinjal,shoot and fruit borer,300,300,ml/ha,400,600,4,unread,no
+thiamethoxam,25% WG,cotton,"aphids, jassids, thrips",100,100,g/ha,500,750,21,MUP 30.09.2026 p52,yes
+thiamethoxam,25% WG,cotton,whitefly,200,200,g/ha,500,750,21,MUP 30.09.2026 p52,yes
+thiamethoxam,25% WG,okra,"aphids, jassids, whitefly",100,100,g/ha,500,1000,5,MUP 30.09.2026 p52,yes
+lambda-cyhalothrin,5% EC,cotton,bollworms,500,500,ml/ha,400,600,21,MUP 30.09.2026 p38,no
+lambda-cyhalothrin,5% EC,brinjal,shoot and fruit borer,300,300,ml/ha,400,600,4,MUP 30.09.2026 p39,yes
 lambda-cyhalothrin,5% EC,rice,"stem borer, leaf folder",250,250,ml/ha,400,600,15,MUP 30.09.2026 p38,yes
 emamectin benzoate,5% SG,cotton,bollworms,190,220,g/ha,500,500,10,MUP 30.09.2026 p25,yes
-emamectin benzoate,5% SG,okra,shoot and fruit borer,135,170,g/ha,500,500,5,MUP 30.09.2026 p25,no
-emamectin benzoate,5% SG,brinjal,shoot and fruit borer,200,200,g/ha,500,500,3,MUP 30.09.2026 p25,no
+emamectin benzoate,5% SG,okra,shoot and fruit borer,135,170,g/ha,500,500,5,MUP 30.09.2026 p25,yes
+emamectin benzoate,5% SG,brinjal,shoot and fruit borer,200,200,g/ha,500,500,3,MUP 30.09.2026 p25,yes
 emamectin benzoate,5% SG,chilli,"fruit borer, thrips, mites",200,200,g/ha,500,500,3,MUP 30.09.2026 p25,yes
-emamectin benzoate,5% SG,cabbage,diamondback moth,150,200,g/ha,500,500,3,MUP 30.09.2026 p25,no
+emamectin benzoate,5% SG,cabbage,diamondback moth,150,200,g/ha,500,500,3,MUP 30.09.2026 p25,yes
 chlorpyrifos,20% EC,rice,"gall midge, stem borer, whorl maggot",1250,1250,ml/ha,500,1000,30,MUP 30.09.2026 p16 (waiting days not in MUP),no
 chlorpyrifos,20% EC,rice,leaf folder,1875,1875,ml/ha,500,1000,30,MUP 30.09.2026 p16 (waiting days not in MUP),no
-dimethoate,30% EC,cotton,"aphids, jassids",660,660,ml/ha,500,1000,30,unread,no
+dimethoate,30% EC,cotton,"aphids, jassids, thrips",660,660,ml/ha,500,1000,24,MUP 30.09.2026 p24,yes
+dimethoate,30% EC,cotton,grey weevil,1000,1000,ml/ha,500,1000,24,MUP 30.09.2026 p24,yes
+dimethoate,30% EC,cauliflower,"painted bug, mustard aphid",660,660,ml/ha,500,1000,,MUP 30.09.2026 p24,yes
+dimethoate,30% EC,maize,stem borer,660,660,ml/ha,500,1000,,MUP 30.09.2026 p24,yes
+dimethoate,30% EC,maize,shoot fly,1155,1155,ml/ha,500,1000,,MUP 30.09.2026 p24,yes
+dimethoate,30% EC,mustard,"leaf miner, aphid, sawfly",660,660,ml/ha,500,1000,,MUP 30.09.2026 p24,yes
+dimethoate,30% EC,potato,thrips,660,660,ml/ha,500,1000,,MUP 30.09.2026 p24,yes
+dimethoate,30% EC,potato,aphid,660,660,ml/ha,500,1000,,MUP 30.09.2026 p24,yes
+dimethoate,30% EC,okra,aphid,2310,2310,ml/ha,500,1000,,MUP 30.09.2026 p24,yes
+dimethoate,30% EC,okra,"leaf hopper, jassids",1980,1980,ml/ha,500,1000,,MUP 30.09.2026 p24,yes
+dimethoate,30% EC,brinjal,jassids,1980,1980,ml/ha,500,1000,,MUP 30.09.2026 p24,yes
+dimethoate,30% EC,brinjal,shoot borer,660,660,ml/ha,500,1000,,MUP 30.09.2026 p24,yes
 fipronil,5% SC,rice,"stem borer, brown plant hopper, green leaf hopper, rice leaf hopper, gall midge, whorl maggot, white backed plant hopper",1000,1500,ml/ha,500,500,32,MUP 30.09.2026 p29,yes
-fipronil,5% SC,chilli,"thrips, aphids, fruit borer",800,1000,ml/ha,500,500,7,MUP 30.09.2026 p29,no
-fipronil,5% SC,cabbage,diamondback moth,800,1000,ml/ha,500,500,7,MUP 30.09.2026 p29,no
-fipronil,5% SC,cotton,"aphids, jassids, thrips, whitefly",1500,2000,ml/ha,500,500,6,MUP 30.09.2026 p30,no
-fipronil,5% SC,cotton,bollworms,2000,2000,ml/ha,500,500,7,MUP 30.09.2026 p30,no
+fipronil,5% SC,chilli,"thrips, aphids, fruit borer",800,1000,ml/ha,500,500,7,MUP 30.09.2026 p29,yes
+fipronil,5% SC,cabbage,diamondback moth,800,1000,ml/ha,500,500,7,MUP 30.09.2026 p29,yes
+fipronil,5% SC,cotton,"aphids, jassids, thrips, whitefly",1500,2000,ml/ha,500,500,6,MUP 30.09.2026 p30,yes
+fipronil,5% SC,cotton,bollworms,2000,2000,ml/ha,500,500,7,MUP 30.09.2026 p30,yes
 chlorantraniliprole,18.5% SC,rice,"stem borer, leaf folder",150,150,ml/ha,500,500,47,MUP 30.09.2026 p12,yes
 chlorantraniliprole,18.5% SC,tomato,fruit borer,150,150,ml/ha,500,500,3,MUP 30.09.2026 p12,yes
 chlorantraniliprole,18.5% SC,chilli,"fruit borer, tobacco caterpillar",150,150,ml/ha,500,500,3,MUP 30.09.2026 p12,yes
-chlorantraniliprole,18.5% SC,cotton,"bollworms, tobacco caterpillar",150,150,ml/ha,500,500,9,MUP 30.09.2026 p12,no
-chlorantraniliprole,18.5% SC,sugarcane,"early shoot borer, top borer",375,375,ml/ha,1000,1000,208,MUP 30.09.2026 p12,no
+chlorantraniliprole,18.5% SC,cotton,"bollworms, tobacco caterpillar",150,150,ml/ha,500,500,9,MUP 30.09.2026 p12,yes
+chlorantraniliprole,18.5% SC,sugarcane,"early shoot borer, top borer",375,375,ml/ha,1000,1000,208,MUP 30.09.2026 p12,yes
 acetamiprid,20% SP,cotton,"aphids, jassids",50,50,g/ha,500,600,15,MUP 30.09.2026 p3,yes
-acetamiprid,20% SP,cotton,whitefly,100,100,g/ha,500,600,15,MUP 30.09.2026 p3,no
-acetamiprid,20% SP,chilli,thrips,50,100,g/ha,500,600,3,MUP 30.09.2026 p3,no
-acetamiprid,20% SP,okra,aphids,75,75,g/ha,500,600,3,MUP 30.09.2026 p3,no
-spinosad,45% SC,cotton,bollworms,165,220,ml/ha,500,500,7,unread,no
+acetamiprid,20% SP,cotton,whitefly,100,100,g/ha,500,600,15,MUP 30.09.2026 p3,yes
+acetamiprid,20% SP,chilli,thrips,50,100,g/ha,500,600,3,MUP 30.09.2026 p3,yes
+acetamiprid,20% SP,okra,aphids,75,75,g/ha,500,600,3,MUP 30.09.2026 p3,yes
+spinosad,45% SC,cotton,bollworms,165,220,ml/ha,500,500,10,MUP 30.09.2026 p47,no

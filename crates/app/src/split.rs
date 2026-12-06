@@ -27,6 +27,8 @@ pub const DEV_V2_NAME: &str = "dev_v2";
 pub const TEST_V3_NAME: &str = "test_v3";
 /// File stem of the replication held-out test split.
 pub const TEST_V4_NAME: &str = "test_v4";
+/// File stem of the fresh part of the v5 evaluation set (only 11 fresh rows per route remain; `scripts/make_test_v5.py` adds the unused dev_v2 rows).
+pub const TEST_V5_NAME: &str = "test_v5_fresh";
 /// Default test MCQs per route in v2 (3 routes → 180).
 pub const TEST_V2_PER_ROUTE: usize = 60;
 /// Default dev MCQs per route in v2 (3 routes → 240).
@@ -39,6 +41,10 @@ pub const TEST_V3_PER_ROUTE: usize = 67;
 pub const TEST_V4_SEED: u64 = 20261205;
 /// Target count per route for the pre-registered test_v4 sample.
 pub const TEST_V4_PER_ROUTE: usize = 67;
+/// Fixed seed for the pre-registered test_v5 sample.
+pub const TEST_V5_SEED: u64 = 20261206;
+/// Target count per route for the pre-registered test_v5 sample.
+pub const TEST_V5_PER_ROUTE: usize = 67;
 
 /// Read the raw downloads and turn every usable row into a split candidate.
 ///
@@ -224,6 +230,30 @@ pub fn make_split_v4(raw_dir: &Path, splits_dir: &Path) -> anyhow::Result<()> {
         &[TEST_NAME, DEV_NAME, TEST_V2_NAME, DEV_V2_NAME, TEST_V3_NAME],
         TEST_V4_PER_ROUTE,
         TEST_V4_SEED,
+    )
+}
+
+/// Freeze the pre-registered test_v5 sample: fresh BBK MCQs, disjoint by id and
+/// normalised text from every earlier dev and test split, test_v4 included.
+///
+/// # Errors
+/// Fails if a frozen split/hash is missing or changed, raw inputs are missing,
+/// or there are no eligible MCQs in every route.
+pub fn make_split_v5(raw_dir: &Path, splits_dir: &Path) -> anyhow::Result<()> {
+    make_fresh_test_split(
+        raw_dir,
+        splits_dir,
+        TEST_V5_NAME,
+        &[
+            TEST_NAME,
+            DEV_NAME,
+            TEST_V2_NAME,
+            DEV_V2_NAME,
+            TEST_V3_NAME,
+            TEST_V4_NAME,
+        ],
+        TEST_V5_PER_ROUTE,
+        TEST_V5_SEED,
     )
 }
 

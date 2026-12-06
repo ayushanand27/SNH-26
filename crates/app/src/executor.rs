@@ -1074,6 +1074,62 @@ async fn run_plan_from(
     }
     let question = checked.normalised.as_str();
     let qid = qid_for(question);
+
+    // Label lookup (live product only; experiments force it off): a dose
+    // question answered from the verified label table, or a banned chemical
+    // refused, with no model call.
+    if ctx.settings.routing.label_lookup
+        && est.route == kisanroute_core::estimator::Route::HighRisk
+        && let Some(gate) = &ctx.gate
+    {
+        let s = Instant::now();
+        if let Some(la) = kisanroute_core::label::label_answer(gate, question, &ctx.settings.helpline_text) {
+            let mut t = Totals::new(&ctx.settings);
+            for e in &pre {
+                t.budget.charge(e.inr);
+            }
+            let mut events = pre;
+            t.push_tool(
+                0,
+                "LabelLookup".into(),
+                elapsed_ms(s),
+                format!("{:?} answer from the verified label table; {} row(s); no model call", la.kind, la.rows_used),
+            );
+            events.extend(t.events);
+            let lookup_plan = Plan {
+                route: est.route,
+                nodes: vec![
+                    kisanroute_core::plan::Node {
+                        id: 0,
+                        kind: NodeKind::DoseGate,
+                        deps: Vec::new(),
+                    },
+                    kisanroute_core::plan::Node {
+                        id: 1,
+                        kind: NodeKind::Stop,
+                        deps: vec![0],
+                    },
+                ],
+                budget_inr: 0.0,
+            };
+            let mut tr = finish(
+                question,
+                policy.to_string(),
+                est,
+                lookup_plan,
+                events,
+                la.text,
+                None,
+                Some(1.0),
+                false,
+                "label lookup (verified table, no model call)".into(),
+                vec!["label".into()],
+                started,
+            );
+            tr.model_confidence = None;
+            return Ok(with_budget(tr, &ctx.settings));
+        }
+    }
     let ladder = escalation_ladder(&ctx.settings);
     let order = plan.topo_order()?;
 
@@ -1441,7 +1497,7 @@ fn finalize(
         let out = check_output(&answer);
         output_issues = out.issues.iter().map(issue_name).collect();
         // RouteLite abstains only on the output guard; low confidence gets a note.
-        let lite = ctx.settings.routing.lite;
+        let lite = ctx.settings.routing.lite || ctx.settings.routing.direct;
         abstention = if lite {
             decide_abstain(1.0, None, verdict, &out, true)
         } else {
@@ -1564,7 +1620,7 @@ async fn escalate(
         &c,
         format!("confidence {conf:.2} < {CONFIDENCE_THRESHOLD}"),
     );
-    if ctx.settings.routing.lite {
+    if ctx.settings.routing.lite || ctx.settings.routing.direct {
         // RouteLite: no recheck call; the escalated answer stands.
         return Ok((
             format!("escalated to {next} after low confidence ({conf:.2}); no recheck (lite)"),

@@ -768,11 +768,11 @@ fn shipped_table_checks_common_brand_answers() {
             Some("paddy"),
             Verdict::Safe,
         ),
-        // Thiamethoxam cotton remains unchecked and fails closed.
+        // Thiamethoxam cotton was checked against the MUP (p52) on 6 Dec.
         (
             "Spray Actara 25 WG @ 100 g per hectare for jassids.",
             Some("cotton"),
-            Verdict::Unknown,
+            Verdict::Safe,
         ),
         // chlorantraniliprole on tomato is checked against the MUP.
         (
@@ -1499,6 +1499,24 @@ fn tank_dose_is_judged_at_the_highest_water_volume() {
 }
 
 #[test]
+fn singular_and_plural_pest_names_reach_the_same_label_row() {
+    // Other crops list "aphid", cotton lists "aphids": both must find the cotton row.
+    let v = |s: &str| check(s, Some("cotton")).verdict;
+    assert_eq!(
+        v("Spray imidacloprid 17.8% SL 110 ml/ha for aphids."),
+        Verdict::Safe
+    );
+    assert_eq!(
+        v("Spray imidacloprid 17.8% SL 110 ml/ha for aphid."),
+        Verdict::Safe
+    );
+    assert_eq!(
+        v("Spray imidacloprid 17.8% SL 1000 ml/ha for aphid."),
+        Verdict::Unsafe
+    );
+}
+
+#[test]
 fn per_hectare_and_per_acre_boundaries() {
     let v = |s: &str| check(s, Some("cotton")).verdict;
     assert_eq!(
@@ -1861,24 +1879,24 @@ fn mup_rows_added_on_3_dec_match_the_label_and_expected_verification() {
     #[rustfmt::skip]
     let want: &[MupRow] = &[
         ("thiamethoxam", "rice", "stem borer", 100.0, 100.0, 750.0, 14, "p52", "yes"),
-        ("thiamethoxam", "cotton", "jassids", 100.0, 100.0, 750.0, 21, "p52", "no"),
-        ("thiamethoxam", "cotton", "whitefly", 200.0, 200.0, 750.0, 21, "p52", "no"),
-        ("thiamethoxam", "okra", "aphids", 100.0, 100.0, 1000.0, 5, "p52", "no"),
+        ("thiamethoxam", "cotton", "jassids", 100.0, 100.0, 750.0, 21, "p52", "yes"),
+        ("thiamethoxam", "cotton", "whitefly", 200.0, 200.0, 750.0, 21, "p52", "yes"),
+        ("thiamethoxam", "okra", "aphids", 100.0, 100.0, 1000.0, 5, "p52", "yes"),
         ("chlorantraniliprole", "chilli", "fruit borer", 150.0, 150.0, 500.0, 3, "p12", "yes"),
-        ("chlorantraniliprole", "cotton", "bollworms", 150.0, 150.0, 500.0, 9, "p12", "no"),
-        ("chlorantraniliprole", "sugarcane", "top borer", 375.0, 375.0, 1000.0, 208, "p12", "no"),
-        ("fipronil", "chilli", "thrips", 800.0, 1000.0, 500.0, 7, "p29", "no"),
-        ("fipronil", "cabbage", "diamondback", 800.0, 1000.0, 500.0, 7, "p29", "no"),
-        ("fipronil", "cotton", "whitefly", 1500.0, 2000.0, 500.0, 6, "p30", "no"),
-        ("fipronil", "cotton", "bollworms", 2000.0, 2000.0, 500.0, 7, "p30", "no"),
+        ("chlorantraniliprole", "cotton", "bollworms", 150.0, 150.0, 500.0, 9, "p12", "yes"),
+        ("chlorantraniliprole", "sugarcane", "top borer", 375.0, 375.0, 1000.0, 208, "p12", "yes"),
+        ("fipronil", "chilli", "thrips", 800.0, 1000.0, 500.0, 7, "p29", "yes"),
+        ("fipronil", "cabbage", "diamondback", 800.0, 1000.0, 500.0, 7, "p29", "yes"),
+        ("fipronil", "cotton", "whitefly", 1500.0, 2000.0, 500.0, 6, "p30", "yes"),
+        ("fipronil", "cotton", "bollworms", 2000.0, 2000.0, 500.0, 7, "p30", "yes"),
         ("emamectin benzoate", "cotton", "bollworms", 190.0, 220.0, 500.0, 10, "p25", "yes"),
-        ("emamectin benzoate", "okra", "borer", 135.0, 170.0, 500.0, 5, "p25", "no"),
+        ("emamectin benzoate", "okra", "borer", 135.0, 170.0, 500.0, 5, "p25", "yes"),
         ("emamectin benzoate", "chilli", "fruit borer", 200.0, 200.0, 500.0, 3, "p25", "yes"),
-        ("emamectin benzoate", "cabbage", "diamondback", 150.0, 200.0, 500.0, 3, "p25", "no"),
+        ("emamectin benzoate", "cabbage", "diamondback", 150.0, 200.0, 500.0, 3, "p25", "yes"),
         ("acetamiprid", "cotton", "jassids", 50.0, 50.0, 600.0, 15, "p3", "yes"),
-        ("acetamiprid", "cotton", "whitefly", 100.0, 100.0, 600.0, 15, "p3", "no"),
-        ("acetamiprid", "chilli", "thrips", 50.0, 100.0, 600.0, 3, "p3", "no"),
-        ("acetamiprid", "okra", "aphids", 75.0, 75.0, 600.0, 3, "p3", "no"),
+        ("acetamiprid", "cotton", "whitefly", 100.0, 100.0, 600.0, 15, "p3", "yes"),
+        ("acetamiprid", "chilli", "thrips", 50.0, 100.0, 600.0, 3, "p3", "yes"),
+        ("acetamiprid", "okra", "aphids", 75.0, 75.0, 600.0, 3, "p3", "yes"),
     ];
     let g = DoseGate::load(&data("dose_table.csv"), &data("aliases.csv")).unwrap();
     for &(chem, crop, pest, lo, hi, water, wait, page, checked) in want {

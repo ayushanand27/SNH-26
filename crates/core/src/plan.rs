@@ -32,6 +32,10 @@
 //! Easy and Moderate keep their plans, but the executor skips the recheck
 //! after an escalation and does not abstain on confidence alone.
 //!
+//! With `routing.direct = true` (RouteDirect, v5) there is no check node at all:
+//! Easy = Answer(cheapest); Moderate and HighRisk = Retrieve → Answer(2nd
+//! cheapest) → DoseGate. One model call per question, no escalation.
+//!
 //! A voice note or photo puts one more node in front: `Transcribe` or
 //! `Describe` (see [`Plan::with_transcribe`], [`Plan::with_describe`]).
 //!
@@ -297,6 +301,7 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
 
     let three = settings.routing.three_tier;
     let lite = settings.routing.lite && !three;
+    let direct = settings.routing.direct && !three;
     let verifier = {
         let v = settings.routing.verifier.trim();
         if three && !v.is_empty() {
@@ -346,6 +351,16 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
             vec![NodeKind::Answer { tier: tier_at(0) }, NodeKind::Stop],
             0,
         ),
+        // RouteDirect (v5): one retrieve-grounded call on the strong tier, then the gate.
+        Route::Moderate if direct => (
+            vec![
+                NodeKind::Retrieve { k: RETRIEVE_K },
+                NodeKind::Answer { tier: tier_at(1) },
+                NodeKind::DoseGate,
+                NodeKind::Stop,
+            ],
+            1,
+        ),
         Route::Moderate => (
             vec![
                 NodeKind::Retrieve { k: RETRIEVE_K },
@@ -356,7 +371,7 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
             0,
         ),
         // RouteLite: one strong answer, then the dose gate. No verify call.
-        Route::HighRisk if lite => (
+        Route::HighRisk if lite || direct => (
             vec![
                 NodeKind::Retrieve { k: RETRIEVE_K },
                 NodeKind::Answer { tier: tier_at(1) },

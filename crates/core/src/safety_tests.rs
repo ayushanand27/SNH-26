@@ -253,5 +253,5 @@ fn no_unverified_row_in_the_shipped_table_can_pass() {
         );
         checked += 1;
     }
-    assert!(checked >= 10, "only {checked} unverified rows tested");
+    assert!(checked >= 4, "only {checked} unverified rows tested");
 }

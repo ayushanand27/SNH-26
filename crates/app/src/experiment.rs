@@ -133,6 +133,8 @@ pub async fn run_cli(
     budget_inr: f64,
     resume: bool,
 ) -> anyhow::Result<()> {
+    // MCQ experiments must run the routed path only, never the label lookup.
+    ctx.settings.routing.label_lookup = false;
     if ctx.backend.readiness_mode() == "mock" {
         bail!("experiment uses live calls; --offline mock mode is test-only");
     }

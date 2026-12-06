@@ -34,6 +34,7 @@ mod demo;
 mod executor;
 mod experiment;
 mod freeform;
+mod kcc_audit;
 mod kcc_eval;
 mod mcq;
 mod replay;
@@ -212,6 +213,8 @@ enum Cmd {
     MakeSplitV3,
     /// Freeze the pre-registered test_v4 replication sample from fresh BBK MCQs.
     MakeSplitV4,
+    /// Freeze the pre-registered test_v5 sample (disjoint from every earlier split).
+    MakeSplitV5,
     /// Record T1, T3 and verify calls for every question of a frozen split.
     Replay {
         /// Split file; its `.sha256` must sit beside it and match.
@@ -270,6 +273,15 @@ enum Cmd {
         cases: PathBuf,
         /// JSON report (a Markdown copy is written next to it).
         #[arg(long, default_value = "results/kcc_safety_eval.json")]
+        out: PathBuf,
+    },
+    /// Run the dose gate over the real KCC officers' answers (offline, no key).
+    KccAudit {
+        /// Raw KCC rows (`questions`, `answers`).
+        #[arg(long, default_value = "data/raw/kcc_raw.jsonl")]
+        raw: PathBuf,
+        /// JSON report (a Markdown copy is written next to it).
+        #[arg(long, default_value = "results/kcc_audit.json")]
         out: PathBuf,
     },
     /// Fit the live `calibrated` policy's cells on a dev split's replay
@@ -416,10 +428,12 @@ fn error_context(cmd: &Cmd) -> ErrorContext {
         | Cmd::MakeSplit { .. }
         | Cmd::MakeSplitV2 { .. }
         | Cmd::MakeSplitV3
+        | Cmd::MakeSplitV5
         | Cmd::Replay { .. }
         | Cmd::Bakeoff { .. }
         | Cmd::Experiment { .. }
         | Cmd::KccEval { .. }
+        | Cmd::KccAudit { .. }
         | Cmd::FitCalibrated { .. }
         | Cmd::Tune { .. }
         | Cmd::TuneEval { .. }
@@ -689,6 +703,9 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             &ctx.settings.paths.splits_dir,
             split::TEST_V3_SEED,
         )?,
+        Cmd::MakeSplitV5 => {
+            split::make_split_v5(&ctx.settings.paths.raw_dir, &ctx.settings.paths.splits_dir)?
+        }
         Cmd::MakeSplitV4 => {
             split::make_split_v4(&ctx.settings.paths.raw_dir, &ctx.settings.paths.splits_dir)?
         }
@@ -734,6 +751,13 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             ctx.calibrated =
                 executor::LiveCalibrated::load(&ctx.settings, &ctx.backend, Mode::Offline, root);
             kcc_eval::run_cli(&ctx, &cs, &out).await?;
+        }
+        Cmd::KccAudit { raw, out } => {
+            let gate = ctx
+                .gate
+                .as_ref()
+                .context("kcc-audit needs the dose table and banned list")?;
+            kcc_audit::run_cli(gate, &ctx.settings.helpline_text, &raw, &out)?;
         }
         Cmd::FitCalibrated { split, replay, out } => {
             fit_calibrated(&ctx.settings, &split, &replay, &out)?;
@@ -1279,7 +1303,11 @@ fn read_image(path: &Path) -> anyhow::Result<ImageClip> {
 fn needs_safety_tables(cmd: &Cmd) -> bool {
     matches!(
         cmd,
-        Cmd::Ask { .. } | Cmd::Serve { .. } | Cmd::KccEval { .. } | Cmd::Experiment { .. }
+        Cmd::Ask { .. }
+            | Cmd::Serve { .. }
+            | Cmd::KccEval { .. }
+            | Cmd::KccAudit { .. }
+            | Cmd::Experiment { .. }
     )
 }
 

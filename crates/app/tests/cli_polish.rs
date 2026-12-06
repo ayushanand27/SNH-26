@@ -133,15 +133,15 @@ fn check_dose_unverified_row_is_unknown() {
             env.to_str().unwrap(),
             "check-dose",
             "--chemical",
-            "thiamethoxam",
+            "spinosad",
             "--crop",
             "cotton",
             "--dose",
-            "100",
+            "200",
             "--unit",
-            "g/ha",
+            "ml/ha",
             "--pest",
-            "aphids",
+            "bollworms",
         ])
         .output()
         .unwrap();

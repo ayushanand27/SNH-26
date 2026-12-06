@@ -97,6 +97,34 @@ fn lite_leaves_easy_and_moderate_plans_unchanged() {
 }
 
 #[test]
+fn direct_plans_make_one_call_per_route_and_never_escalate() {
+    let mut s = settings();
+    s.routing.direct = true;
+    assert_eq!(
+        kinds(&plan_for(&estimate(EASY_Q), &s)),
+        vec![NodeKind::Answer { tier: tier("T1") }, NodeKind::Stop]
+    );
+    for q in [MODERATE_Q, HIGH_Q] {
+        let plan = plan_for(&estimate(q), &s);
+        assert_eq!(
+            kinds(&plan),
+            vec![
+                NodeKind::Retrieve { k: RETRIEVE_K },
+                NodeKind::Answer { tier: tier("T3") },
+                NodeKind::DoseGate,
+                NodeKind::Stop,
+            ]
+        );
+        // One call, no check node, so no reserve or recheck.
+        assert_relative_eq!(
+            plan.budget_inr,
+            call_estimate_inr(&s, "T3"),
+            epsilon = 1e-12
+        );
+    }
+}
+
+#[test]
 fn easy_plan_is_one_t1_call_then_stop() {
     let s = settings();
     let plan = plan_for(&estimate(EASY_Q), &s);

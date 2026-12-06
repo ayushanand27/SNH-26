@@ -1,0 +1,25 @@
+{
+  "excluded_normalized_question_text_from": [
+    "test_v1",
+    "dev_v1",
+    "test_v2",
+    "dev_v2",
+    "test_v3",
+    "test_v4"
+  ],
+  "n": 33,
+  "sampling": "sha256(seed|route|source|id), ascending, tie by id",
+  "seed": 20261206,
+  "selected_per_route": 11,
+  "source": "bbk",
+  "source_split_sha256": {
+    "dev_v1": "ce35a1461da91031bb39134f625b0cf16410a7313a76c3fc2c8e74323b8422ba",
+    "dev_v2": "611aba7140af976c582d71569bbc30c96a6a165ebafbb023b6d3f073ea6bf19d",
+    "test_v1": "c28773665de741d488aebcaec297706e21625b01002f4f34cfafea53ae9ed8a5",
+    "test_v2": "e1054e6f37c58fe38b69666211e2f8574c6da8057258b43d297e143a461e4ac5",
+    "test_v3": "8757834868c91cebefe0f7f14e94d9f31abca9374bc20c532122bfaebc0e6092",
+    "test_v4": "f71676b33c6286960f0b96f9953a4f10a627cf4555c014c1ac4d792036862a94"
+  },
+  "target_per_route": 67,
+  "test_v5_fresh_sha256": "1f1f4170874806ba470fdc50d75ec71e7cce2d048b6c7ae35e49033ce6935b0a"
+}

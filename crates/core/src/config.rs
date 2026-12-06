@@ -199,6 +199,20 @@ pub struct Routing {
     /// Ignored when `three_tier` is on.
     #[serde(default)]
     pub lite: bool,
+    /// RouteDirect (off by default; v5): each route makes ONE call on the tier
+    /// that suits it. Easy answers on the cheapest tier; Moderate and HighRisk
+    /// retrieve, answer on the second tier and pass the dose gate. No judge,
+    /// verify, evidence check, escalation or recheck, so the cost of a question
+    /// is one call. Uses RouteLite's output guard and low-confidence note.
+    /// Ignored when `three_tier` is on.
+    #[serde(default)]
+    pub direct: bool,
+    /// Label lookup (off by default; the live product turns it on): a question
+    /// that names exactly one chemical and a crop is answered straight from the
+    /// verified label table, with no model call, or refused at once if the
+    /// chemical is banned. Experiments force this off. See `crate::label`.
+    #[serde(default)]
+    pub label_lookup: bool,
 }
 
 /// The hard spending limit for one question.

@@ -1,0 +1,20 @@
+# CANDIDATE rows, NOT used by the gate (the gate reads data/dose_table.csv only).
+# Read by eye from CIB&RC "Major Uses of Pesticides (Insecticides)" 30.09.2026, page 24, "Dimethoate 30 % EC",
+# because dimethoate is the chemical real KCC officers name most (scripts/kcc_coverage.py: 893 answers, about 2,000 with a crop).
+# Columns: dose is ml of FORMULATION per hectare (the page's third column), water is L/ha, waiting_days blank where the page shows "-".
+# Per the dose-table rule only the owner sets checked=yes, after comparing each row with the PDF page.
+# NOT in the MUP for dimethoate 30% EC: chilli, tomato, banana, cucumber, lemon, coconut, bean, gram, mango, rice, pea, cabbage.
+# Real KCC answers recommend dimethoate on most of those, so the gate's UNKNOWN on them is correct, not a gap.
+chemical,formulation,crop,pest,dose_min,dose_max,dose_unit,water_l_min,water_l_max,waiting_days,source_page,checked
+dimethoate,30% EC,cotton,"aphids, jassids, thrips",660,660,ml/ha,500,1000,24,MUP 30.09.2026 p24,no
+dimethoate,30% EC,cotton,grey weevil,1000,1000,ml/ha,500,1000,24,MUP 30.09.2026 p24,no
+dimethoate,30% EC,cauliflower,"painted bug, mustard aphid",660,660,ml/ha,500,1000,,MUP 30.09.2026 p24,no
+dimethoate,30% EC,maize,stem borer,660,660,ml/ha,500,1000,,MUP 30.09.2026 p24,no
+dimethoate,30% EC,maize,shoot fly,1155,1155,ml/ha,500,1000,,MUP 30.09.2026 p24,no
+dimethoate,30% EC,mustard,"leaf miner, aphid, sawfly",660,660,ml/ha,500,1000,,MUP 30.09.2026 p24,no
+dimethoate,30% EC,potato,thrips,660,660,ml/ha,500,1000,,MUP 30.09.2026 p24,no
+dimethoate,30% EC,potato,aphid,660,660,ml/ha,500,1000,,MUP 30.09.2026 p24,no
+dimethoate,30% EC,okra,aphid,2310,2310,ml/ha,500,1000,,MUP 30.09.2026 p24,no
+dimethoate,30% EC,okra,"leaf hopper, jassids",1980,1980,ml/ha,500,1000,,MUP 30.09.2026 p24,no
+dimethoate,30% EC,brinjal,jassids,1980,1980,ml/ha,500,1000,,MUP 30.09.2026 p24,no
+dimethoate,30% EC,brinjal,shoot borer,660,660,ml/ha,500,1000,,MUP 30.09.2026 p24,no

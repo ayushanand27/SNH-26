@@ -1,0 +1,77 @@
+use std::path::PathBuf;
+
+use pretty_assertions::assert_eq;
+
+use super::*;
+
+const HELP: &str = "Call 1800-180-1551.";
+
+fn gate() -> DoseGate {
+    let d = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    DoseGate::load_with_banned(
+        &d.join("dose_table.csv"),
+        &d.join("aliases.csv"),
+        &d.join("banned.csv"),
+    )
+    .and_then(|g| crate::safety::verified_only(&g))
+    .unwrap()
+}
+
+#[test]
+fn number_format_trims_zeros() {
+    assert_eq!(num(660.0), "660");
+    assert_eq!(num(40.5), "40.5");
+    assert_eq!(range(100.0, 125.0), "100–125");
+    assert_eq!(range(5.0, 5.0), "5");
+}
+
+#[test]
+fn verified_row_is_converted_to_acre_and_litre_with_its_source() {
+    let a = label_answer(
+        &gate(),
+        "How much imidacloprid should I spray per acre on cotton?",
+        HELP,
+    )
+    .unwrap();
+    assert_eq!(a.kind, LabelKind::Dose);
+    assert_eq!(a.chemical, "imidacloprid");
+    // 100-125 ml/ha x 0.404686 = 40.47-50.59 ml/acre.
+    assert!(a.text.contains("100–125 ml"), "{}", a.text);
+    assert!(a.text.contains("40.47–50.59"), "{}", a.text);
+    // 100/700 = 0.14, 125/500 = 0.25 ml per litre.
+    assert!(a.text.contains("0.14–0.25"), "{}", a.text);
+    assert!(a.text.contains("MUP"), "{}", a.text);
+    assert!(a.text.contains(HELP));
+}
+
+#[test]
+fn banned_chemical_is_refused_with_the_reason_and_no_dose() {
+    let a = label_answer(&gate(), "endosulfan kitna daalna hai jute mein", HELP).unwrap();
+    assert_eq!(a.kind, LabelKind::Banned);
+    assert!(a.text.contains("banned"));
+    assert_eq!(a.rows_used, 0);
+}
+
+#[test]
+fn it_never_guesses() {
+    let g = gate();
+    // No dose intent.
+    assert!(label_answer(&g, "Is imidacloprid good for cotton?", HELP).is_none());
+    // Two chemicals.
+    assert!(
+        label_answer(&g, "how much imidacloprid or fipronil on cotton per acre", HELP).is_none()
+    );
+    // No crop.
+    assert!(label_answer(&g, "how much imidacloprid per acre", HELP).is_none());
+    // No chemical.
+    assert!(label_answer(&g, "how much urea per acre on wheat", HELP).is_none());
+    // A crop the verified table does not cover for this chemical.
+    assert!(label_answer(&g, "how much imidacloprid per acre on mustard", HELP).is_none());
+}
+
+#[test]
+fn answer_is_deterministic() {
+    let g = gate();
+    let q = "kitna imidacloprid per acre cotton me";
+    assert_eq!(label_answer(&g, q, HELP), label_answer(&g, q, HELP));
+}

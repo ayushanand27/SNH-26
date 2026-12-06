@@ -33,6 +33,7 @@ pub mod estimator;
 pub mod eval;
 pub mod evidence;
 pub mod guard;
+pub mod label;
 pub mod needs;
 pub mod normalize;
 pub mod plan;

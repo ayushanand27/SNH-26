@@ -1521,6 +1521,25 @@ impl DoseGate {
         !mentions(&fold(&ascii_digits(text).0), &self.aliases).is_empty()
     }
 
+    /// Active ingredients named in `text` (by chemical or brand name), each
+    /// once, in order of first mention.
+    pub fn chemicals_named(&self, text: &str) -> Vec<String> {
+        let mut found = mentions(&fold(&ascii_digits(text).0), &self.aliases);
+        found.sort_by_key(|m| m.start);
+        let mut out: Vec<String> = Vec::new();
+        for m in found {
+            if !out.contains(&m.value) {
+                out.push(m.value);
+            }
+        }
+        out
+    }
+
+    /// Why `chemical` is banned (on `crop`, or on any crop), or `None`.
+    pub fn banned_reason(&self, chemical: &str, crop: Option<&str>) -> Option<String> {
+        banned_reason_in(&self.banned, chemical, crop).map(str::to_string)
+    }
+
     /// Checks every pesticide dose in `answer` against the label table.
     ///
     /// `crop_hint` (e.g. from the question) wins over a crop named in the
@@ -1918,7 +1937,11 @@ impl DoseGate {
         let pest_name = pest_mention.value.as_str();
         let pest_rows: Vec<&DoseRow> = form_rows
             .into_iter()
-            .filter(|r| row_pests(&r.pest).iter().any(|p| p == pest_name))
+            .filter(|r| {
+                row_pests(&r.pest)
+                    .iter()
+                    .any(|p| p == pest_name || pest_variants(p).iter().any(|v| v == pest_name))
+            })
             .collect();
         if pest_rows.is_empty() {
             return Judged::unknown(format!(
