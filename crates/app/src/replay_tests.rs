@@ -338,3 +338,52 @@ fn second_opinion_tier_is_not_on_the_escalation_ladder() {
             .is_some()
     );
 }
+
+#[tokio::test]
+async fn fill_adds_only_the_extra_answer_and_keeps_the_other_calls() {
+    let dir = tempfile::tempdir().unwrap();
+    let split = frozen_split(dir.path(), &["q1", "q2"]);
+    let out = dir.path().join("out.jsonl");
+    let (ctx, calls) = ctx_with_counter();
+    replay(&ctx, None, &split, &out, &[], opts()).await.unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 6);
+    let before: Vec<ReplayRow> = kisanroute_core::data::read_jsonl(&out).unwrap();
+
+    let extra = vec!["DS".to_string()];
+    let s = fill_extra(&ctx, None, &split, &out, &extra, opts())
+        .await
+        .unwrap();
+    assert_eq!((s.written, s.skipped, s.failed), (2, 0, 0));
+    // Two extra calls, nothing else.
+    assert_eq!(calls.load(Ordering::SeqCst), 8);
+    let after: Vec<ReplayRow> = kisanroute_core::data::read_jsonl(&out).unwrap();
+    for (b, a) in before.iter().zip(&after) {
+        assert_eq!(a.calls[..3], b.calls[..]);
+        let roles: Vec<&str> = a.calls.iter().map(|c| c.role.as_str()).collect();
+        assert_eq!(roles, vec!["answer_t1", "answer_t3", "verify", "answer_ds"]);
+    }
+
+    // A second fill has nothing left to do and makes no call.
+    let again = fill_extra(&ctx, None, &split, &out, &extra, opts())
+        .await
+        .unwrap();
+    assert_eq!((again.written, again.skipped), (0, 2));
+    assert_eq!(calls.load(Ordering::SeqCst), 8);
+}
+
+#[tokio::test]
+async fn fill_refuses_an_empty_replay_and_an_unknown_tier() {
+    let dir = tempfile::tempdir().unwrap();
+    let split = frozen_split(dir.path(), &["q1"]);
+    let out = dir.path().join("missing.jsonl");
+    let (ctx, calls) = ctx_with_counter();
+    let e = fill_extra(&ctx, None, &split, &out, &["DS".to_string()], opts())
+        .await
+        .unwrap_err();
+    assert!(e.to_string().contains("no rows to fill"), "{e}");
+    let e = fill_extra(&ctx, None, &split, &out, &["T3".to_string()], opts())
+        .await
+        .unwrap_err();
+    assert!(e.to_string().contains("second_opinion.T3"), "{e}");
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+}

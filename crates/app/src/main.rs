@@ -224,6 +224,10 @@ enum Cmd {
         /// tier (repeatable), stored as role `answer_x`.
         #[arg(long = "extra")]
         extra: Vec<String>,
+        /// Only add the missing `--extra` answers to rows already in OUT: no
+        /// T1, T3 or verify call is made, so no first-provider tokens are spent.
+        #[arg(long)]
+        fill: bool,
     },
     /// Score fixed pipelines against the router from a replay file (no API calls).
     Bakeoff {
@@ -688,7 +692,12 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         Cmd::MakeSplitV4 => {
             split::make_split_v4(&ctx.settings.paths.raw_dir, &ctx.settings.paths.splits_dir)?
         }
-        Cmd::Replay { split, out, extra } => run_replay(&ctx, &split, &out, &extra).await?,
+        Cmd::Replay {
+            split,
+            out,
+            extra,
+            fill,
+        } => run_replay(&ctx, &split, &out, &extra, fill).await?,
         Cmd::Bakeoff {
             split,
             replay,
@@ -1424,7 +1433,37 @@ async fn run_replay(
     split: &Path,
     out: &Path,
     extra: &[String],
+    fill: bool,
 ) -> anyhow::Result<()> {
+    if fill {
+        // Same corpus as `experiment` builds: only the split's own ids left out.
+        let rows: Vec<kisanroute_core::route_split::SplitRow> = read_jsonl(split)?;
+        let own: std::collections::HashSet<String> = rows.into_iter().map(|r| r.id).collect();
+        let index = replay::corpus_without(&ctx.settings.paths.raw_dir, &own)?;
+        let s = replay::fill_extra(
+            ctx,
+            Some(&index),
+            split,
+            out,
+            extra,
+            replay::ReplayOptions::live(),
+        )
+        .await?;
+        println!(
+            "{}: {} rows, {} already complete, {} filled now, {} failed{}",
+            out.display(),
+            s.total,
+            s.skipped,
+            s.written,
+            s.failed,
+            if s.stopped_early {
+                " (stopped after repeated failures; rerun to resume)"
+            } else {
+                ""
+            }
+        );
+        return Ok(());
+    }
     let mut exclude = std::collections::HashSet::new();
     let dir = &ctx.settings.paths.splits_dir;
     for p in [

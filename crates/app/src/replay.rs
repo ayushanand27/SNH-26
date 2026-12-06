@@ -29,7 +29,7 @@
 //!   the run waits `backoff × 2^(n − 1)` (n = failures in a row) and stops
 //!   after [`MAX_FAILURES_IN_A_ROW`], which is what a spent daily cap looks like.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::path::Path;
 use std::time::Duration;
@@ -650,6 +650,151 @@ pub async fn replay(
         }
     }
     for r in &written_rows {
+        for c in &r.calls {
+            let e = summary.tokens.entry(c.model.clone()).or_default();
+            e.0 += c.tokens_in;
+            e.1 += c.tokens_out;
+            e.2 += c.tokens_reasoning.unwrap_or(0);
+        }
+    }
+    summary.spent_inr = budget.spent_inr;
+    Ok(summary)
+}
+
+/// Rewrite `out` with `rows`, through a temporary file so a stop cannot leave
+/// a half-written replay behind.
+fn rewrite_rows(out: &Path, rows: &[ReplayRow]) -> anyhow::Result<()> {
+    let mut text = String::new();
+    for r in rows {
+        text.push_str(&serde_json::to_string(r)?);
+        text.push('\n');
+    }
+    let tmp = out.with_extension("jsonl.tmp");
+    std::fs::write(&tmp, text).with_context(|| format!("writing {}", tmp.display()))?;
+    std::fs::rename(&tmp, out).with_context(|| format!("replacing {}", out.display()))?;
+    Ok(())
+}
+
+/// Add the missing `extra` second-opinion answers to rows already in `out`.
+///
+/// Only the extra tiers are called: the T1, T3 and verify calls already in
+/// each row are kept as they are, so a second model family can be added to a
+/// recorded replay without spending the first provider's tokens again. The
+/// extra tier sees the same passages and prompt as T1 and T3; the stored
+/// passage ids must equal a fresh search, or the run stops. A row that holds
+/// every extra is left alone, so an interrupted fill resumes.
+///
+/// # Errors
+/// Fails if an extra tier is not in `config.toml`, the split hash check
+/// fails, `out` has no rows, a row's id is not in the split, or retrieval no
+/// longer matches a row's stored passages. Failed model calls are counted.
+pub async fn fill_extra(
+    ctx: &Ctx,
+    index: Option<&Bm25Index>,
+    split: &Path,
+    out: &Path,
+    extra: &[String],
+    opts: ReplayOptions,
+) -> anyhow::Result<ReplaySummary> {
+    if extra.is_empty() {
+        bail!("fill needs at least one --extra tier");
+    }
+    for tier in extra {
+        if !ctx.settings.second_opinion.contains_key(tier) {
+            bail!("--extra {tier}: no [second_opinion.{tier}] table in config.toml");
+        }
+    }
+    let split_sha = verify_split(split)?;
+    let rows: Vec<SplitRow> = kisanroute_core::data::read_jsonl(split)?;
+    let by_id: HashMap<&str, &SplitRow> = rows.iter().map(|r| (r.id.as_str(), r)).collect();
+    let mut done = load_done(out, &split_sha)?;
+    if done.is_empty() {
+        bail!("{} has no rows to fill", out.display());
+    }
+    let mut summary = ReplaySummary {
+        total: done.len(),
+        ..ReplaySummary::default()
+    };
+    let mut budget = ReplayBudget::new(opts.budget_inr, opts.initial_spent_inr);
+    let mut pacer = Pacer {
+        on: opts.pace_tokens,
+        next: BTreeMap::new(),
+    };
+    let mut in_a_row = 0u32;
+    for i in 0..done.len() {
+        let id = done[i].id.clone();
+        let id = id.as_str();
+        let missing: Vec<&String> = extra
+            .iter()
+            .filter(|t| !done[i].calls.iter().any(|c| c.role == extra_role(t)))
+            .collect();
+        if missing.is_empty() {
+            summary.skipped += 1;
+            continue;
+        }
+        let Some(row) = by_id.get(id) else {
+            bail!("replay row {id} is not in the split {}", split.display());
+        };
+        let passages: Vec<Hit> = index
+            .map(|ix| ix.search(&row.question, RETRIEVE_K))
+            .unwrap_or_default();
+        let fresh: Vec<&str> = passages.iter().map(|h| h.doc_id.as_str()).collect();
+        let stored: Vec<&str> = done[i].passages.iter().map(String::as_str).collect();
+        if fresh != stored {
+            bail!(
+                "row {id}: retrieval no longer matches the passages stored with it; \
+                 refusing to add an answer on different evidence"
+            );
+        }
+        let question = prompt_question(row);
+        let mut added = Vec::with_capacity(missing.len());
+        let mut failure = None;
+        for tier in missing {
+            let role = extra_role(tier);
+            let spec = CallSpec {
+                qid: id,
+                role: &role,
+                tier,
+                messages: answer_messages(&question, &passages, None),
+                max_tokens: ANSWER_MAX_TOKENS,
+            };
+            match record_call(ctx, &mut pacer, &mut budget, spec).await {
+                Ok(call) => added.push(call),
+                Err(e) => {
+                    failure = Some(e);
+                    break;
+                }
+            }
+        }
+        match failure {
+            None => {
+                done[i].calls.extend(added);
+                rewrite_rows(out, &done)?;
+                summary.written += 1;
+                in_a_row = 0;
+                eprintln!("{}/{} {id}", summary.skipped + summary.written, summary.total);
+            }
+            Some(e) => {
+                if e.downcast_ref::<ReplayBudgetExceeded>().is_some() {
+                    summary.budget_stopped = true;
+                    break;
+                }
+                if e.downcast_ref::<ReplayProviderFailure>().is_some() {
+                    summary.provider_failures += 1;
+                    summary.provider_failure_ids.insert(id.to_string());
+                }
+                summary.failed += 1;
+                in_a_row += 1;
+                tracing::warn!(id = %id, error = %e, "fill failed; a rerun retries it");
+                if in_a_row >= MAX_FAILURES_IN_A_ROW {
+                    summary.stopped_early = true;
+                    break;
+                }
+                tokio::time::sleep(opts.failure_backoff * 2u32.pow(in_a_row - 1)).await;
+            }
+        }
+    }
+    for r in &done {
         for c in &r.calls {
             let e = summary.tokens.entry(c.model.clone()).or_default();
             e.0 += c.tokens_in;
