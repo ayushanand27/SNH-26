@@ -12,7 +12,7 @@ cargo run -p kisanroute -- --offline serve --host 127.0.0.1 --port 8080         
 cargo run -p kisanroute -- serve --host 127.0.0.1 --port 8080                      # live dashboard
 ```
 
-For either server command, open `http://127.0.0.1:8080`. No hosted demo is deployed.
+For either server command, open `http://127.0.0.1:8080`. **Live demo (Azure Container Apps, Southeast Asia, open to the public with a spend cap):** https://kisanroute.proudbeach-00e2b0a0.southeastasia.azurecontainerapps.io
 
 ## Contents
 
@@ -63,7 +63,7 @@ The full statement is in [docs/PROBLEM.md](docs/PROBLEM.md).
 | Whether another model verifies | `Verify` node: a second model (T1) judges the T3 answer in HighRisk; on rejection T3 retries with the objection | `plan.rs`, `executor.rs` |
 | How much budget to allocate | `Plan.budget_inr` per route | `plan.rs` |
 | When to stop reasoning | `Stop` node, confidence rule, budget rule, dose gate | `plan.rs`, `executor.rs` |
-| At least 3 components/models | 2 LLM tiers (T1, T3) + LLM judge votes + BM25 retrieval + dose gate | `config.toml`, `bm25.rs`, `dose.rs` |
+| At least 3 components/models | Live: 2 LLM tiers (T1 `gpt-oss-20b`, T3 `gpt-oss-120b`), BM25 retrieval, code-only evidence check, dose gate, input/output guards. A third model from a different family (DeepSeek, via Velona) runs in the opt-in `calibrated` policy; photo input uses Groq `qwen3.8-27b` and voice uses Groq Whisper | `config.toml`, `bm25.rs`, `dose.rs`, `live_calibrated.rs` |
 | Dynamic routing | Route and plan chosen per question | `estimator.rs`, `plan.rs` |
 | Confidence estimation | Vote agreement; calibration measured with ECE | `confidence.rs`, `crates/core/src/eval.rs` |
 | Cost/latency tracking | Every call logged with tokens (reasoning included), ms, USD, INR and the DAG node | `crates/core/src/cost.rs`, `results/calls.jsonl` |
