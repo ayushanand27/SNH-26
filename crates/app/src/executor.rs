@@ -71,6 +71,7 @@ use kisanroute_core::cost::{CallLog, CallMeta, CallRecord, cost_usd};
 use kisanroute_core::dose::{DoseGate, GateOutcome};
 use kisanroute_core::estimator::{Estimate, estimate};
 use kisanroute_core::evidence::support;
+use kisanroute_core::graph::decide;
 use kisanroute_core::guard::{
     ABSTAIN_CONFIDENCE, ABSTAIN_MESSAGE, AbstainReason, Abstention, InputVerdict, OutputAction,
     check_input, check_output, decide_abstain, issue_name,
@@ -553,7 +554,7 @@ pub async fn run_input(ctx: &Ctx, question: &str, kind: InputKind) -> anyhow::Re
     let started = Instant::now();
     if kind != InputKind::Text {
         let est = estimate(question);
-        let plan = plan_for(&est, &ctx.settings);
+        let plan = decide(&est, &ctx.settings);
         let needs = Needs::for_plan(kind, &plan, ctx.settings.budget.max_inr_per_question);
         let why = needs.unsupported().unwrap_or("unsupported input");
         let mut t = finish(
@@ -580,7 +581,7 @@ pub async fn run_input(ctx: &Ctx, question: &str, kind: InputKind) -> anyhow::Re
         return Ok(t);
     }
     let est = estimate(question);
-    let plan = plan_for(&est, &ctx.settings);
+    let plan = decide(&est, &ctx.settings);
     let res = run_plan(ctx, question, est.clone(), plan.clone(), "routed").await;
     kcc_if_no_provider(res, question, "routed", est, plan, started)
         .map(|t| with_budget(t, &ctx.settings))
@@ -630,7 +631,7 @@ pub async fn run_shipped_with_routing_question(
 ) -> anyhow::Result<Trace> {
     let started = Instant::now();
     let est = estimate(routing_question);
-    let plan = plan_for(&est, &ctx.settings);
+    let plan = decide(&est, &ctx.settings);
     let res = run_plan(ctx, prompt_question, est.clone(), plan.clone(), "routed").await;
     kcc_if_no_provider(res, prompt_question, "routed", est, plan, started)
         .map(|trace| with_budget(trace, &ctx.settings))
@@ -854,7 +855,7 @@ impl PreStep {
     }
 
     fn plan(&self, est: &Estimate, settings: &Settings) -> Plan {
-        self.plan_on(plan_for(est, settings))
+        self.plan_on(decide(est, settings))
     }
 
     /// `plan` with this step's node in front.
@@ -1116,6 +1117,7 @@ async fn run_plan_from(
                     },
                 ],
                 budget_inr: 0.0,
+                graph_decisions: Vec::new(),
             };
             let mut tr = finish(
                 question,
@@ -1700,6 +1702,7 @@ fn fixed_plan(ctx: &Ctx, route: kisanroute_core::estimator::Route, tier: &str) -
             },
         ],
         budget_inr: kisanroute_core::plan::call_estimate_inr(&ctx.settings, tier),
+        graph_decisions: Vec::new(),
     }
 }
 

@@ -23,6 +23,7 @@ fn high_risk_plan() -> Plan {
             node(4, NodeKind::Stop),
         ],
         budget_inr: 0.01,
+        graph_decisions: Vec::new(),
     }
 }
 
@@ -53,6 +54,7 @@ fn easy_plan_needs_no_retrieval_tool_or_verifier() {
             node(1, NodeKind::Stop),
         ],
         budget_inr: 0.001,
+        graph_decisions: Vec::new(),
     };
     let n = Needs::for_plan(InputKind::Text, &p, 0.5);
     assert!(!n.retrieval && !n.tool && !n.verify);

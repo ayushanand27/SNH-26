@@ -188,3 +188,6 @@ requests_per_day = 250
 # On for the deployed server. Forced off inside `experiment`, so experiment results never include it.
 [routing]
 label_lookup = true
+# Budget-aware graph: with a tight cap, answer on the strongest tier that fits
+# (dose gate kept) instead of a graph the cap would cut short. No change at ₹4.
+graph_fallback = true

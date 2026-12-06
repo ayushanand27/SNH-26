@@ -1,0 +1,178 @@
+use std::path::PathBuf;
+
+use pretty_assertions::assert_eq;
+
+use super::*;
+use crate::config;
+use crate::estimator::estimate;
+
+const QUESTIONS: [&str; 6] = [
+    "What is the sowing time for wheat in Punjab?",
+    "Leaves of my tomato are curling and yellow, what disease is it and how to manage?",
+    "How many ml of imidacloprid per litre for cotton whitefly?",
+    "kapas me imidacloprid kitna ml per acre dalna hai",
+    "कपास में इमिडाक्लोप्रिड कितना डालें",
+    "also what is the best seed rate for rice? and when to irrigate?",
+];
+
+fn live(cap: f64) -> Settings {
+    let cfg = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config.live.toml");
+    let mut s = config::load(&cfg, &PathBuf::from("/nonexistent.env"), &|_| None, false).unwrap();
+    assert!(
+        s.routing.graph_fallback,
+        "the live config turns the fallback on"
+    );
+    s.budget.max_inr_per_question = cap;
+    s
+}
+
+fn kinds(plan: &Plan) -> Vec<NodeKind> {
+    plan.nodes.iter().map(|n| n.kind.clone()).collect()
+}
+
+#[test]
+fn at_the_live_cap_every_graph_is_the_route_template() {
+    let s = live(4.0);
+    for q in QUESTIONS {
+        let est = estimate(q);
+        let c = compose(&est, &s);
+        assert_eq!(c.plan, plan_for(&est, &s), "{q}");
+    }
+}
+
+#[test]
+fn a_tight_cap_answers_on_the_strongest_tier_that_fits_and_keeps_the_gate() {
+    let est = estimate(QUESTIONS[2]);
+
+    let c = compose(&est, &live(0.5));
+    assert_eq!(
+        kinds(&c.plan),
+        vec![
+            NodeKind::Retrieve { k: RETRIEVE_K },
+            NodeKind::Answer { tier: "T1".into() },
+            NodeKind::DoseGate,
+            NodeKind::Stop,
+        ]
+    );
+    assert!(
+        c.decisions
+            .iter()
+            .any(|d| d.starts_with("skipped route template"))
+    );
+
+    let c = compose(&est, &live(2.0));
+    assert!(kinds(&c.plan).contains(&NodeKind::Answer { tier: "T2".into() }));
+    assert!(kinds(&c.plan).contains(&NodeKind::DoseGate));
+}
+
+#[test]
+fn when_nothing_fits_the_cheapest_graph_is_kept_and_the_gate_stays() {
+    let est = estimate(QUESTIONS[2]);
+    let c = compose(&est, &live(0.01));
+    assert!(kinds(&c.plan).contains(&NodeKind::DoseGate));
+    assert!(c.decisions.last().unwrap().contains("KCC"));
+}
+
+#[test]
+fn a_graph_without_the_gate_or_with_a_self_verifier_is_rejected() {
+    let s = live(4.0);
+    let est = estimate(QUESTIONS[2]);
+    let ladder = escalation_ladder(&s);
+
+    let no_gate = assemble(
+        est.route,
+        &s,
+        &ladder,
+        vec![NodeKind::Answer { tier: "T1".into() }, NodeKind::Stop],
+        0,
+    );
+    assert!(validate(&est, &no_gate).unwrap_err().contains("dose gate"));
+
+    let self_check = assemble(
+        est.route,
+        &s,
+        &ladder,
+        vec![
+            NodeKind::Answer { tier: "T2".into() },
+            NodeKind::Verify { tier: "T2".into() },
+            NodeKind::DoseGate,
+            NodeKind::Stop,
+        ],
+        1,
+    );
+    assert!(
+        validate(&est, &self_check)
+            .unwrap_err()
+            .contains("verifier")
+    );
+
+    let two_stops = assemble(
+        est.route,
+        &s,
+        &ladder,
+        vec![NodeKind::Stop, NodeKind::DoseGate, NodeKind::Stop],
+        0,
+    );
+    assert!(validate(&est, &two_stops).is_err());
+}
+
+#[test]
+fn every_composed_graph_obeys_the_hard_rules_at_every_cap() {
+    for cap in [0.01, 0.1, 0.5, 1.0, 2.0, 4.0, 100.0] {
+        let s = live(cap);
+        for q in QUESTIONS {
+            let est = estimate(q);
+            let c = compose(&est, &s);
+            validate(&est, &c.plan).unwrap_or_else(|e| panic!("{q} @ ₹{cap}: {e}"));
+            assert_eq!(c, compose(&est, &s), "deterministic");
+        }
+    }
+}
+
+#[test]
+fn the_planning_bounds_match_the_executor() {
+    // Kept in the app crate's tests too; this pins the worked example.
+    let s = live(4.0);
+    let plan = plan_for(&estimate(QUESTIONS[2]), &s);
+    let f = floor_inr(&s, &plan);
+    assert!((f - 2.198).abs() < 0.01, "{f}");
+}
+
+#[test]
+fn with_the_fallback_off_the_template_is_always_kept() {
+    let mut s = live(0.5);
+    s.routing.graph_fallback = false;
+    for q in QUESTIONS {
+        let est = estimate(q);
+        assert_eq!(compose(&est, &s).plan, plan_for(&est, &s), "{q}");
+    }
+}
+
+#[test]
+fn decide_stores_a_reason_for_every_node_and_every_pruned_node() {
+    let s = live(4.0);
+
+    let easy = decide(&estimate(QUESTIONS[0]), &s);
+    let pruned: Vec<&str> = easy
+        .graph_decisions
+        .iter()
+        .filter(|d| !d.included)
+        .map(|d| d.node.as_str())
+        .collect();
+    assert_eq!(
+        pruned,
+        vec!["Retrieve", "Verify", "EvidenceCheck", "DoseGate"]
+    );
+
+    let high = decide(&estimate(QUESTIONS[2]), &s);
+    assert!(high.graph_decisions.iter().all(|d| !d.reason.is_empty()));
+    assert!(
+        high.graph_decisions
+            .iter()
+            .any(|d| d.node == "DoseGate" && d.included)
+    );
+    assert_eq!(high.nodes, plan_for(&estimate(QUESTIONS[2]), &s).nodes);
+
+    let json = serde_json::to_string(&high).unwrap();
+    assert!(json.contains("graph_decisions"));
+}

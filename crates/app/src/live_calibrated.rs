@@ -207,6 +207,7 @@ pub fn calibrated_plan(est: &Estimate, settings: &Settings, ds_tier: &str) -> Pl
         route: est.route,
         nodes,
         budget_inr,
+        graph_decisions: Vec::new(),
     }
 }
 

@@ -213,6 +213,13 @@ pub struct Routing {
     /// chemical is banned. Experiments force this off. See `crate::label`.
     #[serde(default)]
     pub label_lookup: bool,
+    /// Budget-aware graph fallback (off by default; the live product turns it
+    /// on): when the route's template cannot fit the per-question cap, answer
+    /// with the strongest tier that fits, dose gate kept, instead of running a
+    /// graph the cap will cut short. At the live ₹4 cap nothing changes.
+    /// Experiments leave it off. See `crate::graph`.
+    #[serde(default)]
+    pub graph_fallback: bool,
 }
 
 /// The hard spending limit for one question.

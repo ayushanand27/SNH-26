@@ -51,6 +51,26 @@ pub fn trace_text(t: &Trace, settings: &Settings) -> String {
     for d in kisanroute_core::plan::graph_decisions(&t.estimate, &t.plan) {
         let _ = writeln!(s, "           - {d}");
     }
+    // How the graph was chosen under the cap (only when this trace ran the composed graph).
+    let composed = kisanroute_core::graph::compose(&t.estimate, settings);
+    let kinds = |p: &kisanroute_core::plan::Plan| -> Vec<kisanroute_core::plan::NodeKind> {
+        p.nodes
+            .iter()
+            .map(|n| n.kind.clone())
+            .filter(|k| {
+                !matches!(
+                    k,
+                    kisanroute_core::plan::NodeKind::Transcribe { .. }
+                        | kisanroute_core::plan::NodeKind::Describe { .. }
+                )
+            })
+            .collect()
+    };
+    if kinds(&composed.plan) == kinds(&t.plan) {
+        for d in composed.decisions.iter().skip(1) {
+            let _ = writeln!(s, "           - graph: {d}");
+        }
+    }
     let _ = writeln!(s);
     let _ = writeln!(
         s,

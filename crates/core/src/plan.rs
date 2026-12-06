@@ -223,6 +223,21 @@ pub struct Plan {
     pub nodes: Vec<Node>,
     /// Planned spend in rupees, escalation reserve included. See the module docs.
     pub budget_inr: f64,
+    /// Why each node is in the graph or was left out for this input. Filled
+    /// by [`crate::graph::decide`]; empty for plans built any other way.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub graph_decisions: Vec<GraphDecision>,
+}
+
+/// One include-or-prune decision made while composing a graph.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GraphDecision {
+    /// Node label, e.g. `Verify T2`, or `graph` for a choice between whole graphs.
+    pub node: String,
+    /// True if the node is in the graph.
+    pub included: bool,
+    /// Why, in one line.
+    pub reason: String,
 }
 
 /// Tier names sorted cheapest first by `price_in + price_out` (USD per 1M).
@@ -407,6 +422,18 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
         ),
     };
 
+    assemble(est.route, settings, &ladder, kinds, answer_rung)
+}
+
+/// Chain `kinds` into a [`Plan`] and price it (planned calls, escalation
+/// reserve, re-check). Shared by [`plan_for`] and the graph composer.
+pub(crate) fn assemble(
+    route: Route,
+    settings: &Settings,
+    ladder: &[String],
+    kinds: Vec<NodeKind>,
+    answer_rung: usize,
+) -> Plan {
     // Every template is a chain: node i depends on node i − 1.
     let nodes: Vec<Node> = kinds
         .into_iter()
@@ -450,9 +477,10 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
     };
 
     Plan {
-        route: est.route,
+        route,
         nodes,
         budget_inr: planned + reserve + recheck,
+        graph_decisions: Vec::new(),
     }
 }
 
@@ -562,6 +590,19 @@ impl Plan {
             },
         );
         self.budget_inr += est_inr;
+        let label = self
+            .nodes
+            .first()
+            .map(|n| n.kind.label())
+            .unwrap_or_default();
+        self.graph_decisions.insert(
+            0,
+            GraphDecision {
+                node: label,
+                included: true,
+                reason: "the input is not text, so it is read into words first".into(),
+            },
+        );
         self
     }
 

@@ -32,6 +32,7 @@ pub mod dose;
 pub mod estimator;
 pub mod eval;
 pub mod evidence;
+pub mod graph;
 pub mod guard;
 pub mod label;
 pub mod needs;

@@ -1053,3 +1053,12 @@ fn adversarial_kcc_passage_stays_inside_its_sandbox() {
     // The farmer's question comes after the sandbox closes.
     assert!(user.find("Farmer's question").unwrap() > close, "{user}");
 }
+
+#[test]
+fn the_graph_composer_prices_calls_with_the_executors_token_caps() {
+    assert_eq!(
+        kisanroute_core::graph::PLAN_ANSWER_TOKENS,
+        ANSWER_MAX_TOKENS
+    );
+    assert_eq!(kisanroute_core::graph::PLAN_JUDGE_TOKENS, JUDGE_MAX_TOKENS);
+}

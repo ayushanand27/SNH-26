@@ -225,6 +225,7 @@ fn plan_of(nodes: Vec<Node>) -> Plan {
         route: Route::Easy,
         nodes,
         budget_inr: 0.0,
+        graph_decisions: Vec::new(),
     }
 }
 
