@@ -132,6 +132,11 @@ fn test_v3_refuses_changed_frozen_split_hashes() {
 fn regenerating_test_v3_matches_the_committed_bytes_and_hash() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let raw = repo.join("data/raw");
+    if !raw.join("bbk_raw.jsonl").exists() {
+        // data/raw is git-ignored (gated dataset); CI and fresh clones skip this check.
+        eprintln!("skipped: data/raw/bbk_raw.jsonl not present");
+        return;
+    }
     let source_splits = repo.join("data/splits");
     let out = tempfile::tempdir().unwrap();
     for name in [TEST_NAME, DEV_NAME, TEST_V2_NAME, DEV_V2_NAME] {

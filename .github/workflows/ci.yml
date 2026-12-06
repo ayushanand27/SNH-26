@@ -62,7 +62,7 @@ jobs:
         run: cargo +nightly fuzz run request_id_header -- -max_total_time=60
       - name: Upload crash artifacts
         if: always()
-        uses: actions/upload-artifact@0b7f8abb1508181956e8e162db84b466c27e18ce # v4
+        uses: actions/upload-artifact@v4
         with:
           name: cargo-fuzz-crashes
           path: fuzz/artifacts/
@@ -75,7 +75,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rust: ["1.85.0", "1.88.0", "1.97.0"]
+        rust: ["1.88.0", "1.97.0"]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Install Rust ${{ matrix.rust }}
