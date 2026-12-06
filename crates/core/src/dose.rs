@@ -601,8 +601,8 @@ static PESTICIDE_CONTEXT_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
 /// measures ("2 capful", "1 tank") and local land units ("bigha", "kanal").
 /// Run on folded text (ASCII lowercase, Devanagari digits already ASCII).
 static UNPARSED_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
-    const NUM_WORD: &str = r"one|two|three|four|five|six|seven|eight|nine|ten|half|quarter|ek|do|teen|char|chaar|panch|paanch|aadha|aadhi|adha|aadhe|dedh|sawa|ढाई|एक|दो|तीन|चार|पांच|पाँच|आधा|आधी|आधे|डेढ़|सवा";
-    const LOCAL: &str = r"packets|packet|sachets|sachet|bottles|bottle|botal|spoonfuls|spoonful|spoons|spoon|teaspoons|teaspoon|tablespoons|tablespoon|chammach|chamach|चम्मच|पैकेट|बोतल|capfuls|capful|cap ful|caps|cap|dhakkan|ढक्कन|pumps|pump|tanks|tanki|tank|टंकी|पंप|bighas|bigha|katha|kattha|guntha|gunta|kanal|बीघा|कट्ठा|गुंठा|कनाल";
+    const NUM_WORD: &str = r"one|two|three|four|five|six|seven|eight|nine|ten|half|quarter|ek|do|teen|char|chaar|panch|paanch|aadha|aadhi|adha|aadhe|dedh|sawa|sava|dhai|dhaai|saade|sade|paune|chhe|saat|aath|ढाई|साढ़े|पौने|छह|सात|आठ|एक|दो|तीन|चार|पांच|पाँच|आधा|आधी|आधे|डेढ़|सवा";
+    const LOCAL: &str = r"glasses|glass|gilas|gilaas|mugs|mug|katori|katoris|bowls|bowl|cups|cup|jugs|jug|drops|drop|boond|packets|packet|sachets|sachet|bottles|bottle|botal|spoonfuls|spoonful|spoons|spoon|teaspoons|teaspoon|tablespoons|tablespoon|chammach|chamach|चम्मच|पैकेट|बोतल|capfuls|capful|cap ful|caps|cap|dhakkan|ढक्कन|pumps|pump|tanks|tanki|tank|टंकी|पंप|bighas|bigha|katha|kattha|guntha|gunta|kanal|बीघा|कट्ठा|गुंठा|कनाल";
     const LAND: &str = r"bighas|bigha|katha|kattha|guntha|gunta|kanal|बीघा|कट्ठा|गुंठा|कनाल";
     const MEASURE: &str = r"millilitres|millilitre|milliliters|milliliter|mls|ml|मिलीलीटर|मिली|kilograms|kilogram|kgs|kg|किलोग्राम|किलो|grams|gram|gms|gm|g|ग्राम|litres|litre|liters|liter|ltrs|ltr|lit|lt|l|लीटर";
     Regex::new(&format!(

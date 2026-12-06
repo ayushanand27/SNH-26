@@ -55,3 +55,7 @@ Added after seeing run 1. Identical to run 1 except `max_inr_per_question = 4.00
 ## Limits
 
 One split, one seed, n = 183. Dose leakage on the MCQ split is a proxy; the dose gate is tested separately (`results/kcc_safety_eval.md`, 48/48). Kimi's validation is thin (15 rows). Rupee values are modelled from config prices.
+
+## Fair comparison with the dose gate (derived, run 1)
+
+`results/experiment_v5/derived.md` applies the dose gate to the stored fixed-arm answers (no new calls). With the gate on every arm: fixed T1 + gate 67.2% (leak 0%, ₹0.0577), fixed T3 + gate 76.0% (leak 0%, ₹0.3023), router 31.7% (leak 0%, ₹0.0708, run 1 cap artifact). The leakage gap in the headline table is therefore the gate, not the router. Easy-route accuracy (85.2% vs 83.6%, n=61) is not a significant gain.

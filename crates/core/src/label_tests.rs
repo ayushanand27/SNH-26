@@ -59,7 +59,12 @@ fn it_never_guesses() {
     assert!(label_answer(&g, "Is imidacloprid good for cotton?", HELP).is_none());
     // Two chemicals.
     assert!(
-        label_answer(&g, "how much imidacloprid or fipronil on cotton per acre", HELP).is_none()
+        label_answer(
+            &g,
+            "how much imidacloprid or fipronil on cotton per acre",
+            HELP
+        )
+        .is_none()
     );
     // No crop.
     assert!(label_answer(&g, "how much imidacloprid per acre", HELP).is_none());

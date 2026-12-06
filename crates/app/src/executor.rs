@@ -1083,7 +1083,9 @@ async fn run_plan_from(
         && let Some(gate) = &ctx.gate
     {
         let s = Instant::now();
-        if let Some(la) = kisanroute_core::label::label_answer(gate, question, &ctx.settings.helpline_text) {
+        if let Some(la) =
+            kisanroute_core::label::label_answer(gate, question, &ctx.settings.helpline_text)
+        {
             let mut t = Totals::new(&ctx.settings);
             for e in &pre {
                 t.budget.charge(e.inr);
@@ -1093,7 +1095,10 @@ async fn run_plan_from(
                 0,
                 "LabelLookup".into(),
                 elapsed_ms(s),
-                format!("{:?} answer from the verified label table; {} row(s); no model call", la.kind, la.rows_used),
+                format!(
+                    "{:?} answer from the verified label table; {} row(s); no model call",
+                    la.kind, la.rows_used
+                ),
             );
             events.extend(t.events);
             let lookup_plan = Plan {

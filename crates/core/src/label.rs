@@ -30,9 +30,30 @@ pub const MAX_ROWS: usize = 4;
 
 /// Words that show the farmer is asking how much to use.
 const DOSE_INTENT: &[&str] = &[
-    "how much", "kitna", "kitni", "kitne", "dose", "dosage", "matra", "quantity",
-    "per acre", "per litre", "per liter", "per hectare", "ml", "spray", "chhidk",
-    "daalna", "dalna", "dalu", "मात्रा", "कितना", "कितनी", "कितने", "छिड़क", "डालू",
+    "how much",
+    "kitna",
+    "kitni",
+    "kitne",
+    "dose",
+    "dosage",
+    "matra",
+    "quantity",
+    "per acre",
+    "per litre",
+    "per liter",
+    "per hectare",
+    "ml",
+    "spray",
+    "chhidk",
+    "daalna",
+    "dalna",
+    "dalu",
+    "मात्रा",
+    "कितना",
+    "कितनी",
+    "कितने",
+    "छिड़क",
+    "डालू",
 ];
 
 /// What kind of answer the lookup built.
@@ -102,7 +123,9 @@ fn line(row: &DoseRow) -> String {
     }
     s.push('.');
     if let Some(d) = row.waiting_days {
-        s.push_str(&format!(" Wait {d} days between the last spray and harvest."));
+        s.push_str(&format!(
+            " Wait {d} days between the last spray and harvest."
+        ));
     }
     s.push_str(&format!(" Source: {}.", row.source_page));
     s
@@ -149,7 +172,7 @@ pub fn label_answer(gate: &DoseGate, question: &str, helpline: &str) -> Option<L
     if !DOSE_INTENT.iter().any(|w| q.contains(w)) {
         return None;
     }
-    let crop_name = crop.clone()?;
+    let crop_name = crop?;
     let rows: Vec<&DoseRow> = gate
         .rows()
         .iter()

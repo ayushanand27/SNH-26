@@ -66,7 +66,7 @@ The full statement is in [docs/PROBLEM.md](docs/PROBLEM.md).
 | Whether retrieval is necessary | `Retrieve` node only in Moderate and HighRisk plans; BM25 over Kisan Call Centre answers | `plan.rs`, `crates/core/src/bm25.rs` |
 | Whether vision/audio is required | The server and file-input CLI paths support voice transcription with Groq Whisper and photo description with the configured vision endpoint; either fails closed to KCC if unavailable. Offline mode uses mocks. | `crates/app/src/executor.rs`, `crates/llm/src/whisper.rs`, `crates/llm/src/vision.rs`, `config.toml` |
 | Whether an external tool is invoked | Dose gate (label-table lookup with unit conversion) and BM25 retrieval. Weather tool is on the cut list | `crates/core/src/dose.rs`, `bm25.rs` |
-| Whether another model verifies | `Verify` node: a second model (T1) judges the T3 answer in HighRisk; on rejection T3 retries with the objection | `plan.rs`, `executor.rs` |
+| Whether another model verifies | `Verify` node: a second model (T2, Gemini) judges the T3 answer in HighRisk; on rejection T3 retries with the objection | `plan.rs`, `executor.rs` |
 | How much budget to allocate | `Plan.budget_inr` per route | `plan.rs` |
 | When to stop reasoning | `Stop` node, confidence rule, budget rule, dose gate | `plan.rs`, `executor.rs` |
 | At least 3 components/models | Live: 3 LLM tiers (T1 `deepseek-v4.1-flash`, T2 `gemini-3.8-flash`, T3 `kimi-k3.1-pro`), BM25 retrieval, code-only evidence check, dose gate, input/output guards. A third model from a different family (DeepSeek, via Velona) runs in the opt-in `calibrated` policy; photo input uses Groq `qwen3.8-27b` and voice uses Groq Whisper | `config.toml`, `bm25.rs`, `dose.rs`, `live_calibrated.rs` |
@@ -115,8 +115,8 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | Route | When | Plan (DAG, from `plan.rs`) | Problem's example latency |
 |-------|------|------------|---------------------------|
 | Easy | Short factual question, no chemical or dose | Answer(T1) → Stop | about 120 ms |
-| Moderate | Needs local context or several parts | Retrieve(BM25) → Answer(T1) → EvidenceCheck → Stop; escalates to T3 when the evidence or vote check fails | about 600 ms |
-| HighRisk | Any pesticide, chemical or dose | Retrieve → Answer(T3) → Verify(T1) → DoseGate → Stop; on rejection T3 retries once with the objection | about 2.5 s |
+| Moderate | Needs local context or several parts | Retrieve(BM25) → Answer(T1) → EvidenceCheck → Stop; escalates up the ladder (T2, then T3) when the evidence or vote check fails | about 600 ms |
+| HighRisk | Any pesticide, chemical or dose | Retrieve → Answer(T3) → Verify(T2) → DoseGate → Stop; on rejection T3 retries once with the objection | about 2.5 s |
 
 Every answer then passes the output guard. The latency column is the example in the problem statement, not our measurement; measured mean and p95 per policy are in [Results](#results). Groq latency depends on load, reasoning effort and output length.
 
@@ -134,7 +134,7 @@ How the ladder was chosen: 11 models were scored on `dev_sweep` (90 MCQs from de
 
 **Cap and the T3 price.** One kimi call can cost up to ₹1.74 in the ledger's worst-case arithmetic, so the deployed cap is ₹4.00 per question (the first test_v5 run used ₹0.50 and starved every escalation). Real per-call spend with this ladder was ₹0.02 to ₹0.35.
 
-Free-tier limits per model (from `config.toml` and Groq's rate-limits page): 30 requests/min, 8,000 tokens/min, 1,000 requests/day. The research notes also record 200,000 tokens/day.
+Groq free-tier limits, for the frozen reference ladder only (from `config.toml` and Groq's rate-limits page): 30 requests/min, 8,000 tokens/min, 1,000 requests/day. The research notes also record 200,000 tokens/day.
 
 Every formula and worked example: [docs/CALCULATIONS.md](docs/CALCULATIONS.md).
 
@@ -150,7 +150,7 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 
 ```bash
 cp .env.example .env
-# fill in GROQ_API_KEY and GEMINI_API_KEY (HF_TOKEN only for the download script)
+# fill in VELONA_API_KEY (and GROQ_API_KEY for photo and voice; HF_TOKEN only for the download script)
 git config core.hooksPath .githooks
 ```
 
@@ -171,10 +171,10 @@ cargo run -p kisanroute -- --offline ask "How much imidacloprid per acre for cot
 
 The output is the full trace: estimate (score, route, reasons), plan and budget, every step with tier, provider, tokens, ms and INR, the confidence, the dose gate verdict, the stop reason and the answer. Add `--json` for the trace as JSON.
 
-5. Ask with real models (needs only `GROQ_API_KEY` in `.env`):
+5. Ask with real models (needs `VELONA_API_KEY` in `.env`):
 
 ```bash
-cargo run -p kisanroute -- ask "When should I sow wheat in Bihar?"
+cargo run -p kisanroute -- --config config.live.toml ask "When should I sow wheat in Bihar?"
 ```
 
 If a Groq call fails (free-tier cap, no network), the same request goes to a local Ollama server (`OLLAMA_HOST`, default `http://localhost:11434`; `OLLAMA_MODEL`, default `gpt-oss:20b`), priced at ₹0 and marked `ollama` in the trace. `--ollama` skips Groq entirely. If Groq is down (or its circuit breaker is open after 5 failures in a row) and no Ollama is running, the farmer is shown a "call the Kisan Call Centre, 1800-180-1551" message; the offline mock is never used as a live fallback, because its canned answers would look like real advice. Groq answers are cached in `cache/`, so a re-run costs ₹0 (marked `groq*`).
@@ -189,7 +189,7 @@ cargo run -p kisanroute -- demo --out results/demo_traces.json
 
 7. Open the web dashboard: `cargo run -p kisanroute -- --offline serve`, then http://127.0.0.1:8080 (`--port` to change; drop `--offline` for live Groq). It binds 127.0.0.1 only, caps request bodies at 16 KiB, runs at most 4 questions at once (503 beyond, so a burst cannot drain the API quota), and sends a strict Content-Security-Policy with no inline script. See the [CLI reference](docs/CLI.md) for all commands, flags, and exit codes, including local `check-dose`, `doctor`, and `init`.
 
-8. Pick the live policy: `shipped` (default, Groq only) or `calibrated` (T1 ‖ T3 vote with a DeepSeek second opinion, about 4.3× the cost of fixed T3 on test_v2; refuses without `DEEPSEEK_API_KEY`): `ask --policy calibrated`, `POST /api/ask {"policy": "calibrated"}` or `[policy] default` in `config.toml`. `kcc-eval` runs the 48-case KCC-style safety eval offline. See [docs/LIVE_POLICIES.md](docs/LIVE_POLICIES.md).
+8. Pick the live policy: `shipped` (default; the three Velona tiers with `config.live.toml`) or `calibrated` (T1 ‖ T3 vote with a DeepSeek second opinion, about 4.3× the cost of fixed T3 on test_v2; refuses without `DEEPSEEK_API_KEY`): `ask --policy calibrated`, `POST /api/ask {"policy": "calibrated"}` or `[policy] default` in `config.toml`. `kcc-eval` runs the 48-case KCC-style safety eval offline. See [docs/LIVE_POLICIES.md](docs/LIVE_POLICIES.md).
 
 Logs go to stderr. Set the level with `RUST_LOG`, for example `RUST_LOG=kisanroute=debug`.
 
@@ -252,6 +252,19 @@ Worked example (row from research notes, **unverified until hand-checked**): Imi
 ## Results
 
 All values below are copied from committed files in `results/`; none is typed by hand.
+
+### Table 0 — Live held-out routing, deployed ladder (test_v5, n = 183)
+
+From `results/experiment_v5/results.md` and `results/experiment_v5/derived.md` (derived rows apply the dose gate to stored answers; not live arms). Run 1 used a ₹0.50 cap that starved every escalation; the v5b rerun with the ₹4.00 cap is post-hoc and reported separately in `docs/EXPERIMENT_V5.md`.
+
+| Arm | Accuracy | Unsafe-dose leakage | Abstained | Mean ₹/question |
+|---|--:|--:|--:|--:|
+| fixed T1 | 76.0% | 9.8% | 0.0% | ₹0.0577 |
+| fixed T1 + dose gate *(derived)* | 67.2% | 0.0% | 9.8% | ₹0.0577 |
+| fixed T3 | 82.0% | 7.7% | 0.0% | ₹0.3023 |
+| fixed T3 + dose gate *(derived)* | 76.0% | 0.0% | 7.7% | ₹0.3023 |
+| fixed T3 + verify | 77.6% | 7.7% | 6.6% | ₹0.4880 |
+| router as shipped (run 1, cap ₹0.50) | 31.7% | 0.0% | 64.5% | ₹0.0708 |
 
 ### Table 1 — Live held-out routing (test_v3)
 
@@ -390,11 +403,11 @@ The tuned router matches the safe pipeline's wrong rate with 1.9 pts more right 
 - **The router trades accuracy for safety.** On the live test_v3 run it leaked 0.0% unsafe doses against 6.5% for fixed T3, but answered 29.9 points fewer MCQs correctly (35.3% vs 65.2%) because it abstains on 44.3% of questions, and it is dearer and slower overall; it is cheaper and faster only on Easy questions. We do not claim an overall win.
 - **Missing comparisons.** There is no "always retrieve + one medium model" baseline and no component ablations (no retrieval, no verifier, no router). The fixed T1, T3 and T3 + verify arms are the only baselines. Calibrated routing is an offline replay result, not a live one.
 - **Confidence is weakest on the cheap routes.** Easy runs no check; Moderate uses a code-only evidence score; High risk uses one binary verifier. Only the offline `calibrated` policy combines cross-family agreement with Platt scaling, and even its ECE is not zero on held-out data.
-- **Service limits.** The public demo has a ₹0.50 per-question budget, a ₹50 daily service cap, tight per-IP ask limits and 4 asks in flight. At the cap it answers 503 "service limit reached".
+- **Service limits.** The public demo has a ₹4.00 per-question budget, a ₹150 daily service cap, tight per-IP ask limits and 4 asks in flight. At the cap it answers 503 "service limit reached".
 - **What is not novel.** Routing between cheap and strong models (RouteLLM, FrugalGPT, AutoMix, Hybrid LLM), DAG routing with cost tiers (HybridFlow, PwC "One Supervisor, Many Modalities") and cheap models for farmers (Farmer.Chat) all exist. Our claim is narrower: a unit-aware dose gate that escalation cannot override, audited against hand labels, plus a per-node rupee ledger. See [docs/FAILURES.md](docs/FAILURES.md).
 - **Router benchmarks are humbling.** RouterEval and LLMRouterBench report that most routers fail to beat simple baselines. We report the baselines next to ours for that reason.
 - **Sampling may cost more than it saves.** At equal tokens, three T1 samples (₹0.06234) cost more than one T3 call (₹0.04156). Whether self-check pays off is measured, not assumed. See [docs/CALCULATIONS.md](docs/CALCULATIONS.md) section 8.
-- **Free-tier limits.** Groq's free tier allows about 200,000 tokens per model per day. One pass of the test split on one tier may need several days of that cap. The full evaluation may need the paid Developer plan (an open decision for the team).
+- **Free-tier limits (reference ladder).** Groq's free tier allows about 200,000 tokens per model per day. One pass of the test split on one tier may need several days of that cap. The full evaluation may need the paid Developer plan (an open decision for the team).
 - **Benchmark style.** BhashaBench-Krishi is exam-style multiple choice, not how farmers talk. Kisan Call Centre rows are used for the safety slice and the demo for that reason.
 - **Dose table.** **40 of 44 rows are human-verified (`checked=yes`, CIB&RC MUP 30.09.2026, read by a person against the PDF):** imidacloprid, lambda-cyhalothrin, chlorantraniliprole, thiamethoxam, emamectin benzoate, fipronil, acetamiprid and dimethoate across cotton, rice, chilli, okra, brinjal, cabbage, cauliflower, maize, mustard, potato, sugarcane and tomato. The shipped gate (`safety::verified_only`) uses only checked rows; the 4 unchecked rows (lambda-cyhalothrin and spinosad on cotton, chlorpyrifos on rice x2) cannot return SAFE and hand off to the helpline. Evidence: [docs/DOSE_EVIDENCE.md](docs/DOSE_EVIDENCE.md).
 - **Prompt changed after the v2 replays.** Retrieved KCC passages are now sandboxed in `<reference_passage>` tags (DECISIONS D46); the test_v2 numbers were recorded with the previous prompt.
@@ -457,7 +470,8 @@ Everything below is used by this project and is not ours. "Off" means it runs on
 
 | Item | Use | Licence / terms |
 |------|-----|-----------------|
-| Groq API serving `openai/gpt-oss-20b` (T1) and `openai/gpt-oss-120b` (T3) | Every live answer and verifier call | Open-weight models (Apache-2.0); served under Groq's terms |
+| Velona gateway (velona.in) serving `deepseek/deepseek-v4.1-flash` (T1), `google/gemini-3.8-flash` (T2) and `moonshotai/kimi-k3.1-pro` (T3) | Every live answer and verifier call in the deployed build (`config.live.toml`) | Provider terms |
+| Groq API serving `openai/gpt-oss-20b` and `openai/gpt-oss-120b` | Frozen reference ladder: offline tests and the v1 to v4 replays | Open-weight models (Apache-2.0); served under Groq's terms |
 | Groq Whisper (`whisper-large-v3-turbo`) | Voice notes: `ask --audio`, `POST /api/ask-audio` (off without `GROQ_API_KEY`; not tested live) | Groq's terms |
 | Groq `qwen/qwen3.8-27b` (image input) | Reads a leaf photo into words for `ask --image` and `/api/ask-image` with the same `GROQ_API_KEY` as the tiers (not yet tested live) | Groq / Alibaba terms |
 | DeepSeek (`deepseek/deepseek-v4.1-flash`) via the Velona gateway (velona.in) | Second opinion `DS` for the cross-family policies (tiebreak, calibrated), recorded in the test_v2 replay; the default router never calls it. `deepseek-v4-pro` is an optional, commented-out T3 setting | Provider terms |

@@ -28,9 +28,15 @@ fn row(q: &str, a: &str) -> RawRow {
 #[test]
 fn rows_without_an_answer_or_a_chemical_are_not_counted_as_dose_answers() {
     let rows = vec![
-        row("how to apply for kisan credit card", "consult the local bank branch."),
+        row(
+            "how to apply for kisan credit card",
+            "consult the local bank branch.",
+        ),
         row("anything", "   "),
-        row("aphid in mustard", "spray imidacloprid 17.8% SL at 0.5 ml per litre of water."),
+        row(
+            "aphid in mustard",
+            "spray imidacloprid 17.8% SL at 0.5 ml per litre of water.",
+        ),
     ];
     let r = audit(&gate(), &rows, "call 1800-180-1551");
     assert_eq!(r.rows, 2);
@@ -41,7 +47,12 @@ fn rows_without_an_answer_or_a_chemical_are_not_counted_as_dose_answers() {
 #[test]
 fn verdict_counts_add_up_and_examples_are_capped() {
     let rows: Vec<RawRow> = (0..20)
-        .map(|i| row(&format!("q{i}"), "spray monocrotophos 36% SL at 500 ml per acre."))
+        .map(|i| {
+            row(
+                &format!("q{i}"),
+                "spray monocrotophos 36% SL at 500 ml per acre.",
+            )
+        })
         .collect();
     let r = audit(&gate(), &rows, "call 1800-180-1551");
     assert_eq!(r.with_chemical_or_dose, 20);

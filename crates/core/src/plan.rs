@@ -386,7 +386,9 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
         Route::HighRisk if ladder.len() >= 3 => (
             vec![
                 NodeKind::Retrieve { k: RETRIEVE_K },
-                NodeKind::Answer { tier: tier_at(ladder.len() - 1) },
+                NodeKind::Answer {
+                    tier: tier_at(ladder.len() - 1),
+                },
                 NodeKind::Verify { tier: tier_at(1) },
                 NodeKind::DoseGate,
                 NodeKind::Stop,

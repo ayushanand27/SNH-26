@@ -185,9 +185,11 @@ async fn label_lookup_answers_a_dose_question_with_no_model_call() {
     let mut ctx = offline_ctx();
     ctx.settings.routing.direct = true;
     ctx.settings.routing.label_lookup = true;
-    let t = run(&ctx, "How much imidacloprid per acre on cotton?").await.unwrap();
+    let t = run(&ctx, "How much imidacloprid per acre on cotton?")
+        .await
+        .unwrap();
     assert_eq!(t.calls, 0);
-    assert_eq!(t.total_inr, 0.0);
+    assert!(t.total_inr.abs() < f64::EPSILON, "{}", t.total_inr);
     assert!(t.events.iter().any(|e| e.step == "LabelLookup"));
     assert!(t.answer.contains("per acre"), "{}", t.answer);
 }
@@ -197,7 +199,9 @@ async fn label_lookup_refuses_a_banned_chemical_with_no_model_call() {
     let mut ctx = offline_ctx();
     ctx.settings.routing.direct = true;
     ctx.settings.routing.label_lookup = true;
-    let t = run(&ctx, "endosulfan kitna daalna hai jute mein").await.unwrap();
+    let t = run(&ctx, "endosulfan kitna daalna hai jute mein")
+        .await
+        .unwrap();
     assert_eq!(t.calls, 0);
     assert!(t.answer.contains("banned"), "{}", t.answer);
 }
@@ -205,7 +209,9 @@ async fn label_lookup_refuses_a_banned_chemical_with_no_model_call() {
 #[tokio::test]
 async fn label_lookup_is_off_by_default() {
     let ctx = offline_ctx();
-    let t = run(&ctx, "How much imidacloprid per acre on cotton?").await.unwrap();
+    let t = run(&ctx, "How much imidacloprid per acre on cotton?")
+        .await
+        .unwrap();
     assert!(!t.events.iter().any(|e| e.step == "LabelLookup"));
 }
 

@@ -120,6 +120,32 @@ fn local_units_and_spelled_out_amounts_are_unknown() {
 }
 
 #[test]
+fn more_hinglish_amounts_and_household_measures_are_unknown() {
+    for amount in [
+        "dedh ml per litre",
+        "dhai ml per litre",
+        "sava ml per litre",
+        "teen ml per litre",
+        "char ml per litre",
+        "paanch ml per litre",
+        "ek dhakkan per tank",
+        "do dhakkan per pump",
+        "ek chammach per litre",
+        "ek glass per tank",
+        "ek bottle per acre",
+        "ek packet per bigha",
+        "1 sachet per pump",
+    ] {
+        let a = format!("Spray imidacloprid 17.8% SL at {amount}.");
+        let out = gate().check(&a, Some("cotton"), HELP);
+        assert!(out.verdict.blocks(), "{a:?}: {}", out.explanation);
+        let both = format!("{SAFE_DOSE} Or use {amount}.");
+        let out = gate().check(&both, Some("cotton"), HELP);
+        assert!(out.verdict.blocks(), "{both:?}: {}", out.explanation);
+    }
+}
+
+#[test]
 fn words_that_only_look_like_amounts_do_not_block_a_safe_dose() {
     for tail in [
         "Do not spray in wind.",

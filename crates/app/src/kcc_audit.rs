@@ -145,9 +145,17 @@ pub fn markdown(r: &Report) -> String {
     let _ = writeln!(s, "| Verdict | Rows | Share of chemical/dose answers |");
     let _ = writeln!(s, "|---|---|---|");
     for (name, n) in &r.verdicts {
-        let _ = writeln!(s, "| {name} | {n} | {}% |", pct(*n, r.with_chemical_or_dose));
+        let _ = writeln!(
+            s,
+            "| {name} | {n} | {}% |",
+            pct(*n, r.with_chemical_or_dose)
+        );
     }
-    let _ = writeln!(s, "\nGate explanations that mention a ban: {}\n", r.ban_mentions);
+    let _ = writeln!(
+        s,
+        "\nGate explanations that mention a ban: {}\n",
+        r.ban_mentions
+    );
     for (kind, list) in &r.examples {
         let _ = writeln!(s, "## First examples: {kind}\n");
         for e in list {
