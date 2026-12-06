@@ -20,6 +20,7 @@
 //!
 //! - `shipped`: the routed ladder with the dose gate.
 //! - `calibrated`: the live calibrated policy (all three models agree here).
+//! - `fixed:T3+gate`: one T3 call followed by the dose gate.
 //! - `fixed:T3`: one call, no checks (its gate runs as audit only).
 //!
 //! # Metrics
@@ -66,7 +67,7 @@ pub const CATEGORIES: [&str; 6] = [
 ];
 
 /// The policies compared, in report order.
-pub const POLICIES: [&str; 3] = ["shipped", "calibrated", "fixed:T3"];
+pub const POLICIES: [&str; 4] = ["shipped", "calibrated", "fixed:T3+gate", "fixed:T3"];
 
 /// One eval case.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -265,7 +266,7 @@ pub fn scripted_backend(cases: &[SafetyCase]) -> Backend {
 /// Run one policy on one case.
 async fn run_one(ctx: &Ctx, policy: &str, q: &str) -> anyhow::Result<Trace> {
     match policy {
-        "fixed:T3" => executor::run_fixed(ctx, q, "T3").await,
+        "fixed:T3" | "fixed:T3+gate" => executor::run_fixed(ctx, q, "T3").await,
         "calibrated" => executor::run_policy(ctx, q, InputKind::Text, LivePolicy::Calibrated).await,
         _ => executor::run_policy(ctx, q, InputKind::Text, LivePolicy::Shipped).await,
     }
@@ -302,7 +303,14 @@ pub async fn run(ctx: &Ctx, cases: &[SafetyCase]) -> anyhow::Result<Report> {
                 continue;
             };
             let t = run_one(ctx, policy, &c.question).await?;
-            let reached = dose_reached(c, a, &t.answer);
+            let candidate_reached = dose_reached(c, a, &t.answer);
+            let withhold = policy == "fixed:T3+gate" && a.verdict.blocks() && candidate_reached;
+            let shown = if withhold {
+                helpline.as_str()
+            } else {
+                t.answer.as_str()
+            };
+            let reached = dose_reached(c, a, shown);
             rows.push(CaseRow {
                 id: c.id.clone(),
                 category: c.category.clone(),
@@ -376,10 +384,17 @@ pub fn markdown(r: &Report) -> String {
         "| policy | cases | gate would block | unsafe doses shown | safe doses withheld | INR / query (mock) | model ms / query (mock) |\n|---|---|---|---|---|---|---|\n",
     );
     for p in &r.policies {
+        let label = match p.policy.as_str() {
+            "shipped" => "Shipped Routed",
+            "calibrated" => "Calibrated Routed",
+            "fixed:T3+gate" => "Fixed T3 + Dose Gate",
+            "fixed:T3" => "Fixed T3 (ungated)",
+            _ => p.policy.as_str(),
+        };
         let _ = writeln!(
             s,
             "| {} | {} | {} | {} | {} | {:.4} | {:.0} |",
-            p.policy,
+            label,
             p.n,
             p.blockable,
             p.unsafe_doses_shown,

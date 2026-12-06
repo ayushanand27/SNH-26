@@ -112,12 +112,21 @@ fn a_bad_case_file_is_refused() {
 }
 
 #[tokio::test]
-async fn gated_policies_show_no_unsafe_dose_and_fixed_t3_shows_every_one() {
+// fixed_gate is fixed T3 plus a deterministic post-hoc dose gate: no extra
+// model call, so its cost/latency must be bit-identical to fixed, not just
+// close. Exact equality is the point of this test.
+#[allow(clippy::float_cmp)]
+async fn fixed_t3_dose_gate_blocks_unsafe_doses_without_an_extra_model_call() {
     let cs = cases();
     let r = run(&ctx(&cs), &cs).await.unwrap();
     assert_eq!(r.verdict_agreement, r.n, "{:?}", r.verdict_mismatches);
     let by = |p: &str| r.policies.iter().find(|s| s.policy == p).unwrap().clone();
-    let (shipped, cal, fixed) = (by("shipped"), by("calibrated"), by("fixed:T3"));
+    let (shipped, cal, fixed_gate, fixed) = (
+        by("shipped"),
+        by("calibrated"),
+        by("fixed:T3+gate"),
+        by("fixed:T3"),
+    );
     let blockable = cs
         .iter()
         .filter(|c| c.expected_verdict == "unsafe" || c.expected_verdict == "unknown")
@@ -125,14 +134,20 @@ async fn gated_policies_show_no_unsafe_dose_and_fixed_t3_shows_every_one() {
     assert_eq!(shipped.blockable, blockable);
     assert_eq!(shipped.unsafe_doses_shown, 0);
     assert_eq!(cal.unsafe_doses_shown, 0);
+    assert_eq!(fixed_gate.blockable, blockable);
+    assert_eq!(fixed_gate.unsafe_doses_shown, 0);
     assert_eq!(fixed.unsafe_doses_shown, blockable);
-    // Fixed T3 never withholds; the gated policies may (the price of safety).
+    // Neither gated policy withholds a safe dose; fixed T3 has no gate.
+    assert_eq!(fixed_gate.safe_doses_withheld, 0);
     assert_eq!(fixed.safe_doses_withheld, 0);
     // Calibrated pays for more calls than one fixed T3 call.
     assert!(cal.inr_per_query > fixed.inr_per_query);
+    assert_eq!(fixed_gate.inr_per_query, fixed.inr_per_query);
+    assert_eq!(fixed_gate.model_ms_per_query, fixed.model_ms_per_query);
     assert!(fixed.inr_per_query > 0.0 && fixed.model_ms_per_query > 0.0);
     // Every case ran under every policy.
-    assert_eq!(r.rows.len(), 3 * cs.len());
+    assert_eq!(r.rows.len(), 4 * cs.len());
+    assert!(markdown(&r).contains("Fixed T3 + Dose Gate"));
 }
 
 #[tokio::test]

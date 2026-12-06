@@ -283,6 +283,10 @@ async fn every_escalation_is_rechecked_and_a_failed_recheck_abstains() {
                 t.abstention.is_some(),
                 "{q}: failed recheck did not abstain"
             );
+            assert!(
+                !t.provider_failure,
+                "{q}: a genuine abstention became a provider failure"
+            );
             assert!(t.answer.contains("1800-180-1551"));
         }
         // Calls stay inside the plan: answer + check + escalate + recheck.
@@ -299,10 +303,12 @@ async fn keyless_fixed_baselines_give_the_kcc_message_not_an_error() {
     assert_eq!(fixed.stop_reason, "no model reachable");
     assert_eq!(fixed.answer, NO_PROVIDER_MESSAGE);
     assert_eq!(fixed.calls, 0);
+    assert!(fixed.provider_failure);
     let safe = run_fixed_safe(&ctx, DEMO_QUESTIONS[0]).await.unwrap();
     assert_eq!(safe.stop_reason, "no model reachable");
     assert_eq!(safe.answer, NO_PROVIDER_MESSAGE);
     assert_eq!(safe.calls, 0);
+    assert!(safe.provider_failure);
 }
 
 #[tokio::test]
@@ -315,7 +321,27 @@ async fn no_reachable_model_gives_the_kcc_message_not_a_canned_answer() {
     assert_eq!(t.stop_reason, "no model reachable");
     assert_eq!(t.answer, NO_PROVIDER_MESSAGE);
     assert_eq!(t.calls, 0);
+    assert!(t.provider_failure);
     assert!(t.answer.contains("1800-180-1551"));
+}
+
+#[tokio::test]
+async fn exhausted_rate_limit_is_a_provider_failure_not_an_abstention() {
+    let mut ctx = offline_ctx();
+    ctx.backend = Backend::with_mock(kisanroute_llm::MockClient::from_fn(|_| {
+        Err(kisanroute_llm::LlmError::RateLimited {
+            model: "test-model".into(),
+            attempts: 4,
+            retry_after: None,
+        })
+    }));
+
+    let trace = run(&ctx, DEMO_QUESTIONS[0]).await.unwrap();
+
+    assert!(trace.provider_failure);
+    assert!(trace.abstention.is_none());
+    assert_eq!(trace.stop_reason, "no model reachable");
+    assert_eq!(trace.answer, NO_PROVIDER_MESSAGE);
 }
 
 #[tokio::test]

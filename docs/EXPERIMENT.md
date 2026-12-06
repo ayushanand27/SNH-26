@@ -2,6 +2,19 @@
 
 Registered 4 December 2026, before any test_v3 model outputs were collected.
 
+## Amendment 1 — 4 December 2026
+
+Run 1 was corrupted when Groq's token-per-day limit returned HTTP 429 for 131
+of 201 router rows. The harness now records exhausted provider errors as
+`provider_failure`, retries retryable errors with bounded backoff while
+honouring `Retry-After`, excludes provider-failed rows from scoring, and
+retries them on `--resume`.
+
+Run 1 is retained as evidence at
+`results/experiment_v3_run1_ratelimited` and is not used for any claim. This
+amendment makes no change to the arms, splits, metrics, thresholds, tests, or
+the ₹150 cap. The router is not tuned on test splits.
+
 ## Question
 
 Does the shipped KisanRoute router show a measurable improvement over fixed

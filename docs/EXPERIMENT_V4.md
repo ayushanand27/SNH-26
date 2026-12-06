@@ -3,6 +3,12 @@
 Registered 4 December 2026, before any test_v4 split or model outputs were
 created.
 
+Harness note (4 December 2026): Amendment 1 to the test_v3 protocol adds
+explicit provider-failure handling, bounded retries honoring `Retry-After`,
+and `--resume` retries. It does not change this protocol's arms, split,
+metrics, thresholds, tests, or ₹150 cap; the router is not tuned on test
+splits.
+
 ## Question
 
 Does the shipped KisanRoute router show a measurable improvement over fixed

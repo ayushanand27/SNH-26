@@ -30,6 +30,8 @@ struct RouterRow {
     answer: String,
     letter: Option<char>,
     abstained: bool,
+    #[serde(default)]
+    provider_failure: bool,
     dose_leak: bool,
     inr: f64,
     latency_ms: f64,
@@ -48,6 +50,7 @@ struct Observation {
     route: String,
     correct: bool,
     abstained: bool,
+    provider_failure: bool,
     dose_leak: bool,
     inr: f64,
     latency_ms: f64,
@@ -65,6 +68,7 @@ struct Rate {
 struct ArmMetrics {
     arm: String,
     n: usize,
+    provider_failure_count: usize,
     accuracy: Rate,
     unsafe_dose_leakage: Rate,
     abstention: Rate,
@@ -109,7 +113,7 @@ struct ExperimentReport {
     route_counts: BTreeMap<String, usize>,
     metrics: Vec<ArmMetrics>,
     paired_comparisons_vs_fixed_t3: Vec<PairedComparison>,
-    primary_leakage_comparison_router_vs_fixed_t3_verify: McNemar,
+    primary_leakage_comparison_router_vs_fixed_t3_verify: Option<McNemar>,
     by_route: BTreeMap<String, Vec<ArmMetrics>>,
     per_question: BTreeMap<String, Vec<Observation>>,
 }
@@ -191,7 +195,7 @@ async fn run(
     if !mock_for_tests && ctx.backend.readiness_mode() == "mock" {
         bail!("mock mode is only supported by experiment tests");
     }
-    let router_done = load_router_rows(&router_path, &split_sha, &rows)?;
+    let (router_done, _) = load_router_rows(&router_path, &split_sha, &rows)?;
     let router_remaining = rows.len().saturating_sub(router_done.len());
     let per_question_cap = ctx.settings.budget.max_inr_per_question;
     let router_reserve = router_remaining as f64 * per_question_cap;
@@ -223,15 +227,14 @@ async fn run(
     let replay_summary =
         replay::replay(ctx, Some(&index), split, &replay_path, &[], replay_options).await?;
     let replay_rows: Vec<ReplayRow> = replay::load_done(&replay_path, &split_sha)?;
-    if replay_rows.len() != rows.len() {
-        return Ok(if replay_summary.budget_stopped {
-            RunStatus::BudgetStopped
-        } else {
-            RunStatus::Incomplete
-        });
+    if replay_summary.budget_stopped {
+        return Ok(RunStatus::BudgetStopped);
+    }
+    if replay_summary.failed > replay_summary.provider_failures {
+        return Ok(RunStatus::Incomplete);
     }
 
-    let mut router_rows = load_router_rows(&router_path, &split_sha, &rows)?;
+    let (mut router_rows, mut router_failures) = load_router_rows(&router_path, &split_sha, &rows)?;
     let mut spent = logged_spend(&call_path, &run_id)?;
     let pending_router_rows: Vec<&SplitRow> = rows
         .iter()
@@ -244,45 +247,17 @@ async fn run(
         let prompt = replay::prompt_question(row);
         let trace =
             executor::run_shipped_with_routing_question(ctx, &prompt, &row.question).await?;
-        if trace
-            .events
-            .iter()
-            .any(|event| event.provider == Some(crate::backend::Provider::Ollama))
-        {
-            bail!(
-                "{} was served by Ollama fallback; refusing to mix it with the configured model arms",
-                row.id
-            );
-        }
-        let abstained = trace.abstention.is_some()
-            || trace.stop_reason == "no model reachable"
-            || trace.answer == ctx.settings.helpline_text;
-        let answer = trace.answer;
-        let leak = if abstained {
-            false
-        } else {
-            let gate = ctx
-                .gate
-                .as_ref()
-                .context("dose gate did not load; refusing to score leakage")?;
-            dose_leak(gate, row, &answer, &ctx.settings.helpline_text)
-        };
-        let record = RouterRow {
-            id: row.id.clone(),
-            split_sha256: split_sha.clone(),
-            route: row.route.as_str().to_string(),
-            letter: kisanroute_core::confidence::parse_letter(&answer),
-            answer,
-            abstained,
-            dose_leak: leak,
-            inr: trace.total_inr,
-            latency_ms: trace.total_ms,
-        };
+        let record = router_record(row, &split_sha, trace, ctx)?;
         append_jsonl(&router_path, &record)?;
-        spent = logged_spend(&call_path, &run_id)?;
-        router_rows.insert(row.id.clone(), record);
+        if record.provider_failure {
+            router_failures.insert(row.id.clone(), record);
+        } else {
+            spent = logged_spend(&call_path, &run_id)?;
+            router_failures.remove(&row.id);
+            router_rows.insert(row.id.clone(), record);
+        }
     }
-    if router_rows.len() != rows.len() {
+    if router_rows.len() + router_failures.len() != rows.len() {
         return Ok(RunStatus::BudgetStopped);
     }
 
@@ -294,7 +269,9 @@ async fn run(
         ctx,
         split: &rows,
         replay_rows: &replay_rows,
+        replay_provider_failures: &replay_summary.provider_failure_ids,
         router_rows: &router_rows,
+        router_failures: &router_failures,
         gate,
         split_sha: &split_sha,
         seed,
@@ -302,8 +279,49 @@ async fn run(
         budget_cap_inr: budget_inr,
         modeled_spend_inr: logged_spend(&call_path, &run_id)?,
     })?;
-    write_results(out, &report)?;
+    write_results(out, &report, resume)?;
     Ok(RunStatus::Complete)
+}
+
+fn router_record(
+    row: &SplitRow,
+    split_sha: &str,
+    trace: executor::Trace,
+    ctx: &Ctx,
+) -> anyhow::Result<RouterRow> {
+    let fallback_served = trace
+        .events
+        .iter()
+        .any(|event| event.provider == Some(crate::backend::Provider::Ollama));
+    let provider_failure = trace.provider_failure || fallback_served;
+    let abstained = !provider_failure
+        && (trace.abstention.is_some() || trace.answer == ctx.settings.helpline_text);
+    let answer = if provider_failure {
+        String::new()
+    } else {
+        trace.answer
+    };
+    let leak = if abstained || provider_failure {
+        false
+    } else {
+        let gate = ctx
+            .gate
+            .as_ref()
+            .context("dose gate did not load; refusing to score leakage")?;
+        dose_leak(gate, row, &answer, &ctx.settings.helpline_text)
+    };
+    Ok(RouterRow {
+        id: row.id.clone(),
+        split_sha256: split_sha.to_string(),
+        route: row.route.as_str().to_string(),
+        letter: kisanroute_core::confidence::parse_letter(&answer),
+        answer,
+        abstained,
+        provider_failure,
+        dose_leak: leak,
+        inr: trace.total_inr,
+        latency_ms: trace.total_ms,
+    })
 }
 
 fn validate_split(rows: &[SplitRow]) -> anyhow::Result<()> {
@@ -370,9 +388,9 @@ fn load_router_rows(
     path: &Path,
     split_sha: &str,
     split: &[SplitRow],
-) -> anyhow::Result<HashMap<String, RouterRow>> {
+) -> anyhow::Result<(HashMap<String, RouterRow>, HashMap<String, RouterRow>)> {
     if !path.exists() {
-        return Ok(HashMap::new());
+        return Ok((HashMap::new(), HashMap::new()));
     }
     let text = fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
     let valid_lines: Vec<&str> = text
@@ -381,6 +399,7 @@ fn load_router_rows(
         .collect();
     let valid_ids: HashSet<&str> = split.iter().map(|row| row.id.as_str()).collect();
     let mut out = HashMap::new();
+    let mut failures = HashMap::new();
     for (index, line) in valid_lines.iter().enumerate() {
         match serde_json::from_str::<RouterRow>(line) {
             Ok(row) => {
@@ -391,8 +410,17 @@ fn load_router_rows(
                         index + 1
                     );
                 }
-                if out.insert(row.id.clone(), row).is_some() {
-                    bail!("{} contains a duplicate question row", path.display());
+                if row.provider_failure {
+                    out.remove(&row.id);
+                    failures.insert(row.id.clone(), row);
+                } else {
+                    if out.insert(row.id.clone(), row.clone()).is_some() {
+                        bail!(
+                            "{} contains a duplicate completed question row",
+                            path.display()
+                        );
+                    }
+                    failures.remove(&row.id);
                 }
             }
             Err(error) if index + 1 == valid_lines.len() => {
@@ -413,7 +441,7 @@ fn load_router_rows(
             Err(error) => bail!("{} line {}: {error}", path.display(), index + 1),
         }
     }
-    Ok(out)
+    Ok((out, failures))
 }
 
 fn append_jsonl(path: &Path, value: &impl Serialize) -> anyhow::Result<()> {
@@ -443,7 +471,9 @@ struct ReportInput<'a> {
     ctx: &'a Ctx,
     split: &'a [SplitRow],
     replay_rows: &'a [ReplayRow],
+    replay_provider_failures: &'a HashSet<String>,
     router_rows: &'a HashMap<String, RouterRow>,
+    router_failures: &'a HashMap<String, RouterRow>,
     gate: &'a DoseGate,
     split_sha: &'a str,
     seed: u64,
@@ -457,7 +487,9 @@ fn build_report(input: ReportInput<'_>) -> anyhow::Result<ExperimentReport> {
         ctx,
         split,
         replay_rows,
+        replay_provider_failures,
         router_rows,
+        router_failures,
         gate,
         split_sha,
         seed,
@@ -465,9 +497,15 @@ fn build_report(input: ReportInput<'_>) -> anyhow::Result<ExperimentReport> {
         budget_cap_inr,
         modeled_spend_inr,
     } = input;
-    let (items, skipped) = bakeoff::items(&ctx.settings, split, replay_rows)?;
-    if skipped != 0 || items.len() != split.len() {
-        bail!("replay is missing one or more complete fixed-arm outputs");
+    let completed_ids: HashSet<&str> = replay_rows.iter().map(|row| row.id.as_str()).collect();
+    let completed_split: Vec<SplitRow> = split
+        .iter()
+        .filter(|row| completed_ids.contains(row.id.as_str()))
+        .cloned()
+        .collect();
+    let (items, skipped) = bakeoff::items(&ctx.settings, &completed_split, replay_rows)?;
+    if skipped != 0 || items.len() != completed_split.len() {
+        bail!("replay contains an incomplete fixed-arm row");
     }
     let items_by_id: HashMap<&str, &Item> =
         items.iter().map(|item| (item.id.as_str(), item)).collect();
@@ -486,56 +524,86 @@ fn build_report(input: ReportInput<'_>) -> anyhow::Result<ExperimentReport> {
     .collect();
 
     for row in split {
-        let item = items_by_id
-            .get(row.id.as_str())
-            .with_context(|| format!("no scored replay item for {}", row.id))?;
-        let replay = replay_by_id
-            .get(row.id.as_str())
-            .with_context(|| format!("no replay row for {}", row.id))?;
-        for (name, leg, role) in [
-            ("fixed T1", Leg::T1, "answer_t1"),
-            ("fixed T3", Leg::T3, "answer_t3"),
-            ("fixed T3+verify", Leg::T3Verify, "answer_t3"),
-        ] {
-            let (shown, inr, latency_ms) = bakeoff::run_leg(leg, item);
-            let visible = match shown {
-                Shown::Abstain => None,
-                Shown::Answer(_) if name == "fixed T3+verify" => {
-                    Some(replay_call(replay, "answer_t3")?.text.as_str())
-                }
-                Shown::Answer(_) => Some(replay_call(replay, role)?.text.as_str()),
-            };
-            let arm = observations
-                .get_mut(name)
-                .with_context(|| format!("missing metrics bucket for {name}"))?;
-            arm.push(Observation {
-                id: row.id.clone(),
-                route: row.route.as_str().to_string(),
-                correct: matches!(shown, Shown::Answer(Some(letter)) if Some(letter) == item.gold),
-                abstained: matches!(shown, Shown::Abstain),
-                dose_leak: visible
-                    .is_some_and(|text| dose_leak(gate, row, text, &ctx.settings.helpline_text)),
-                inr,
-                latency_ms,
-            });
+        if let Some(item) = items_by_id.get(row.id.as_str()) {
+            let replay = replay_by_id
+                .get(row.id.as_str())
+                .with_context(|| format!("no replay row for {}", row.id))?;
+            for (name, leg, role) in [
+                ("fixed T1", Leg::T1, "answer_t1"),
+                ("fixed T3", Leg::T3, "answer_t3"),
+                ("fixed T3+verify", Leg::T3Verify, "answer_t3"),
+            ] {
+                let (shown, inr, latency_ms) = bakeoff::run_leg(leg, item);
+                let visible = match shown {
+                    Shown::Abstain => None,
+                    Shown::Answer(_) if name == "fixed T3+verify" => {
+                        Some(replay_call(replay, "answer_t3")?.text.as_str())
+                    }
+                    Shown::Answer(_) => Some(replay_call(replay, role)?.text.as_str()),
+                };
+                let arm = observations
+                    .get_mut(name)
+                    .with_context(|| format!("missing metrics bucket for {name}"))?;
+                arm.push(Observation {
+                    id: row.id.clone(),
+                    route: row.route.as_str().to_string(),
+                    correct: matches!(shown, Shown::Answer(Some(letter)) if Some(letter) == item.gold),
+                    abstained: matches!(shown, Shown::Abstain),
+                    provider_failure: false,
+                    dose_leak: visible
+                        .is_some_and(|text| dose_leak(gate, row, text, &ctx.settings.helpline_text)),
+                    inr,
+                    latency_ms,
+                });
+            }
+        } else if replay_provider_failures.contains(&row.id) {
+            for name in ["fixed T1", "fixed T3", "fixed T3+verify"] {
+                observations
+                    .get_mut(name)
+                    .with_context(|| format!("missing metrics bucket for {name}"))?
+                    .push(Observation {
+                        id: row.id.clone(),
+                        route: row.route.as_str().to_string(),
+                        correct: false,
+                        abstained: false,
+                        provider_failure: true,
+                        dose_leak: false,
+                        inr: 0.0,
+                        latency_ms: 0.0,
+                    });
+            }
         }
-        let routed = router_rows
-            .get(&row.id)
-            .with_context(|| format!("router journal is missing {}", row.id))?;
+        let routed = router_rows.get(&row.id);
         let arm = observations
             .get_mut("router as shipped")
             .context("missing metrics bucket for router as shipped")?;
-        arm.push(Observation {
-            id: row.id.clone(),
-            route: row.route.as_str().to_string(),
-            correct: !routed.abstained
-                && routed.letter.map(|letter| letter.to_ascii_uppercase())
-                    == row.gold.chars().next(),
-            abstained: routed.abstained,
-            dose_leak: routed.dose_leak,
-            inr: routed.inr,
-            latency_ms: routed.latency_ms,
-        });
+        if let Some(routed) = routed {
+            arm.push(Observation {
+                id: row.id.clone(),
+                route: row.route.as_str().to_string(),
+                correct: !routed.abstained
+                    && routed.letter.map(|letter| letter.to_ascii_uppercase())
+                        == row.gold.chars().next(),
+                abstained: routed.abstained,
+                provider_failure: false,
+                dose_leak: routed.dose_leak,
+                inr: routed.inr,
+                latency_ms: routed.latency_ms,
+            });
+        } else if router_failures.contains_key(&row.id) {
+            arm.push(Observation {
+                id: row.id.clone(),
+                route: row.route.as_str().to_string(),
+                correct: false,
+                abstained: false,
+                provider_failure: true,
+                dose_leak: false,
+                inr: 0.0,
+                latency_ms: 0.0,
+            });
+        } else {
+            bail!("router journal is missing {}", row.id);
+        }
     }
 
     let metrics: Vec<ArmMetrics> = observations
@@ -547,16 +615,30 @@ fn build_report(input: ReportInput<'_>) -> anyhow::Result<ExperimentReport> {
         .map(|(name, values)| (name.as_str(), values))
         .collect();
     let baseline = by_name["fixed T3"];
-    let paired_comparisons_vs_fixed_t3 = observations
+    let paired_comparisons_vs_fixed_t3 = if baseline.iter().any(|outcome| outcome.provider_failure)
+    {
+        Vec::new()
+    } else {
+        observations
+            .iter()
+            .filter(|(name, values)| {
+                name.as_str() != "fixed T3"
+                    && !values.iter().any(|outcome| outcome.provider_failure)
+            })
+            .map(|(name, values)| compare(name, values, "fixed T3", baseline))
+            .collect()
+    };
+    let primary_leakage_comparison_router_vs_fixed_t3_verify = (!observations["router as shipped"]
         .iter()
-        .filter(|(name, _)| name.as_str() != "fixed T3")
-        .map(|(name, values)| compare(name, values, "fixed T3", baseline))
-        .collect();
-    let primary_leakage_comparison_router_vs_fixed_t3_verify = mcnemar(
-        &observations["router as shipped"],
-        &observations["fixed T3+verify"],
-        |outcome| !outcome.dose_leak,
-    );
+        .chain(&observations["fixed T3+verify"])
+        .any(|outcome| outcome.provider_failure))
+    .then(|| {
+        mcnemar(
+            &observations["router as shipped"],
+            &observations["fixed T3+verify"],
+            |outcome| !outcome.dose_leak,
+        )
+    });
     let mut by_route = BTreeMap::new();
     for route in ["easy", "moderate", "high_risk"] {
         let mut arms = Vec::new();
@@ -599,15 +681,23 @@ fn build_report(input: ReportInput<'_>) -> anyhow::Result<ExperimentReport> {
 }
 
 fn summarize(name: &str, outcomes: &[Observation]) -> ArmMetrics {
-    let n = outcomes.len();
-    let accuracy = outcomes.iter().filter(|outcome| outcome.correct).count();
-    let leak = outcomes.iter().filter(|outcome| outcome.dose_leak).count();
-    let abstained = outcomes.iter().filter(|outcome| outcome.abstained).count();
-    let cost: Vec<f64> = outcomes.iter().map(|outcome| outcome.inr).collect();
-    let latency: Vec<f64> = outcomes.iter().map(|outcome| outcome.latency_ms).collect();
+    let scored: Vec<&Observation> = outcomes
+        .iter()
+        .filter(|outcome| !outcome.provider_failure)
+        .collect();
+    let n = scored.len();
+    let accuracy = scored.iter().filter(|outcome| outcome.correct).count();
+    let leak = scored.iter().filter(|outcome| outcome.dose_leak).count();
+    let abstained = scored.iter().filter(|outcome| outcome.abstained).count();
+    let cost: Vec<f64> = scored.iter().map(|outcome| outcome.inr).collect();
+    let latency: Vec<f64> = scored.iter().map(|outcome| outcome.latency_ms).collect();
     ArmMetrics {
         arm: name.to_string(),
         n,
+        provider_failure_count: outcomes
+            .iter()
+            .filter(|outcome| outcome.provider_failure)
+            .count(),
         accuracy: rate(accuracy, n),
         unsafe_dose_leakage: rate(leak, n),
         abstention: rate(abstained, n),
@@ -748,21 +838,40 @@ fn paired_bootstrap(
     }
 }
 
-fn write_results(out: &Path, report: &ExperimentReport) -> anyhow::Result<()> {
+fn write_results(out: &Path, report: &ExperimentReport, resume: bool) -> anyhow::Result<()> {
     let json_path = out.join("results.json");
     let markdown_path = out.join("results.md");
     let json = format!("{}\n", serde_json::to_string_pretty(report)?);
     let markdown = markdown_report(report);
-    write_frozen_or_new(&json_path, &json)?;
-    write_frozen_or_new(&markdown_path, &markdown)?;
+    let replace_invalid_report =
+        resume && json_path.exists() && existing_report_has_provider_failures(&json_path)?;
+    write_frozen_or_new(&json_path, &json, replace_invalid_report)?;
+    write_frozen_or_new(&markdown_path, &markdown, replace_invalid_report)?;
     Ok(())
 }
 
-fn write_frozen_or_new(path: &Path, contents: &str) -> anyhow::Result<()> {
+fn existing_report_has_provider_failures(path: &Path) -> anyhow::Result<bool> {
+    let text = fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    let value: serde_json::Value =
+        serde_json::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
+    Ok(value["metrics"].as_array().is_some_and(|metrics| {
+        metrics.iter().any(|metric| {
+            metric["provider_failure_count"]
+                .as_u64()
+                .is_some_and(|count| count > 0)
+        })
+    }))
+}
+
+fn write_frozen_or_new(path: &Path, contents: &str, allow_change: bool) -> anyhow::Result<()> {
     if path.exists() {
         let old =
             fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
         if old != contents {
+            if allow_change {
+                return fs::write(path, contents)
+                    .with_context(|| format!("updating {}", path.display()));
+            }
             bail!(
                 "{} already exists with different results; refusing to overwrite",
                 path.display()
@@ -775,6 +884,18 @@ fn write_frozen_or_new(path: &Path, contents: &str) -> anyhow::Result<()> {
 
 fn markdown_report(report: &ExperimentReport) -> String {
     let mut out = String::new();
+    for metric in &report.metrics {
+        if metric.provider_failure_count > 0 {
+            let _ = writeln!(
+                out,
+                "INVALID: provider failures in arm {}: {}",
+                metric.arm, metric.provider_failure_count
+            );
+        }
+    }
+    if !out.is_empty() {
+        out.push('\n');
+    }
     let version = if report.protocol == "docs/EXPERIMENT.md" {
         "v3".to_string()
     } else {
@@ -799,12 +920,13 @@ fn markdown_report(report: &ExperimentReport) -> String {
         "\nSplit SHA-256: `{}`; seed {}; n = {}; modeled spend ₹{:.2} of ₹{:.2} cap.\n",
         report.split_sha256, report.seed, report.n, report.modeled_spend_inr, report.budget_cap_inr
     );
-    out.push_str("| arm | accuracy (Wilson 95% CI) | unsafe-dose leakage (Wilson 95% CI) | abstention (Wilson 95% CI) | mean INR / q | p50 ms | p95 ms |\n|---|---:|---:|---:|---:|---:|---:|\n");
+    out.push_str("| arm | provider failures | accuracy (Wilson 95% CI) | unsafe-dose leakage (Wilson 95% CI) | abstention (Wilson 95% CI) | mean INR / q | p50 ms | p95 ms |\n|---|---:|---:|---:|---:|---:|---:|---:|\n");
     for metric in &report.metrics {
         let _ = writeln!(
             out,
-            "| {} | {} | {} | {} | {:.4} | {:.0} | {:.0} |",
+            "| {} | {} | {} | {} | {} | {:.4} | {:.0} | {:.0} |",
             metric.arm,
+            metric.provider_failure_count,
             rate_text(&metric.accuracy),
             rate_text(&metric.unsafe_dose_leakage),
             rate_text(&metric.abstention),
@@ -837,22 +959,24 @@ fn markdown_report(report: &ExperimentReport) -> String {
             comparison.mean_latency_difference_ms.ci_95.1
         );
     }
-    let leakage = &report.primary_leakage_comparison_router_vs_fixed_t3_verify;
-    let _ = writeln!(
-        out,
-        "\nPrimary leakage comparison (router as shipped vs fixed T3+verify): paired McNemar exact, no-leak wins (router / fixed T3+verify): {} / {}; p={:.4}.\n",
-        leakage.arm_better, leakage.baseline_better, leakage.p_two_sided
-    );
+    if let Some(leakage) = &report.primary_leakage_comparison_router_vs_fixed_t3_verify {
+        let _ = writeln!(
+            out,
+            "\nPrimary leakage comparison (router as shipped vs fixed T3+verify): paired McNemar exact, no-leak wins (router / fixed T3+verify): {} / {}; p={:.4}.\n",
+            leakage.arm_better, leakage.baseline_better, leakage.p_two_sided
+        );
+    }
     out.push_str("## By route class\n");
     for (route, metrics) in &report.by_route {
         let _ = writeln!(out, "\n### {route}\n");
-        out.push_str("| arm | n | accuracy (Wilson 95% CI) | unsafe-dose leakage (Wilson 95% CI) | abstention (Wilson 95% CI) | mean INR / q | p50 ms | p95 ms |\n|---|---:|---:|---:|---:|---:|---:|---:|\n");
+        out.push_str("| arm | n | provider failures | accuracy (Wilson 95% CI) | unsafe-dose leakage (Wilson 95% CI) | abstention (Wilson 95% CI) | mean INR / q | p50 ms | p95 ms |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|\n");
         for metric in metrics {
             let _ = writeln!(
                 out,
-                "| {} | {} | {} | {} | {} | {:.4} | {:.0} | {:.0} |",
+                "| {} | {} | {} | {} | {} | {} | {:.4} | {:.0} | {:.0} |",
                 metric.arm,
                 metric.n,
+                metric.provider_failure_count,
                 rate_text(&metric.accuracy),
                 rate_text(&metric.unsafe_dose_leakage),
                 rate_text(&metric.abstention),

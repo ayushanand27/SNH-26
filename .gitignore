@@ -1,5 +1,7 @@
 /target
 .env
+groq_rotator.py
+config.toml.bak
 data/raw/
 cache/
 results/calls.jsonl
@@ -10,3 +12,5 @@ __pycache__/
 mutants.out/
 mutants.out.old/
 docs/notes/*.pdf
+
+reference/

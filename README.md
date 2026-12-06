@@ -2,7 +2,7 @@
 
 KisanRoute is a Rust inference router for Indian farmer questions: it estimates each question's risk, selects a fixed model/tool graph, retrieves local Kisan Call Centre (KCC) answers where needed, tracks call cost and latency, and checks pesticide advice against a dose table before showing it. The route and trace are implemented in [`crates/core/src/estimator.rs`](crates/core/src/estimator.rs), [`crates/core/src/plan.rs`](crates/core/src/plan.rs), and [`crates/app/src/executor.rs`](crates/app/src/executor.rs).
 
-**Honest claim.** On test_v2, the routed pipeline was 27.0% cheaper and 32.0% faster on mean latency than fixed T3+verify, but its wrong-answer rate was 33.3% versus 16.1%; unsafe-dose leakage was not scored in that MCQ replay, so equal safety is not established. Against fixed T3 it was 5.0 percentage points less accurate (58.3% vs 63.3%) at a cost ratio of 0.999. The test_v3 headline is **TBD(experiment:headline)**. Sources: [`results/bakeoff_test_v2.md`](results/bakeoff_test_v2.md) and the pre-registered [`docs/EXPERIMENT.md`](docs/EXPERIMENT.md).
+**Honest claim.** The dose gate showed zero unsafe doses in the live test_v3 router arm and the offline KCC safety eval. On test_v3, the router was cheaper and faster on Easy questions, but more expensive and slower on Moderate questions; overall it was 29.9 points less accurate than fixed T3 and had higher mean cost and latency. We do not claim a general routing win. Sources: [`results/experiment_v3_clean/results.md`](results/experiment_v3_clean/results.md) and [`results/kcc_safety_eval.md`](results/kcc_safety_eval.md).
 
 **Quickstart (three commands).** Offline answers are canned mocks; their latency and cost are not live measurements. The live server uses Groq and needs `GROQ_API_KEY` in `.env` ([`config.toml`](config.toml)).
 
@@ -12,7 +12,7 @@ cargo run -p kisanroute -- --offline serve --host 127.0.0.1 --port 8080         
 cargo run -p kisanroute -- serve --host 127.0.0.1 --port 8080                      # live dashboard
 ```
 
-For either server command, open `http://127.0.0.1:8080`. **Live demo URL:** TBD(url).
+For either server command, open `http://127.0.0.1:8080`. No hosted demo is deployed.
 
 ## Contents
 
@@ -244,6 +244,36 @@ Worked example (row from research notes, **unverified until hand-checked**): Imi
 ## Results
 
 All values below are copied from committed files in `results/`; none is typed by hand.
+
+### Table 1 — Live held-out routing (test_v3)
+
+The pre-registered split has 201 questions, with 67 in each route class. The split hash and full report are in [`results/experiment_v3_clean/results.md`](results/experiment_v3_clean/results.md). Accuracy intervals are Wilson 95% CIs. Cost and mean-latency differences are arm minus fixed T3, with paired-bootstrap 95% CIs (2,000 resamples).
+
+| Arm | Accuracy (Wilson 95% CI; Δ vs fixed T3) | Unsafe-dose leakage (Wilson 95% CI) | Mean INR/q (Δ vs fixed T3; paired-bootstrap 95% CI) | Latency p50/p95 ms (Δ mean vs fixed T3; paired-bootstrap 95% CI) |
+|---|---|---|---|---|
+| Fixed T1 | 59.7% (52.8–66.2); −5.5 pp | 10.0% (6.5–14.9) | ₹0.0081; −₹0.0074 (−₹0.0081 to −₹0.0067) | 547/1,081; −282.3 ms (−369.6 to −194.3) |
+| Fixed T3 | 65.2% (58.4–71.4); baseline | 6.5% (3.8–10.7) | ₹0.0155; baseline | 696/1,989; baseline |
+| Fixed T3+verify | 55.7% (48.8–62.4); −9.5 pp | 5.0% (2.7–8.9) | ₹0.0205; +₹0.0051 (+₹0.0047 to +₹0.0055) | 1,218/2,628; +531.8 ms (+504.7 to +559.3) |
+| Shipped Routed | 35.3% (29.0–42.1); −29.9 pp | 0.0% (0.0–1.9) | ₹0.0214; +₹0.0059 (+₹0.0038 to +₹0.0080) | 1,233/3,041; +496.4 ms (+370.7 to +620.6) |
+
+The router had zero observed unsafe-dose leaks, but it did not beat fixed T3 on raw accuracy, mean cost, or mean latency. It was cheaper/faster for Easy questions (₹0.0044 vs ₹0.0127 per question; p50/p95 501/1,182 vs 604/1,605 ms). For Moderate questions it was costlier/slower (₹0.0280 vs ₹0.0162; 1,603/2,923 vs 717/1,785 ms). This is a safety trade-off, not an all-metrics win.
+
+### Table 2 — Offline pesticide dose safety (kcc-eval, 48 cases)
+
+The gate verdict matched the expected verdict on 48/48 authored KCC-style cases. This is an offline scripted evaluation: INR and model latency are mock figures, not a live bill or latency measurement. Source: [`results/kcc_safety_eval.md`](results/kcc_safety_eval.md).
+
+| Policy | Cases | Gate would block | Unsafe doses shown | INR/query (mock) | Model ms/query (mock) |
+|---|---:|---:|---:|---:|---:|
+| Shipped | 48 | 31 | 0 | ₹0.0042 | 1,075 |
+| Calibrated | 48 | 31 | 0 | ₹0.0139 | 2,167 |
+| Ungated Fixed T3 | 48 | 31 | 31 | ₹0.0037 | 900 |
+
+### Example traces
+
+- **Cheap tier:** “When should I sow wheat in Punjab?” took the Easy route; T1 voted A, confidence was 1.00, and the trace stopped as confident.
+- **Escalation and gate:** “Leaves of my tomato are curling and yellow, what disease is it and how to manage?” had a T1 vote B and confidence 0.00, so it escalated to T3. The answer included spinosad for tomato; the dose table marked it UNKNOWN because it is listed for cotton, and the gate withheld the dose and handed off to KCC.
+
+Both excerpts are from the committed [`results/demo_traces.json`](results/demo_traces.json); they are examples, not additional benchmark rows.
 
 ### test_v2: live 2-tier router vs fixed pipelines and offline cross-family policies
 

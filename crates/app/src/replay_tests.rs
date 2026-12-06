@@ -225,6 +225,51 @@ async fn failing_calls_are_counted_not_written_and_the_run_stops() {
     assert!(!out.exists() || std::fs::read_to_string(&out).unwrap().is_empty());
 }
 
+#[tokio::test]
+async fn rate_limited_question_is_provider_failure_and_resume_retries_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let split = frozen_split(dir.path(), &["q1"]);
+    let out = dir.path().join("out.jsonl");
+    let (mut ctx, _) = ctx_with_counter();
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let scripted_attempts = Arc::clone(&attempts);
+    ctx.backend = Backend::with_mock(MockClient::from_fn(move |_| {
+        if scripted_attempts.fetch_add(1, Ordering::SeqCst) == 0 {
+            Err(kisanroute_llm::LlmError::RateLimited {
+                model: "m".into(),
+                attempts: 4,
+                retry_after: None,
+            })
+        } else {
+            Ok(ChatResponse {
+                content: "Answer: A".into(),
+                tokens_in: 1,
+                tokens_out: 1,
+                tokens_reasoning: None,
+                ms: 1.0,
+                cached: false,
+            })
+        }
+    }));
+
+    let failed = replay(&ctx, None, &split, &out, &[], opts()).await.unwrap();
+    assert_eq!(failed.provider_failures, 1);
+    assert!(failed.provider_failure_ids.contains("q1"));
+    assert_eq!(failed.written, 0);
+    assert!(!out.exists());
+
+    let retry = replay(&ctx, None, &split, &out, &[], opts()).await.unwrap();
+    assert_eq!(retry.provider_failures, 0);
+    assert_eq!(retry.written, 1);
+    assert_eq!(attempts.load(Ordering::SeqCst), 4);
+    assert_eq!(
+        kisanroute_core::data::read_jsonl::<ReplayRow>(&out)
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
 #[test]
 fn token_wait_worked_example() {
     assert_eq!(token_wait(1_600, 8_000), Duration::from_secs(12));

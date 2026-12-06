@@ -1,8 +1,12 @@
 # Azure Container Apps (optional)
 
-The jury demo should run on `localhost`. Publish a public URL only if you
-also set `KISANROUTE_API_TOKEN`: without it, anyone who finds the URL can
-spend the Groq key, and the only limit is 4 asks in flight.
+The jury demo should run on `localhost`. The submitted deployment runs in
+**open mode** (no `KISANROUTE_API_TOKEN`) because judges review a recorded
+video and the owner monitors spend. Open mode means anyone who finds the URL
+can spend the Groq/DeepSeek keys; the limits are the per-question rupee
+budget, 4 asks in flight and the per-IP rate limit. It is not a secured
+deployment. To gate it again: `az containerapp update -n kisanroute -g
+snh26-kisanroute --set-env-vars "KISANROUTE_API_TOKEN=secretref:api-token"`.
 
 ## What the container runs
 

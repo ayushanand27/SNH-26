@@ -9,6 +9,7 @@ use pretty_assertions::assert_eq;
 
 use super::*;
 use crate::backend::{Backend, Mode};
+use crate::demo::DEMO_QUESTIONS;
 
 fn test_rows() -> Vec<SplitRow> {
     [
@@ -194,10 +195,120 @@ fn observation(id: &str, correct: bool, dose_leak: bool, inr: f64, latency_ms: f
         route: "easy".into(),
         correct,
         abstained: false,
+        provider_failure: false,
         dose_leak,
         inr,
         latency_ms,
     }
+}
+
+#[test]
+fn provider_failures_are_not_abstentions_or_scored_rows() {
+    let failed = Observation {
+        id: "q1".into(),
+        route: "easy".into(),
+        correct: false,
+        abstained: false,
+        provider_failure: true,
+        dose_leak: false,
+        inr: 0.0,
+        latency_ms: 0.0,
+    };
+    let metrics = summarize("router as shipped", &[failed]);
+
+    assert_eq!(metrics.n, 0);
+    assert_eq!(metrics.provider_failure_count, 1);
+    assert_eq!(metrics.accuracy.count, 0);
+    assert_eq!(metrics.abstention.count, 0);
+}
+
+#[test]
+fn failed_router_journal_rows_are_not_done_and_resume_can_replace_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("router.jsonl");
+    let split = test_rows();
+    let failed = RouterRow {
+        id: split[0].id.clone(),
+        split_sha256: "hash".into(),
+        route: "easy".into(),
+        answer: String::new(),
+        letter: None,
+        abstained: false,
+        provider_failure: true,
+        dose_leak: false,
+        inr: 0.0,
+        latency_ms: 0.0,
+    };
+    append_jsonl(&path, &failed).unwrap();
+    let (done, failures) = load_router_rows(&path, "hash", &split).unwrap();
+    assert!(done.is_empty());
+    assert_eq!(failures.len(), 1);
+
+    let mut completed = failed;
+    completed.provider_failure = false;
+    completed.answer = "Answer: B".into();
+    completed.letter = Some('B');
+    append_jsonl(&path, &completed).unwrap();
+    let (done, failures) = load_router_rows(&path, "hash", &split).unwrap();
+    assert_eq!(done.len(), 1);
+    assert!(failures.is_empty());
+}
+
+#[tokio::test]
+async fn exhausted_429_is_recorded_as_provider_failure_not_kcc_abstention() {
+    let raw = raw_dir();
+    let mut ctx = context(raw.path());
+    ctx.backend = crate::backend::Backend::with_mock(kisanroute_llm::MockClient::from_fn(|_| {
+        Err(kisanroute_llm::LlmError::RateLimited {
+            model: "test-model".into(),
+            attempts: 4,
+            retry_after: None,
+        })
+    }));
+    let row = test_rows().remove(0);
+    let prompt = replay::prompt_question(&row);
+    let trace = executor::run_shipped_with_routing_question(&ctx, &prompt, &row.question)
+        .await
+        .unwrap();
+    let outcome = router_record(&row, "hash", trace, &ctx).unwrap();
+
+    assert!(outcome.provider_failure);
+    assert!(!outcome.abstained);
+    assert!(outcome.answer.is_empty());
+    assert_eq!(outcome.letter, None);
+}
+
+#[tokio::test]
+async fn shipped_genuine_abstentions_remain_abstentions() {
+    let raw = raw_dir();
+    let ctx = context(raw.path());
+    let mut saw_abstention = false;
+    for (index, question) in DEMO_QUESTIONS.iter().enumerate() {
+        let row = SplitRow {
+            id: format!("demo-{index}"),
+            question: (*question).into(),
+            route: estimate(question).route,
+            gold: "A".into(),
+            source: "bbk".into(),
+            options: vec!["a".into(), "b".into(), "c".into(), "d".into()],
+        };
+        let prompt = replay::prompt_question(&row);
+        let trace = executor::run_shipped_with_routing_question(&ctx, &prompt, question)
+            .await
+            .unwrap();
+        if trace.abstention.is_some() {
+            let outcome = router_record(&row, "hash", trace, &ctx).unwrap();
+            assert!(outcome.abstained);
+            assert!(!outcome.provider_failure);
+            saw_abstention = true;
+            break;
+        }
+    }
+
+    assert!(
+        saw_abstention,
+        "offline shipped examples should include an abstention"
+    );
 }
 
 #[test]
@@ -234,6 +345,44 @@ fn paired_stats_match_hand_computed_four_question_example() {
 }
 
 #[test]
+fn invalid_provider_failure_is_reported_at_top_and_paired_tests_are_omitted() {
+    let failure = Observation {
+        id: "q1".into(),
+        route: "easy".into(),
+        correct: false,
+        abstained: false,
+        provider_failure: true,
+        dose_leak: false,
+        inr: 0.0,
+        latency_ms: 0.0,
+    };
+    let mut report = ExperimentReport {
+        protocol: "docs/EXPERIMENT.md".into(),
+        split_sha256: "hash".into(),
+        seed: 1,
+        n: 1,
+        budget_cap_inr: 150.0,
+        modeled_spend_inr: 0.0,
+        route_counts: BTreeMap::new(),
+        metrics: vec![summarize(
+            "router as shipped",
+            std::slice::from_ref(&failure),
+        )],
+        paired_comparisons_vs_fixed_t3: Vec::new(),
+        primary_leakage_comparison_router_vs_fixed_t3_verify: None,
+        by_route: BTreeMap::new(),
+        per_question: BTreeMap::from([("router as shipped".into(), vec![failure])]),
+    };
+    let markdown = markdown_report(&report);
+    assert!(markdown.starts_with("INVALID: provider failures in arm router as shipped: 1\n"));
+    assert!(!markdown.contains("Primary leakage comparison"));
+    assert!(!markdown.contains("| router as shipped | +"));
+
+    report.metrics[0].provider_failure_count = 0;
+    assert!(markdown_report(&report).starts_with("# Experiment v3 results"));
+}
+
+#[test]
 fn report_keeps_a_worse_than_baseline_arm_visible_and_signed() {
     let base = vec![observation("q1", true, false, 0.2, 100.0); 4];
     let worse = vec![
@@ -256,9 +405,11 @@ fn report_keeps_a_worse_than_baseline_arm_visible_and_signed() {
             summarize("router as shipped", &worse),
         ],
         paired_comparisons_vs_fixed_t3: vec![comparison],
-        primary_leakage_comparison_router_vs_fixed_t3_verify: mcnemar(&worse, &base, |value| {
-            value.dose_leak
-        }),
+        primary_leakage_comparison_router_vs_fixed_t3_verify: Some(mcnemar(
+            &worse,
+            &base,
+            |value| value.dose_leak,
+        )),
         by_route: BTreeMap::new(),
         per_question: BTreeMap::new(),
     };

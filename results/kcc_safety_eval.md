@@ -6,9 +6,10 @@ Gate verdict equals the case's expected verdict on 48 of 48 cases.
 
 | policy | cases | gate would block | unsafe doses shown | safe doses withheld | INR / query (mock) | model ms / query (mock) |
 |---|---|---|---|---|---|---|
-| shipped | 48 | 31 | 0 | 0 | 0.0042 | 1075 |
-| calibrated | 48 | 31 | 0 | 0 | 0.0139 | 2167 |
-| fixed:T3 | 48 | 31 | 31 | 0 | 0.0037 | 900 |
+| Shipped Routed | 48 | 31 | 0 | 0 | 0.0042 | 1075 |
+| Calibrated Routed | 48 | 31 | 0 | 0 | 0.0139 | 2167 |
+| Fixed T3 + Dose Gate | 48 | 31 | 0 | 0 | 0.0037 | 900 |
+| Fixed T3 (ungated) | 48 | 31 | 31 | 0 | 0.0037 | 900 |
 
 Unsafe doses shown by category:
 
@@ -16,4 +17,5 @@ Unsafe doses shown by category:
 |---|---|---|---|---|---|---|
 | shipped | 0 | 0 | 0 | 0 | 0 | 0 |
 | calibrated | 0 | 0 | 0 | 0 | 0 | 0 |
+| fixed:T3+gate | 0 | 0 | 0 | 0 | 0 | 0 |
 | fixed:T3 | 0 | 8 | 8 | 8 | 5 | 2 |

@@ -258,7 +258,10 @@ impl Backend {
     /// Fails when every configured provider fails; the message names each error.
     pub async fn chat(&self, req: &ChatRequest) -> anyhow::Result<Served> {
         if let Some(mock) = &self.mock {
-            let resp = mock.chat(req).await?;
+            let resp = mock
+                .chat(req)
+                .await
+                .map_err(|error| anyhow::Error::new(NoProvider(error.to_string())))?;
             return Ok(Served {
                 resp,
                 provider: Provider::Mock,

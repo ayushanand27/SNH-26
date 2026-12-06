@@ -5,6 +5,4 @@ data/splits/*.sha256 -text
 
 *.toml text eol=lf
 *.md text eol=lf
-
-*.toml text eol=lf
-*.md text eol=lf
+*.rs text eol=lf

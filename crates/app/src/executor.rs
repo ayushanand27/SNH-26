@@ -201,6 +201,8 @@ pub struct Trace {
     pub output_issues: Vec<String>,
     /// Set when the system showed the abstain message instead of the answer.
     pub abstention: Option<Abstention>,
+    /// Set when every configured provider failed; this is not a user abstention.
+    pub provider_failure: bool,
     /// Sum of step costs in rupees.
     pub total_inr: f64,
     /// The hard per-question limit in rupees this run was held to; `None`
@@ -947,7 +949,7 @@ async fn route_after(
     let res = match walk {
         Err(e) if e.downcast_ref::<NoProvider>().is_some() => {
             tracing::warn!(error = %e, "no model reachable; showing the KCC message");
-            Ok(finish(
+            let mut trace = finish(
                 &text,
                 "routed".into(),
                 est,
@@ -960,7 +962,9 @@ async fn route_after(
                 "no model reachable".into(),
                 Vec::new(),
                 started,
-            ))
+            );
+            trace.provider_failure = true;
+            Ok(trace)
         }
         other => other,
     };
@@ -999,7 +1003,7 @@ fn kcc_if_no_provider(
     match res {
         Err(e) if e.downcast_ref::<NoProvider>().is_some() => {
             tracing::warn!(error = %e, policy, "no model reachable; showing the KCC message");
-            Ok(finish(
+            let mut trace = finish(
                 question,
                 policy.to_string(),
                 est,
@@ -1012,7 +1016,9 @@ fn kcc_if_no_provider(
                 "no model reachable".into(),
                 Vec::new(),
                 started,
-            ))
+            );
+            trace.provider_failure = true;
+            Ok(trace)
         }
         other => other,
     }
@@ -1732,6 +1738,7 @@ fn finish(
         input_refused: None,
         output_issues: Vec::new(),
         abstention: None,
+        provider_failure: false,
         total_inr,
         budget_limit_inr: None,
         // Steps run one after another, so their sum is the latency. Summing

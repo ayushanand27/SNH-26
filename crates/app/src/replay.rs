@@ -133,6 +133,10 @@ pub struct ReplaySummary {
     pub written: usize,
     /// Questions whose calls failed (not written; a resume retries them).
     pub failed: usize,
+    /// Failed model-provider calls, after client retries, not abstentions.
+    pub provider_failures: usize,
+    /// Question ids whose final model attempt failed during this invocation.
+    pub provider_failure_ids: HashSet<String>,
     /// True if the run stopped early after repeated failures.
     pub stopped_early: bool,
     /// True when another call would exceed the configured total budget.
@@ -149,6 +153,20 @@ struct ReplayBudgetExceeded {
     next_worst_inr: f64,
     limit_inr: f64,
 }
+
+#[derive(Debug)]
+struct ReplayProviderFailure {
+    role: String,
+    message: String,
+}
+
+impl fmt::Display for ReplayProviderFailure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "provider failed for {}: {}", self.role, self.message)
+    }
+}
+
+impl std::error::Error for ReplayProviderFailure {}
 
 impl fmt::Display for ReplayBudgetExceeded {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -335,18 +353,29 @@ async fn record_call(
     let req = ChatRequest::new(t.model.clone(), spec.messages, spec.max_tokens, 0.0)
         .with_reasoning_effort(REASONING_EFFORT);
     budget.admit(ctx, &t.model, req.prompt_bytes(), spec.max_tokens)?;
-    let served = ctx.backend.chat(&req).await?;
+    let served = ctx
+        .backend
+        .chat(&req)
+        .await
+        .map_err(|error| ReplayProviderFailure {
+            role: spec.role.to_string(),
+            message: error.to_string(),
+        })?;
     let provider = match served.provider {
         Provider::Groq => "groq",
         Provider::DeepSeek => "deepseek",
         Provider::OpenAi => "openai",
         Provider::Mock => "mock",
-        Provider::Ollama => bail!(
-            "{} was answered by the Ollama fallback ({}), not {}; not recorded",
-            spec.tier,
-            served.model,
-            t.model
-        ),
+        Provider::Ollama => {
+            return Err(ReplayProviderFailure {
+                role: spec.role.to_string(),
+                message: format!(
+                    "{} was answered by the Ollama fallback, not {}",
+                    served.model, t.model
+                ),
+            }
+            .into());
+        }
     };
     let r = served.resp;
     let usd = cost_usd(&ctx.settings, &served.model, r.tokens_in, r.tokens_out)?;
@@ -604,6 +633,10 @@ pub async fn replay(
                 if e.downcast_ref::<ReplayBudgetExceeded>().is_some() {
                     summary.budget_stopped = true;
                     break;
+                }
+                if e.downcast_ref::<ReplayProviderFailure>().is_some() {
+                    summary.provider_failures += 1;
+                    summary.provider_failure_ids.insert(row.id.clone());
                 }
                 summary.failed += 1;
                 in_a_row += 1;
