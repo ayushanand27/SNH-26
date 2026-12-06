@@ -23,7 +23,7 @@ is the "why".
 | D15 | `MockClient::farmer_demo` for offline runs | Tests and the demo work with no key and no network | Recorded HTTP fixtures only |
 | D16 | Eval by policy replay (Always-T1, Always-T3, Cascade, Oracle, Routed) with bootstrap CI and ECE | The problem asks for measurable improvement over a fixed pipeline; replay on cached answers compares all policies on the same data at no extra cost | Separate live runs per policy: 5x the calls |
 | D17 | `thiserror` in libraries, `anyhow` in the binary; no `unwrap`/`expect` outside tests | Industry practice (codex-rs style); errors carry context instead of panicking | `unwrap` everywhere |
-| D18 | Keys held in `secrecy::SecretString`, read from `.env`, never logged | Security rule in CLAUDE.md | Plain `String` keys |
+| D18 | Keys held in `secrecy::SecretString`, read from `.env`, never logged | Security rule in AGENTS.md | Plain `String` keys |
 | D19 | Config in TOML with `deny_unknown_fields` | A typo in a threshold fails loudly at start-up | Silent defaults |
 | D20 | Zero spend by default | Ayush's instruction; fallback (Groq Developer plan, about $0.84 for the full eval) needs his approval first | Paid tier from the start |
 | D21 | Escalation ladder is T1 → T3 → KCC: a low judge vote re-answers once on T3, a second judge call rechecks it, and a failed recheck abstains to the Kisan Call Centre | Escalation must start cheap and end somewhere safe; an escalated answer nobody checked was the gap. The recheck costs one T1 call and only on the escalation path | Trusting the T3 answer unchecked; a second escalation (unbounded spend) |

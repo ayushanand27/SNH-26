@@ -1,4 +1,4 @@
-//! Edge cases for the pure-logic crate (CLAUDE.md rule 5): empty, huge,
+//! Edge cases for the pure-logic crate (AGENTS.md rule 5): empty, huge,
 //! malformed and odd-script input into every public entry point.
 //!
 //! Every test here goes through the public API only. A test that shows a

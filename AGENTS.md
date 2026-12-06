@@ -2,7 +2,7 @@
 
 ## Project
 
-KisanRoute, SNH'26 problem statement SNH-AI-02 NeuroRoute. Rust workspace: `crates/core` (pure logic, no network, no async), `crates/llm` (provider clients, cache, limiter, breaker), `crates/app` (binary `kisanroute`: CLI, executor, server, bakeoff, tune). Read [PROJECT_STATUS.md](PROJECT_STATUS.md) and [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md) first.
+KisanRoute, SNH'26 problem statement SNH-AI-02 NeuroRoute. Rust workspace: `crates/core` (pure logic, no network, no async), `crates/llm` (provider clients, cache, limiter, breaker), `crates/app` (binary `kisanroute`: CLI, executor, server, bakeoff, tune). Read [docs/JUDGES.md](docs/JUDGES.md) and [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md) first.
 
 ## Hard rules
 

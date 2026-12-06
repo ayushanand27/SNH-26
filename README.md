@@ -1,5 +1,11 @@
 # KisanRoute
 
+[![CI](https://github.com/ayushanand27/SNH-26/actions/workflows/ci.yml/badge.svg)](https://github.com/ayushanand27/SNH-26/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Rust](https://img.shields.io/badge/rust-1.97-orange.svg)
+
+SpectoV National Hackathon SNH'26 · problem SNH-AI-02 *NeuroRoute* · team lead Ayush Anand (MUJ).
+
 KisanRoute is a Rust inference router for Indian farmer questions: it estimates each question's risk, selects a fixed model/tool graph, retrieves local Kisan Call Centre (KCC) answers where needed, tracks call cost and latency, and checks pesticide advice against a dose table before showing it. The route and trace are implemented in [`crates/core/src/estimator.rs`](crates/core/src/estimator.rs), [`crates/core/src/plan.rs`](crates/core/src/plan.rs), and [`crates/app/src/executor.rs`](crates/app/src/executor.rs).
 
 **Honest claim.** The dose gate showed zero unsafe doses in the live test_v3 router arm and the offline KCC safety eval. On test_v3, the router was cheaper and faster on Easy questions, but more expensive and slower on Moderate questions; overall it was 29.9 points less accurate than fixed T3 and had higher mean cost and latency. We do not claim a general routing win. Sources: [`results/experiment_v3_clean/results.md`](results/experiment_v3_clean/results.md) and [`results/kcc_safety_eval.md`](results/kcc_safety_eval.md).
@@ -468,6 +474,8 @@ Code licence: MIT (see `Cargo.toml`).
 
 ## Further docs
 
+Full index with one line per file: [docs/README.md](docs/README.md).
+
 | Doc | What it holds |
 |-----|---------------|
 | [docs/PROBLEM.md](docs/PROBLEM.md) | The hackathon problem statement (source of truth) |
@@ -483,7 +491,6 @@ Code licence: MIT (see `Cargo.toml`).
 | [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | Five-minute video shot list with live/mock labels |
 | [docs/CODING_STANDARDS.md](docs/CODING_STANDARDS.md) | Rules this repo follows |
 | [docs/PLAN.md](docs/PLAN.md) | Day-by-day plan, cut list, open decisions |
-| [docs/CRITIQUE_PROMPT.md](docs/CRITIQUE_PROMPT.md) | Prompt for outside LLM critiques |
 | [docs/FARMER_INTERVIEW.md](docs/FARMER_INTERVIEW.md) | Short interview guide for farmers |
 | [CHANGELOG.md](CHANGELOG.md) | Unreleased project capabilities and changes |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Setup, checks, safety rules, and dose-row verification |

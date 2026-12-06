@@ -10,8 +10,8 @@ Submission deadline: **6 Dec 2026**. Target: submit on the morning of 6 Dec, not
 - Accept BhashaBench-Krishi terms on Hugging Face; run `python scripts/download.py`
 - Check real column names and row counts; set `McqFields::default()` to match
 - `data.rs`: normalise, stratified split, sha256 of the frozen test file
-- Docs skeleton: README, CALCULATIONS, FAILURES, ARCHITECTURE, PLAN, CRITIQUE_PROMPT
-- Send `docs/CRITIQUE_PROMPT.md` to ChatGPT, Gemini, DeepSeek and Grok
+- Docs skeleton: README, CALCULATIONS, FAILURES, ARCHITECTURE, PLAN
+- Ask outside reviewers (other LLMs) for a harsh critique of the docs and results
 
 ### Day 2, Tue 2 Dec: models and retrieval
 - `kisanroute-llm`: Groq client, cache, rate limiter, mock

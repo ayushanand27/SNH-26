@@ -4,7 +4,7 @@ Each official requirement ([docs/PS_NEUROROUTE.md](docs/PS_NEUROROUTE.md)) mappe
 Basis: `HEAD` at `81f345c` (3 Dec 2026), with the current working-tree state.
 The dose table has 12 owner-verified rows against the CIB&RC MUP dated 30.09.2026; all other rows fail closed.
 
-`cargo test --workspace`: 860 passed, 0 failed, 0 ignored (3 Dec 2026; current workspace).
+`cargo nextest run --workspace`: 891 passed, 0 failed (6 Dec 2026, run on the maintainer's PC; `cargo fmt` and `cargo clippy -D warnings` clean).
 
 Status: **met** = code + passing test + evidence (verified); **partial** = works but limited or unmeasured (partially verified); **gap** = not met; **blocked** = needs the user's PC (internet/keys).
 

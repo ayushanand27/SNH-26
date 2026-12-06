@@ -772,7 +772,11 @@ pub async fn fill_extra(
                 rewrite_rows(out, &done)?;
                 summary.written += 1;
                 in_a_row = 0;
-                eprintln!("{}/{} {id}", summary.skipped + summary.written, summary.total);
+                eprintln!(
+                    "{}/{} {id}",
+                    summary.skipped + summary.written,
+                    summary.total
+                );
             }
             Some(e) => {
                 if e.downcast_ref::<ReplayBudgetExceeded>().is_some() {

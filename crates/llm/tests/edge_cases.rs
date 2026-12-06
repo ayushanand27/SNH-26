@@ -1,4 +1,4 @@
-//! Edge cases for the model clients (CLAUDE.md rule 5): concurrent access to
+//! Edge cases for the model clients (AGENTS.md rule 5): concurrent access to
 //! the cache and the limiter, timeouts, dropped connections, huge and garbled
 //! bodies, and 429s without `Retry-After`.
 //!
