@@ -2,7 +2,7 @@
 
 **What this is:** an AI-assisted comparison of the eight priority rows in `data/dose_table.csv` against the official CIB&RC list. It is evidence for a person to check, not a verification. Under D31 only a person sets `checked=yes`.
 
-**Status after human review (3 Dec 2026).** The three mismatched rice rows were corrected to the MUP values (PR #9). The project owner reviewed the MUP labels and set `checked=yes` on exactly **12 rows**, which are the only rows the shipped gate uses (`safety::verified_only`):
+**Status after human review (3 Dec 2026).** The three mismatched rice rows were corrected to the MUP values (PR #9). The project owner reviewed the MUP labels and set `checked=yes` on exactly **12 rows** at that time (40 of 44 by 6 Dec 2026, see the update at the end of this file); `checked=yes` rows are the only rows the shipped gate uses (`safety::verified_only`):
 
 | Row | Page | checked |
 |---|---|---|
@@ -158,6 +158,8 @@ Another assistant's secondary table said thiamethoxam 25% WG had no cotton
 or okra row in the 2026 list. That is wrong for this PDF: both are on page 52.
 
 ## Second pass: the remaining 21 rows (6 Dec 2026)
+
+**Historical (second pass, before the fix).** The 'table' column below is the table as it stood then. The dimethoate cotton waiting days were corrected to 24 d afterwards and that row is now checked; lambda-cyhalothrin cotton, spinosad cotton and the two chlorpyrifos rice rows stay unchecked. See the update at the end of this file.
 
 **Source:** the same CIB&RC "Major Uses of Pesticides (Insecticides)" PDF, as on 30.09.2026 (page numbers are PDF page numbers). **Method:** the PDF text was extracted with `pdftotext -layout`, and each remaining row of `data/dose_table.csv` was compared with the MUP row for the same chemical, formulation, crop and pest on dose, spray water volume and waiting days. This is a comparison for the owner to confirm; nothing here changes `checked`, and `data/dose_table.csv` is unchanged.
 

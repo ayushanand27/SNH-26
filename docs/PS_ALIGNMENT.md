@@ -58,8 +58,10 @@ Third-party technologies, APIs, models, datasets and services actually used or c
 
 | Item | How it is used | Where |
 |------|----------------|-------|
-| `openai/gpt-oss-20b` via Groq API | T1: first answer, HighRisk verifier | `config.toml`, `crates/llm/src/groq.rs` |
-| `openai/gpt-oss-120b` via Groq API | T3: stronger answer, escalation step | `config.toml`, `crates/llm/src/groq.rs` |
+| `deepseek/deepseek-v4.1-flash` via Velona | T1: Easy and Moderate first answer | `config.live.toml`, `crates/llm/src/openai_compat.rs` |
+| `google/gemini-3.8-flash` via Velona | T2: escalation step and HighRisk verifier | `config.live.toml` |
+| `moonshotai/kimi-k3.1-pro` via Velona | T3: HighRisk answer, last escalation step | `config.live.toml` |
+| `openai/gpt-oss-20b` and `gpt-oss-120b` via Groq | Frozen reference ladder for offline tests and the v1 to v4 replays only | `config.toml` |
 | Ollama (local server, default model `gpt-oss:20b`) | Fallback when Groq fails, or `--ollama` | `crates/app/src/backend.rs` |
 | Google Gemini API | Client code for query embeddings (`crates/llm/src/gemini.rs`); `GEMINI_API_KEY` is a required key, but the app does not route answers to Gemini on main | `crates/llm/src/gemini.rs`, `crates/core/src/config.rs` |
 | DeepSeek `deepseek-v4-pro`, directly or through the Velona gateway (`velona.in`) | Opt-in T3, commented out in `config.toml`; branch `deepseek-client` only | `docs/DECISIONS.md` D31, D32 on that branch |
@@ -72,7 +74,7 @@ Third-party technologies, APIs, models, datasets and services actually used or c
 |------|-----|-------|
 | BhashaBench-Krishi (`bharatgenai/BhashaBench-Krishi`, BharatGen) | MCQ questions in the frozen splits | CC BY 4.0, gated on Hugging Face |
 | Kisan Call Centre Q&A (`mr-oogway/kccdata` on Hugging Face) | Retrieval corpus, frozen-split free-form rows, demo questions | See the dataset card; data originates from the Government of India |
-| CIB&RC "Major Uses of Pesticides (Insecticides)" (as on 30.09.2025) and PPQS bio-insecticides list | Dose table `data/dose_table.csv` | Government publications, "for guidance, not legal purposes" |
+| CIB&RC "Major Uses of Pesticides (Insecticides)" (as on 30.09.2026) and PPQS bio-insecticides list | Dose table `data/dose_table.csv` | Government publications, "for guidance, not legal purposes" |
 | Wise mid-market USD/INR rate (1 Dec 2026) | Rupee conversion in `config.toml` | Public rate |
 
 **Services and tools**
@@ -95,19 +97,19 @@ Each item of [SNH26_PPT_FORMAT.md](SNH26_PPT_FORMAT.md) against what the repo ca
 | 02 Problem statement, mapped challenge | NeuroRoute summary | `docs/PS_NEUROROUTE.md`, `docs/PROBLEM.md` | none |
 | 02 Target users, why it matters | Indian farmers asking crop and pesticide questions; a wrong dose can harm crop or person | `README.md` "Why farmers" | farmer interview results (`docs/FARMER_INTERVIEW.md` is a guide only) |
 | 03 Architecture diagram | Mermaid flowchart | `README.md` "Architecture", `docs/ARCHITECTURE.md` | exported image for the slide; diagram still shows the old Easy self-check |
-| 03 Key technologies | Rust workspace (axum, tokio), Groq API, BM25, Ollama fallback | `Cargo.toml`, `config.toml`, `crates/` | none |
+| 03 Key technologies | Rust workspace (axum, tokio), Velona API (3 tiers), Groq (voice and photo), BM25, Ollama fallback | `Cargo.toml`, `config.toml`, `crates/` | none |
 | 03 What was built during the hackathon | full commit history from 1 Dec 2026 | `git log` | a short written list |
 | 04 AI approach | GenAI with RAG (BM25 over KCC answers), cross-model verification, rule-based guardrails, routing; no CV, speech or multimodal | `crates/core/src/plan.rs`, `bm25.rs`, `guard.rs` | none |
 | 04 AI-powered components | T1 and T3 LLM tiers, verifier, evidence check, dose gate | sections 1 to 3 above | none |
 | 05 Expected impact, differentiators | dose gate that escalation cannot override; per-node rupee ledger | `docs/DOSE_GATE.md`, `README.md` "Limitations and honesty" | measured safety-slice audit |
 | 05 Demo flow | `demo` runs one easy, one moderate, one high-risk question against fixed pipelines | `cargo run -p kisanroute -- demo`, `results/demo_traces.json` | a scripted jury walkthrough; hosted demo |
-| Models used, provider | `openai/gpt-oss-20b` (T1), `openai/gpt-oss-120b` (T3) on Groq; optional local Ollama | `config.toml`, `crates/app/src/backend.rs` | none |
+| Models used, provider | `deepseek-v4.1-flash` (T1), `gemini-3.8-flash` (T2), `kimi-k3.1-pro` (T3) via Velona; Groq for voice and photo; optional local Ollama | `config.live.toml`, `crates/app/src/backend.rs` | none |
 | Datasets | BhashaBench-Krishi, KCC Q&A, CIB&RC label list | section 5 above | none |
 | Fine-tuning details | none: no model is fine-tuned | repo | state "none" on the slide |
 | Training time | none: no training | repo | state "none" on the slide |
 | Token usage, 2 to 3 scenarios | see "Recorded token usage and latency" below | `results/demo_traces.json`, `results/replay_dev_v1.jsonl` (local main) | test-split figures; demo traces predate the current Easy and Moderate graphs |
 | End-to-end latency | sum of recorded step times per question, below | same | test-split p50 / p95 per route; router decision time |
-| GPU, VRAM / memory | no GPU used: all inference is through hosted APIs (Groq). The optional Ollama fallback runs on the user's machine and is not measured | `crates/app/src/backend.rs` | RAM use of the binary, if wanted |
+| GPU, VRAM / memory | no GPU used: all inference is through hosted APIs (Velona, Groq). The optional Ollama fallback runs on the user's machine and is not measured | `crates/app/src/backend.rs` | RAM use of the binary, if wanted |
 | Embedding / vector DB | none in use: retrieval is BM25 (lexical, in memory). A Gemini embedding client exists in `crates/llm/src/gemini.rs` but is not wired into the app | `bm25.rs`, `gemini.rs` | none |
 | RAG / agent / multimodal pipeline | RAG: top-5 BM25 passages from KCC in Moderate and HighRisk prompts; fixed DAG per route, not a free-form agent; no multimodal | `plan.rs`, `executor.rs` | none |
 
