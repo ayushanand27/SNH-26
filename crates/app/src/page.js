@@ -60,7 +60,7 @@ const EN={
   faq_label:'Frequently asked questions',faq_what_q:'What is KisanRoute?',
   faq_what_a:'It is a hackathon prototype that routes farm questions through a selected response path and shows the steps taken.',
   faq_dose_q:'How does the spray dose check work?',
-  faq_dose_a:'It trusts only 12 of 33 rows human-verified from the CIB&RC MUP dated 30.09.2026. Other doses are withheld as unknown, and the Kisan Call Centre helpline 1800-180-1551 is shown.',
+  faq_dose_a:'It trusts only 40 of 44 rows human-verified from the CIB&RC MUP dated 30.09.2026. Other doses are withheld as unknown, and the Kisan Call Centre helpline 1800-180-1551 is shown.',
   faq_results_q:'What did test_v2 show?',
   faq_results_a:'On the 180-question test_v2 set, KisanRoute’s live routing did not perform better than one large-model call on accuracy or cost. It adds a dose check; the test does not measure dosing safety.',
   faq_offline_q:'Can I try it without internet keys?',

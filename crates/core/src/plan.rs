@@ -16,7 +16,7 @@
 //! |---|---|
 //! | Easy | Answer(cheapest) → Stop |
 //! | Moderate | Retrieve → Answer(cheapest) → EvidenceCheck → Stop |
-//! | HighRisk | Retrieve → Answer(2nd cheapest) → Verify(3rd cheapest, else the cheapest: see [`verifier_tier`]) → DoseGate → Stop |
+//! | HighRisk | Retrieve → Answer(strongest tier if 3+ tiers, else 2nd cheapest) → Verify(middle tier if 3+ tiers, else the cheapest: see [`verifier_tier`]) → DoseGate → Stop |
 //!
 //! With `routing.three_tier = true` in `config.toml` (off by default, so
 //! frozen replays keep their plans) the ladder is T1 → T2 → T3 by name and:
@@ -379,6 +379,19 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
                 NodeKind::Stop,
             ],
             1,
+        ),
+        // With three or more tiers the strongest answers and the middle one
+        // checks it (a stronger model never checks a weaker one's answer).
+        // With two tiers: answer on the 2nd, the cheapest checks (see `verifier_tier`).
+        Route::HighRisk if ladder.len() >= 3 => (
+            vec![
+                NodeKind::Retrieve { k: RETRIEVE_K },
+                NodeKind::Answer { tier: tier_at(ladder.len() - 1) },
+                NodeKind::Verify { tier: tier_at(1) },
+                NodeKind::DoseGate,
+                NodeKind::Stop,
+            ],
+            ladder.len() - 1,
         ),
         Route::HighRisk => (
             vec![

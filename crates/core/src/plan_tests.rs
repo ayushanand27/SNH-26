@@ -323,6 +323,18 @@ fn three_tier_settings() -> Settings {
 }
 
 #[test]
+fn live_ladder_high_risk_is_answered_by_t3_and_checked_by_t2() {
+    // config.live.toml has T1, T2, T3 with `three_tier` off: the strongest
+    // tier answers HighRisk and the middle one checks it, never the reverse.
+    let cfg = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config.live.toml");
+    let s = config::load(&cfg, &PathBuf::from("/nonexistent.env"), &|_| None, false).unwrap();
+    assert!(!s.routing.three_tier);
+    let p = plan_for(&estimate(HIGH_Q), &s);
+    assert!(kinds(&p).contains(&NodeKind::Answer { tier: tier("T3") }));
+    assert!(kinds(&p).contains(&NodeKind::Verify { tier: tier("T2") }));
+}
+
+#[test]
 fn default_config_keeps_the_two_tier_ladder() {
     // Voice and photo are on in config.toml but key-gated (no key: KCC);
     // they add a node in front of a plan, never change a text plan.

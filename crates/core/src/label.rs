@@ -154,6 +154,9 @@ pub fn label_answer(gate: &DoseGate, question: &str, helpline: &str) -> Option<L
         .rows()
         .iter()
         .filter(|r| &r.chemical == chemical && r.crop == crop_name)
+        // Defence in depth: never print a row a person has not checked, even
+        // if the caller forgot to pass the verified-only gate.
+        .filter(|r| crate::safety::is_verified(r))
         .collect();
     if rows.is_empty() {
         return None;

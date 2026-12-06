@@ -1,6 +1,6 @@
 # KisanRoute container: `serve` on 0.0.0.0:8080 with the shipped policy.
-# Keys come from the environment (GROQ_API_KEY; DEEPSEEK_API_KEY for the
-# calibrated policy; GEMINI_API_KEY for photos). Never bake .env into the image: .dockerignore excludes it.
+# Keys come from the environment (VELONA_API_KEY for the three text tiers;
+# GROQ_API_KEY for photos and voice; DEEPSEEK_API_KEY only for the optional calibrated policy). Never bake .env into the image: .dockerignore excludes it.
 # Set KISANROUTE_API_TOKEN whenever the port is reachable from outside.
 
 FROM rust:1.97-bookworm AS chef

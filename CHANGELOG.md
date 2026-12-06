@@ -13,7 +13,7 @@ in their committed result files.
 - Offline commands and mock responses for trying the CLI, demo, and server
   without API keys.
 - A fail-closed pesticide dose gate backed by the CIB&RC-shaped dose table.
-  The table records 12 human-checked rows; unchecked rows are not treated as
+  The table records 40 human-checked rows (of 44); unchecked rows are not treated as
   verified.
 - Offline evaluation and committed benchmark results, with limitations
   documented in the README and result reports.

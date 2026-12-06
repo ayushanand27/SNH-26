@@ -75,3 +75,22 @@ fn answer_is_deterministic() {
     let q = "kitna imidacloprid per acre cotton me";
     assert_eq!(label_answer(&g, q, HELP), label_answer(&g, q, HELP));
 }
+
+#[test]
+fn an_unchecked_row_is_never_printed_even_from_an_unfiltered_gate() {
+    let d = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    // Deliberately NOT passed through verified_only.
+    let raw = DoseGate::load_with_banned(
+        &d.join("dose_table.csv"),
+        &d.join("aliases.csv"),
+        &d.join("banned.csv"),
+    )
+    .unwrap();
+    for q in [
+        "How much spinosad should I spray per acre on cotton?",
+        "How much lambda-cyhalothrin should I spray per acre on cotton?",
+        "How much chlorpyrifos should I spray per acre on rice?",
+    ] {
+        assert!(label_answer(&raw, q, HELP).is_none(), "{q}");
+    }
+}

@@ -3,7 +3,7 @@
 The jury demo should run on `localhost`. The submitted deployment runs in
 **open mode** (no `KISANROUTE_API_TOKEN`) because judges review a recorded
 video and the owner monitors spend. Open mode means anyone who finds the URL
-can spend the Groq/DeepSeek keys; the limits are the per-question rupee
+can spend the Velona and Groq keys; the limits are the per-question rupee
 budget (₹0.50), a service-wide daily cap (`[budget] max_inr_per_day`, ₹50;
 asks return 503 "service limit reached" once it is spent), 4 asks in flight
 and per-IP rate limits (12 asks a minute, burst 8; 120 requests a minute for
@@ -16,8 +16,8 @@ snh26-kisanroute --set-env-vars "KISANROUTE_API_TOKEN=secretref:api-token"`.
 
 - `serve --host 0.0.0.0 --port 8080` (the `Dockerfile` CMD), with the
   shipped plan: Easy T1, Moderate T1 + evidence check (escalates up the
-  ladder if the evidence is weak), HighRisk answered by T2 with a T1 verifier
-  and escalation to T3 (kimi) if it fails, then the dose gate. The image
+  ladder if the evidence is weak), HighRisk answered by T3 (kimi) and checked by T2
+  (gemini), then the dose gate. The image
   contains `config.live.toml` as `/app/config.toml`.
 - It needs `VELONA_API_KEY` (all three tiers go through Velona: T1 deepseek-v4.1-flash, T2 gemini-3.8-flash, T3 kimi-k3.1-pro) and `GROQ_API_KEY` (photos only). Label lookup (Tier 0) is on in `config.live.toml`. The policy is `[policy] default` in
   that file (`shipped`). A request can ask for `"policy":"calibrated"`;
