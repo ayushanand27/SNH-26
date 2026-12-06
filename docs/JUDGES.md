@@ -25,4 +25,24 @@ Evidence and commands below refer to this checkout. The offline demo uses canned
 
 ## Result interpretation
 
-The test_v2 benchmark is an MCQ accuracy/cost/latency comparison, not a pesticide-safety study. Its report says the routed pipeline was 27.0% cheaper and 32.0% faster on mean latency than fixed T3+verify, while the wrong-answer rates were 33.3% and 16.1%; its MCQ replay did not score unsafe-dose leakage. The test_v3 protocol defines that separate leakage comparison, but do not claim a result until the generated `results.json` has been produced and checked. Sources: [`results/bakeoff_test_v2.md`](../results/bakeoff_test_v2.md), [`docs/EXPERIMENT.md`](EXPERIMENT.md).
+The test_v2 benchmark is an MCQ accuracy/cost/latency comparison, not a pesticide-safety study. Its report says the routed pipeline was 27.0% cheaper and 32.0% faster on mean latency than fixed T3+verify, while the wrong-answer rates were 33.3% and 16.1%; its MCQ replay did not score unsafe-dose leakage. The test_v3 live run measured it: 0 unsafe-dose leaks for the router vs 6.5% for fixed T3, at 29.9 points lower MCQ accuracy because the router abstains on 44.3% (results/experiment_v3_clean/results.md). Sources: [`results/bakeoff_test_v2.md`](../results/bakeoff_test_v2.md), [`docs/EXPERIMENT.md`](EXPERIMENT.md).
+
+## Hard questions a reviewer will ask, and the straight answers
+
+**"The mode toggle is a fixed pipeline."** The toggle picks a policy, not a route. In both policies the complexity estimator still chooses Easy, Moderate or High risk per question, and the executor still escalates on low confidence and stops on budget. Standard Mode is the live router (Groq only). High-Safety Dual Check adds a second-family opinion and abstains below a per-route threshold. It is measured offline on stored replies, not live.
+
+**"The baseline is a strawman."** The measured comparison is not only the unguarded call. On test_v3 the router is scored against fixed T1, fixed T3 and fixed T3 + verifier on the same questions: accuracy, 0.0% vs 6.5% unsafe-dose leakage, rupees and median latency (results/experiment_v3_clean/results.md). The router loses MCQ accuracy (35.3% vs 65.2% for fixed T3, mostly abstention) and is dearer and slower overall; it is cheaper and faster only on Easy questions. We do not claim a win beyond safety.
+
+**"Where is latency?"** Every trace carries ms per step and total ms, and the results tables give p50 and p95 per route (Easy 501/1,182 ms; Moderate 1,603/2,923; High risk 1,814/4,105). These are server-side stage times; the browser adds network round trip on top.
+
+**"Confidence is self-reported."** It is not. It is vote agreement between tiers, bounded by retrieval evidence and the dose gate, then optionally Platt-scaled. Calibration is measured with ECE, and it is imperfect: test ECE for the tuned agreement signal fell from 0.317 to 0.161, not to zero (README, tuner section). The calibrated policy reached ECE 0.036 on its shown answers in the test_v2 replay. We do not have a risk-coverage plot; that is a known gap.
+
+**"The dose check is just a lookup."** Yes, deliberately. It is the safety layer, not the routing intelligence. It is unit-aware (per acre to per ha, per tank to per L), fail-closed (unknown means withhold), and today only 12 of 33 rows are human-verified against the CIB&RC MUP 30.09.2026 table; the rest are unverified and must not be shown as verified. Keeping it fresh means re-reading the CIB&RC list on each MUP revision and re-running `kcc-eval`.
+
+**"No ablation table."** Correct. We have fixed-tier baselines (router removed) but no no-retrieval or no-verifier ablation. Do not describe the baselines as a full ablation.
+
+**"Photo diagnosis."** The photo path is not tested live (see docs/LIVE_POLICIES.md). Do not present it as validated.
+
+**"Public endpoint abuse."** Per-question budget (Rs 0.50), 4 asks in flight and a per-IP rate limit exist. There is no global daily spend cap; the provider keys' own limits and balance are the backstop. Set a billing alert before sharing the link.
+
+**"Cold start / region."** The app runs in Central India. Scale to zero is on by default; set `--min-replicas 1` before the demo (command in docs/AZURE.md).

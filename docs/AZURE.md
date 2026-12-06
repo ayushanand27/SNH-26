@@ -61,7 +61,7 @@ snh26-kisanroute --set-env-vars "KISANROUTE_API_TOKEN=secretref:api-token"`.
 
    ```powershell
    az containerapp secret set -n kisanroute -g snh26-kisanroute --secrets "groq-api-key=$groq" "api-token=$token"
-   az containerapp update -n kisanroute -g snh26-kisanroute --set-env-vars "GROQ_API_KEY=secretref:groq-api-key" "KISANROUTE_API_TOKEN=secretref:api-token" --cpu 0.5 --memory 1.0Gi --min-replicas 0 --max-replicas 1
+   az containerapp update -n kisanroute -g snh26-kisanroute --set-env-vars "GROQ_API_KEY=secretref:groq-api-key" "KISANROUTE_API_TOKEN=secretref:api-token" --cpu 0.5 --memory 1.0Gi --min-replicas 1 --max-replicas 1
    Remove-Variable groq
    ```
 
