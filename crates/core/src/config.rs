@@ -79,6 +79,13 @@ pub struct Tier {
     /// never appears in `config.toml`.
     #[serde(default)]
     pub api_key_env: Option<String>,
+    /// Also send `seed` and `reasoning_effort` to an OpenAI-compatible
+    /// gateway, as the Groq client does. Off by default because some servers
+    /// refuse unknown fields; turn it on when the gateway serves the same
+    /// open-weight model a Groq tier uses (e.g. gpt-oss through Velona), so
+    /// both hosts are asked for the same thing.
+    #[serde(default)]
+    pub send_openai_params: bool,
 }
 
 /// Voice and photo input. Both default to **off**: a voice note or photo

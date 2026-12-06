@@ -7,8 +7,9 @@
 //! {"model": "...", "messages": [...], "max_tokens": 256, "temperature": 0.0}
 //! ```
 //!
-//! `seed` and `reasoning_effort` are **not** sent: they are Groq / OpenAI
-//! extensions, and some servers (Mistral) refuse unknown fields. From the
+//! `seed` and `reasoning_effort` are **not** sent by default: they are Groq /
+//! OpenAI extensions, and some servers (Mistral) refuse unknown fields. A tier
+//! with `send_openai_params = true` sends them (gpt-oss through a gateway). From the
 //! reply we read `choices[0].message.content` (`null` → empty) and `usage`;
 //! a reply without `usage` is a [`LlmError::Decode`], because its cost would
 //! be unknown.
@@ -34,6 +35,7 @@ pub struct OpenAiCompatClient {
     http: reqwest::Client,
     api_key: SecretString,
     base_url: String,
+    send_params: bool,
 }
 
 impl OpenAiCompatClient {
@@ -60,7 +62,17 @@ impl OpenAiCompatClient {
             http,
             api_key,
             base_url,
+            send_params: false,
         })
+    }
+
+    /// Also send `seed` and `reasoning_effort` (when the request has them),
+    /// so a gateway that serves a Groq tier's model is asked the same thing
+    /// Groq is. Off by default.
+    #[must_use]
+    pub fn with_openai_params(mut self, on: bool) -> Self {
+        self.send_params = on;
+        self
     }
 
     /// The API root this client talks to.
@@ -132,6 +144,12 @@ impl LlmClient for OpenAiCompatClient {
             messages: &req.messages,
             max_tokens: req.max_tokens,
             temperature: req.temperature,
+            seed: if self.send_params { req.seed } else { None },
+            reasoning_effort: if self.send_params {
+                req.reasoning_effort.as_deref()
+            } else {
+                None
+            },
         })
         .map_err(|e| LlmError::Decode(format!("could not encode the request: {e}")))?;
         let (parsed, ms) = self.post(&body).await?;
@@ -174,6 +192,10 @@ struct WireRequest<'a> {
     messages: &'a [Message],
     max_tokens: u32,
     temperature: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    seed: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning_effort: Option<&'a str>,
 }
 
 #[derive(Deserialize)]

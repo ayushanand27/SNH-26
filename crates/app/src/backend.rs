@@ -457,7 +457,8 @@ fn build_compat(settings: &Settings) -> anyhow::Result<HashMap<String, Compat>> 
             continue;
         };
         let client = OpenAiCompatClient::new(key.clone(), url)
-            .with_context(|| format!("building the client for tier {name}"))?;
+            .with_context(|| format!("building the client for tier {name}"))?
+            .with_openai_params(t.send_openai_params);
         let rpm = HashMap::from([(t.model.clone(), t.requests_per_min)]);
         out.insert(
             t.model.clone(),

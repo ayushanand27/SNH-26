@@ -433,3 +433,30 @@ fn routelite_is_off_by_default_and_on_in_config_lite() {
     assert!(!at("config.toml").routing.lite);
     assert!(at("config.lite.toml").routing.lite);
 }
+
+#[test]
+fn velona_lite_config_keeps_the_models_and_only_changes_the_host() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let at = |f: &str| {
+        load(
+            &root.join(f),
+            std::path::Path::new("/nonexistent.env"),
+            &|name| (name == "VELONA_API_KEY" || name == "GROQ_API_KEY").then(|| "k".to_string()),
+            false,
+        )
+        .unwrap()
+    };
+    let groq = at("config.lite.toml");
+    let velona = at("config.lite.velona.toml");
+    assert!(velona.routing.lite);
+    for tier in ["T1", "T3"] {
+        assert_eq!(groq.tiers[tier].model, velona.tiers[tier].model);
+        assert_eq!(velona.tiers[tier].provider, "openai");
+        assert_eq!(
+            velona.tiers[tier].base_url.as_deref(),
+            Some("https://velona.in/v1")
+        );
+        assert!(velona.tiers[tier].send_openai_params);
+        assert!(!groq.tiers[tier].send_openai_params);
+    }
+}
