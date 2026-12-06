@@ -344,7 +344,7 @@ async fn capabilities_report_mock_media_and_policy_status() {
         v["image"]["detail"]
             .as_str()
             .unwrap()
-            .contains("GEMINI_API_KEY")
+            .contains("GROQ_API_KEY")
     );
     assert_eq!(v["calibrated"]["available"], false);
     assert!(

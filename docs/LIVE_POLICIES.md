@@ -27,7 +27,7 @@ The dose gate runs on whatever `calibrated` shows, always, followed by the same 
 | Input | Live | `--offline` | Key missing or `--ollama` |
 |---|---|---|---|
 | Voice (`POST /api/ask-audio`, `ask --audio f.webm`) | Groq Whisper `whisper-large-v3-turbo`, `GROQ_API_KEY` | deterministic mock transcript | KCC message, zero model calls |
-| Photo (`POST /api/ask-image`, `ask --image f.jpg`) | `[vision]` model via `GEMINI_API_KEY` | deterministic mock description | KCC message, zero model calls |
+| Photo (`POST /api/ask-image`, `ask --image f.jpg`) | `[vision]` model (Groq `qwen/qwen3.8-27b`) via `GROQ_API_KEY` | deterministic mock description | KCC message, zero model calls |
 
 `GET /api/capabilities` (and the chips above the question box) says `live`, `mock` or `off` for voice, photo and each policy, with the reason.
 

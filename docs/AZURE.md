@@ -21,7 +21,7 @@ snh26-kisanroute --set-env-vars "KISANROUTE_API_TOKEN=secretref:api-token"`.
   `config.toml` (`shipped`). A request can ask for `"policy":"calibrated"`;
   that needs `DEEPSEEK_API_KEY` and the cells file
   `data/calibrated_cells_dev_v2.json` (copied into the image), and returns
-  503 without the key. Photos need `GEMINI_API_KEY`; without it they fail
+  503 without the key. Photos use the Groq `qwen/qwen3.8-27b` vision model and need `GROQ_API_KEY`; without it they fail
   closed to the KCC helpline. `GET /api/capabilities` shows what is live.
 - The bakeoff's 68.9% calibrated figure is an offline MCQ replay; the live
   container is not measured against it.
