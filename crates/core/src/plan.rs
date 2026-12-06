@@ -456,6 +456,54 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
     }
 }
 
+/// One line per node saying why it is in the graph, so a trace shows the
+/// graph was composed from the question's signals and not picked blindly.
+/// Pure and deterministic: same estimate and plan, same lines. It never
+/// changes the plan.
+pub fn graph_decisions(est: &Estimate, plan: &Plan) -> Vec<String> {
+    let f = &est.features;
+    let mut signals: Vec<&str> = Vec::new();
+    if f.dose_or_chemical {
+        signals.push("dose/chemical");
+    }
+    if f.multi_part {
+        signals.push("multi-part");
+    }
+    if f.domain_terms > 0 {
+        signals.push("pest/disease terms");
+    }
+    if f.has_devanagari {
+        signals.push("Devanagari");
+    }
+    let why = format!(
+        "route {} (score {:.2}); signals: {}",
+        est.route,
+        est.score,
+        if signals.is_empty() {
+            "none".to_string()
+        } else {
+            signals.join(", ")
+        }
+    );
+    plan.nodes
+        .iter()
+        .map(|n| {
+            let reason = match &n.kind {
+                NodeKind::Transcribe { .. } => "voice input needs text first",
+                NodeKind::Describe { .. } => "photo input needs a description first",
+                NodeKind::Retrieve { .. } => "ground the answer in KCC passages",
+                NodeKind::Answer { .. } => "answer on the tier this route calls for",
+                NodeKind::SelfCheck { .. } => "vote across samples; low agreement escalates",
+                NodeKind::Verify { .. } => "second model checks a high-risk answer",
+                NodeKind::EvidenceCheck => "check retrieved passages support the answer",
+                NodeKind::DoseGate => "never print an unverified pesticide dose",
+                NodeKind::Stop => "end; return the answer or hand off to KCC",
+            };
+            format!("{}: {} - {}", n.kind.label(), reason, why)
+        })
+        .collect()
+}
+
 /// The tier that checks a HighRisk answer.
 ///
 /// `ladder[2]` when three or more tiers exist (a different, dearer model).

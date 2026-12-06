@@ -48,6 +48,9 @@ pub fn trace_text(t: &Trace, settings: &Settings) -> String {
         plan.join(" → "),
         t.plan.budget_inr
     );
+    for d in kisanroute_core::plan::graph_decisions(&t.estimate, &t.plan) {
+        let _ = writeln!(s, "           - {d}");
+    }
     let _ = writeln!(s);
     let _ = writeln!(
         s,

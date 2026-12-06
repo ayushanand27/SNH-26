@@ -441,3 +441,22 @@ fn media_node_goes_first_and_everything_waits_on_it() {
     assert_eq!(photo.nodes[0].kind.label(), "Describe vision-model");
     assert!(photo.nodes[0].kind.model_calls().is_none());
 }
+
+#[test]
+fn graph_decisions_explain_every_node_and_do_not_change_the_plan() {
+    let cfg = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config.live.toml");
+    let s = config::load(&cfg, &PathBuf::from("/nonexistent.env"), &|_| None, false).unwrap();
+    let est = estimate(HIGH_Q);
+    let plan = plan_for(&est, &s);
+    let before = plan.clone();
+    let lines = graph_decisions(&est, &plan);
+    assert_eq!(lines.len(), plan.nodes.len());
+    assert!(lines.iter().all(|l| l.contains("signals:")));
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("never print an unverified"))
+    );
+    assert_eq!(plan, before);
+    assert_eq!(lines, graph_decisions(&est, &plan));
+}
