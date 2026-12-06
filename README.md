@@ -449,7 +449,7 @@ Everything below is used by this project and is not ours. "Off" means it runs on
 |------|-----|-----------------|
 | Groq API serving `openai/gpt-oss-20b` (T1) and `openai/gpt-oss-120b` (T3) | Every live answer and verifier call | Open-weight models (Apache-2.0); served under Groq's terms |
 | Groq Whisper (`whisper-large-v3-turbo`) | Voice notes: `ask --audio`, `POST /api/ask-audio` (off without `GROQ_API_KEY`; not tested live) | Groq's terms |
-| Google Gemini (`gemini-3.5-flash-lite`) | Reads a leaf photo into words for `ask --image` (off without `GEMINI_API_KEY`; not tested live) | Google's terms |
+| Groq `qwen/qwen3.8-27b` (image input) | Reads a leaf photo into words for `ask --image` and `/api/ask-image` with the same `GROQ_API_KEY` as the tiers (not yet tested live) | Groq / Alibaba terms |
 | DeepSeek (`deepseek/deepseek-v4.1-flash`) via the Velona gateway (velona.in) | Second opinion `DS` for the cross-family policies (tiebreak, calibrated), recorded in the test_v2 replay; the default router never calls it. `deepseek-v4-pro` is an optional, commented-out T3 setting | Provider terms |
 | BhashaBench-Krishi (`bharatgenai/BhashaBench-Krishi`, BharatGen; paper arXiv 2510.25409) | Headline MCQ benchmark | CC BY 4.0, gated on Hugging Face |
 | Kisan Call Centre Q&A (`mr-oogway/kccdata`) | Retrieval corpus, safety slice, demo questions | See the dataset card; KCC data originates from the Government of India |
