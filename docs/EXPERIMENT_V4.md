@@ -9,6 +9,23 @@ and `--resume` retries. It does not change this protocol's arms, split,
 metrics, thresholds, tests, or ₹150 cap; the router is not tuned on test
 splits.
 
+## Amendment 1 — 6 December 2026 (written before any v4 router output exists)
+
+Written after the test_v3 result and before any v4 router row was produced. At the time of writing about 130 of 201 fixed-arm (T1, T3, verify) replay rows had been recorded; fixed arms do not depend on the router, so they are unaffected.
+
+**What changes.** test_v3 showed the shipped router at 35.3% accuracy and 44.3% abstention, with 0.0% leakage coming from the dose gate (see `results/experiment_v3_clean/derived.md`). A second router policy, **RouteLite**, was frozen in commit `4ab0644` (`routing.lite = true`, shipped as `config.lite.toml`) before any v4 router output. It keeps T1 to T3 escalation on Moderate, drops the HighRisk verify call and the post-escalation recheck, and removes refusal on confidence or evidence alone. The dose gate and output guard are unchanged.
+
+**Arms on test_v4 after this amendment.**
+1. Router as shipped (`config.toml`), exactly as registered above. Run second, reusing the recorded fixed-arm rows (copy `replay.jsonl` and `calls.jsonl` into a new `--out` directory and pass `--resume`).
+2. **RouteLite** (`config.lite.toml`), added by this amendment. Run first, in `results/experiment_v4_lite`.
+3. Fixed T1, fixed T3, fixed T3+verify, as registered.
+4. Derived rows (fixed arm + dose gate) computed by `scripts/derived_analysis.py` from stored answers; labelled derived, never presented as live arms.
+5. Offline policies scored from a replay with a second-family answer (`replay --extra DS`, then `bakeoff` with cells fitted on dev_v2 only): fixed tiebreak and calibrated, as in test_v2. These are counterfactual replay scores, not live arms.
+
+**Hypotheses.** The primary hypothesis above is unchanged and applies to the shipped router. The same statement is applied separately to RouteLite and reported whatever the outcome. Because there are now two router arms, a result on either is read as one of two comparisons, not as a single pre-declared test.
+
+**Not changed.** Split, seed, metrics, statistical analysis, ₹150 cap per run and the stopping rule. No router, threshold or prompt changes after this amendment; a further change needs a new split. Cost figures in the run use `config.toml` prices as recorded at run time (an older table than Groq's current one); `scripts/recost.py` converts to published prices afterwards and is reported separately.
+
 ## Question
 
 Does the shipped KisanRoute router show a measurable improvement over fixed
