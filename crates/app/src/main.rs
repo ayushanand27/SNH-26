@@ -616,6 +616,25 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
     if wants_calibrated && let Err(why) = &ctx.calibrated {
         anyhow::bail!("policy calibrated is not available: {why}");
     }
+    // Refuse a farmer-facing start when a route's template cannot fit the
+    // per-question cap (test_v5 run 1). With graph_fallback the composer picks
+    // a cheaper graph instead, so it is only a warning; other commands warn so
+    // frozen configs still reproduce.
+    let infeasible = kisanroute_core::graph::infeasible_templates(&ctx.settings);
+    if !infeasible.is_empty() {
+        let list = infeasible
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("; ");
+        let farmer_facing = matches!(cli.cmd, Cmd::Ask { .. } | Cmd::Serve { .. });
+        if farmer_facing && !ctx.settings.routing.graph_fallback && mode == Mode::Live {
+            anyhow::bail!(
+                "config cannot afford its own plans: {list}. Raise budget.max_inr_per_question or set routing.graph_fallback = true"
+            );
+        }
+        tracing::warn!(routes = %list, "a route template exceeds the per-question cap");
+    }
 
     match cli.cmd {
         Cmd::Ask {

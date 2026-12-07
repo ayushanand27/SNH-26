@@ -39,7 +39,7 @@
 
 use crate::budget::worst_case_call_usd;
 use crate::config::Settings;
-use crate::estimator::{Estimate, Route};
+use crate::estimator::{Estimate, Features, Route};
 use crate::plan::{
     GraphDecision, NodeKind, Plan, RETRIEVE_K, assemble, escalation_ladder, plan_for,
 };
@@ -252,6 +252,60 @@ fn explain(est: &Estimate, plan: &Plan, composer: &[String]) -> Vec<GraphDecisio
         put("graph", included, line);
     }
     out
+}
+
+/// A route whose template cannot fit the per-question cap even once.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Infeasible {
+    /// The route.
+    pub route: Route,
+    /// Worst-case cost of its template ([`floor_inr`]).
+    pub floor_inr: f64,
+    /// `budget.max_inr_per_question`.
+    pub cap_inr: f64,
+}
+
+impl std::fmt::Display for Infeasible {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} template needs up to ₹{:.2} but max_inr_per_question is ₹{:.2}",
+            self.route.as_str(),
+            self.floor_inr,
+            self.cap_inr
+        )
+    }
+}
+
+/// Routes whose template's worst case exceeds the per-question cap. Such a
+/// config would refuse or cut short every question on that route, as test_v5
+/// run 1 did at ₹0.50 (HighRisk floor ₹2.20). Empty means every template fits.
+pub fn infeasible_templates(settings: &Settings) -> Vec<Infeasible> {
+    let cap = settings.budget.max_inr_per_question;
+    [Route::Easy, Route::Moderate, Route::HighRisk]
+        .into_iter()
+        .filter_map(|route| {
+            let est = Estimate {
+                features: Features {
+                    words: 0,
+                    has_devanagari: false,
+                    dose_or_chemical: route == Route::HighRisk,
+                    multi_part: false,
+                    numeric: false,
+                    domain_terms: 0,
+                },
+                score: 0.0,
+                route,
+                reasons: Vec::new(),
+            };
+            let floor = floor_inr(settings, &plan_for(&est, settings));
+            (floor > cap).then_some(Infeasible {
+                route,
+                floor_inr: floor,
+                cap_inr: cap,
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]

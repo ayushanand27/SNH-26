@@ -182,3 +182,26 @@ fn decide_stores_a_reason_for_every_node_and_every_pruned_node() {
     let json = serde_json::to_string(&high).unwrap();
     assert!(json.contains("graph_decisions"));
 }
+
+fn load_cfg(name: &str) -> Settings {
+    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(name);
+    config::load(&p, &PathBuf::from("/nonexistent.env"), &|_| None, false).unwrap()
+}
+
+#[test]
+fn the_v5_run_1_config_is_flagged_as_unable_to_afford_high_risk() {
+    let bad = infeasible_templates(&load_cfg("config.v5.velona.toml"));
+    assert_eq!(bad.len(), 1, "{bad:?}");
+    assert_eq!(bad[0].route, Route::HighRisk);
+    assert!((bad[0].cap_inr - 0.50).abs() < 1e-12);
+    assert!(bad[0].floor_inr > 2.0, "{}", bad[0].floor_inr);
+    let msg = bad[0].to_string();
+    assert!(msg.contains("high_risk") && msg.contains("0.50"), "{msg}");
+}
+
+#[test]
+fn the_live_config_can_afford_every_template() {
+    assert!(infeasible_templates(&load_cfg("config.live.toml")).is_empty());
+}
