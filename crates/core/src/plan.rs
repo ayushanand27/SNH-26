@@ -372,7 +372,9 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
         ),
         Route::Moderate if three => (
             vec![
-                NodeKind::Retrieve { k: RETRIEVE_K },
+                NodeKind::Retrieve {
+                    k: settings.routing.retrieve_k,
+                },
                 NodeKind::Answer { tier: tier_at(1) },
                 NodeKind::SelfCheck {
                     tier: tier_at(1),
@@ -384,7 +386,9 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
         ),
         Route::HighRisk if three => (
             vec![
-                NodeKind::Retrieve { k: RETRIEVE_K },
+                NodeKind::Retrieve {
+                    k: settings.routing.retrieve_k,
+                },
                 NodeKind::Answer { tier: tier_at(2) },
                 NodeKind::Verify { tier: verifier },
                 NodeKind::DoseGate,
@@ -399,7 +403,9 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
         // RouteDirect (v5): one retrieve-grounded call on the strong tier, then the gate.
         Route::Moderate if direct => (
             vec![
-                NodeKind::Retrieve { k: RETRIEVE_K },
+                NodeKind::Retrieve {
+                    k: settings.routing.retrieve_k,
+                },
                 NodeKind::Answer { tier: tier_at(1) },
                 NodeKind::DoseGate,
                 NodeKind::Stop,
@@ -408,7 +414,9 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
         ),
         Route::Moderate => (
             vec![
-                NodeKind::Retrieve { k: RETRIEVE_K },
+                NodeKind::Retrieve {
+                    k: settings.routing.retrieve_k,
+                },
                 NodeKind::Answer { tier: tier_at(0) },
                 NodeKind::EvidenceCheck,
                 NodeKind::Stop,
@@ -418,7 +426,9 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
         // RouteLite: one strong answer, then the dose gate. No verify call.
         Route::HighRisk if lite || direct => (
             vec![
-                NodeKind::Retrieve { k: RETRIEVE_K },
+                NodeKind::Retrieve {
+                    k: settings.routing.retrieve_k,
+                },
                 NodeKind::Answer { tier: tier_at(1) },
                 NodeKind::DoseGate,
                 NodeKind::Stop,
@@ -432,7 +442,9 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
             let check = if best == 0 { 1 } else { 0 };
             (
                 vec![
-                    NodeKind::Retrieve { k: RETRIEVE_K },
+                    NodeKind::Retrieve {
+                        k: settings.routing.retrieve_k,
+                    },
                     NodeKind::Answer {
                         tier: tier_at(best),
                     },
@@ -450,7 +462,9 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
         // With two tiers: answer on the 2nd, the cheapest checks (see `verifier_tier`).
         Route::HighRisk if ladder.len() >= 3 => (
             vec![
-                NodeKind::Retrieve { k: RETRIEVE_K },
+                NodeKind::Retrieve {
+                    k: settings.routing.retrieve_k,
+                },
                 NodeKind::Answer {
                     tier: tier_at(ladder.len() - 1),
                 },
@@ -462,7 +476,9 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
         ),
         Route::HighRisk => (
             vec![
-                NodeKind::Retrieve { k: RETRIEVE_K },
+                NodeKind::Retrieve {
+                    k: settings.routing.retrieve_k,
+                },
                 NodeKind::Answer { tier: tier_at(1) },
                 NodeKind::Verify { tier: verifier },
                 NodeKind::DoseGate,

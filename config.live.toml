@@ -208,3 +208,13 @@ evidence_escalates_only = true
 # HighRisk answers on the tier with the best dev accuracy (T2 today), the
 # cheapest other tier verifies, a rejected answer escalates to T3. DECISIONS D47.
 answer_by_dev_accuracy = true
+# A check at or above this confidence stops without escalating. Judge and
+# recheck votes are 0 or 1; for evidence, 0.8 means support 0.32.
+confidence_threshold = 0.8
+retrieve_k = 5
+
+# Estimator cutoffs in points (100 points = score 1.00). A pesticide, chemical
+# or dose always routes HighRisk whatever these say.
+[estimator]
+easy_below_points = 30
+high_risk_at_points = 100

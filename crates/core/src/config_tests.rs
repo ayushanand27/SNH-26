@@ -492,3 +492,30 @@ fn velona_lite_config_keeps_the_models_and_only_changes_the_host() {
         assert!(!groq.tiers[tier].send_openai_params);
     }
 }
+
+#[test]
+fn thresholds_default_to_the_frozen_constants_and_bad_values_are_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config.live.toml");
+    let s = load(&path, &dir.path().join("none.env"), &empty_env, false).unwrap();
+    assert_eq!(
+        s.estimator.easy_below_points,
+        crate::estimator::EASY_BELOW_POINTS
+    );
+    assert_eq!(
+        s.estimator.high_risk_at_points,
+        crate::estimator::HIGH_RISK_AT_POINTS
+    );
+    assert!((s.routing.confidence_threshold - 0.8).abs() < 1e-12);
+    assert_eq!(s.routing.retrieve_k, crate::plan::RETRIEVE_K);
+    let fresh = || load(&path, &dir.path().join("none.env"), &empty_env, false).unwrap();
+    let mut bad = fresh();
+    bad.estimator.easy_below_points = 200;
+    assert!(bad.validate().is_err());
+    let mut bad = fresh();
+    bad.routing.confidence_threshold = 1.5;
+    assert!(bad.validate().is_err());
+    let mut bad = fresh();
+    bad.routing.retrieve_k = 0;
+    assert!(bad.validate().is_err());
+}

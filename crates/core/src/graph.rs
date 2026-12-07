@@ -40,9 +40,7 @@
 use crate::budget::worst_case_call_usd;
 use crate::config::Settings;
 use crate::estimator::{Estimate, Features, Route};
-use crate::plan::{
-    GraphDecision, NodeKind, Plan, RETRIEVE_K, assemble, escalation_ladder, plan_for,
-};
+use crate::plan::{GraphDecision, NodeKind, Plan, assemble, escalation_ladder, plan_for};
 
 /// Prompt size, in bytes, assumed when pricing a call at plan time. The
 /// executor still checks the real prompt before every call.
@@ -129,7 +127,9 @@ pub fn compose(est: &Estimate, settings: &Settings) -> Composition {
     if settings.routing.graph_fallback && est.route == Route::HighRisk && ladder.len() >= 2 {
         for rung in (0..ladder.len() - 1).rev() {
             let kinds = vec![
-                NodeKind::Retrieve { k: RETRIEVE_K },
+                NodeKind::Retrieve {
+                    k: settings.routing.retrieve_k,
+                },
                 NodeKind::Answer {
                     tier: ladder[rung].clone(),
                 },

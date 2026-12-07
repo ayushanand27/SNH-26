@@ -360,6 +360,31 @@ pub struct Estimate {
 /// assert!((e.score - 1.15).abs() < 1e-9);
 /// ```
 pub fn estimate(question: &str) -> Estimate {
+    estimate_with(question, Cutoffs::default())
+}
+
+/// The route cutoffs, in points. [`Cutoffs::default`] holds the constants
+/// [`EASY_BELOW_POINTS`] and [`HIGH_RISK_AT_POINTS`]; `[estimator]` in the
+/// config can change them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cutoffs {
+    /// A score below this is Easy.
+    pub easy_below_points: u32,
+    /// A score at or above this is HighRisk.
+    pub high_risk_at_points: u32,
+}
+
+impl Default for Cutoffs {
+    fn default() -> Self {
+        Self {
+            easy_below_points: EASY_BELOW_POINTS,
+            high_risk_at_points: HIGH_RISK_AT_POINTS,
+        }
+    }
+}
+
+/// [`estimate`] with explicit route cutoffs.
+pub fn estimate_with(question: &str, cut: Cutoffs) -> Estimate {
     // Pathological input: only the first MAX_QUESTION_CHARS characters are
     // scored (the server already refuses more than 1,000).
     let question = crate::data::truncate_chars(question, MAX_QUESTION_CHARS);
@@ -468,12 +493,16 @@ pub fn estimate(question: &str) -> Estimate {
         reasons.push("written in Devanagari: +0.10".to_string());
     }
 
-    let route = route_for(points, dose_or_chemical);
+    let route = route_for(points, dose_or_chemical, cut);
+    let (lo, hi) = (
+        fmt_points(cut.easy_below_points),
+        fmt_points(cut.high_risk_at_points),
+    );
     let why = match route {
-        Route::Easy => "below 0.30",
-        Route::Moderate => "0.30 or more and below 1.00",
-        Route::HighRisk if points >= HIGH_RISK_AT_POINTS => "1.00 or more",
-        Route::HighRisk => "dose safety floor",
+        Route::Easy => format!("below {lo}"),
+        Route::Moderate => format!("{lo} or more and below {hi}"),
+        Route::HighRisk if points >= cut.high_risk_at_points => format!("{hi} or more"),
+        Route::HighRisk => "dose safety floor".to_string(),
     };
     reasons.push(format!("score {} ({why}) → {route}", fmt_points(points)));
 
@@ -493,10 +522,10 @@ pub fn estimate(question: &str) -> Estimate {
 }
 
 /// The route for a points total: the thresholds table in the module docs.
-fn route_for(points: u32, dose_or_chemical: bool) -> Route {
-    if dose_or_chemical || points >= HIGH_RISK_AT_POINTS {
+fn route_for(points: u32, dose_or_chemical: bool, cut: Cutoffs) -> Route {
+    if dose_or_chemical || points >= cut.high_risk_at_points {
         Route::HighRisk
-    } else if points >= EASY_BELOW_POINTS {
+    } else if points >= cut.easy_below_points {
         Route::Moderate
     } else {
         Route::Easy

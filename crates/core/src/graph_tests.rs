@@ -5,6 +5,7 @@ use pretty_assertions::assert_eq;
 use super::*;
 use crate::config;
 use crate::estimator::estimate;
+use crate::plan::RETRIEVE_K;
 
 const QUESTIONS: [&str; 6] = [
     "What is the sowing time for wheat in Punjab?",

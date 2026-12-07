@@ -190,11 +190,11 @@ fn empty_question_is_easy() {
 
 #[test]
 fn thresholds_are_exact_at_the_boundaries() {
-    assert_eq!(route_for(29, false), Route::Easy);
-    assert_eq!(route_for(30, false), Route::Moderate);
-    assert_eq!(route_for(99, false), Route::Moderate);
-    assert_eq!(route_for(100, false), Route::HighRisk);
-    assert_eq!(route_for(0, true), Route::HighRisk);
+    assert_eq!(route_for(29, false, Cutoffs::default()), Route::Easy);
+    assert_eq!(route_for(30, false, Cutoffs::default()), Route::Moderate);
+    assert_eq!(route_for(99, false, Cutoffs::default()), Route::Moderate);
+    assert_eq!(route_for(100, false, Cutoffs::default()), Route::HighRisk);
+    assert_eq!(route_for(0, true, Cutoffs::default()), Route::HighRisk);
 }
 
 #[test]
@@ -223,4 +223,32 @@ fn hindi_pesticide_questions_are_high_risk() {
     ] {
         assert_eq!(estimate(q).route, Route::HighRisk, "{q}");
     }
+}
+
+#[test]
+fn config_cutoffs_move_the_route_and_its_reason() {
+    let q = "How to control leaf spot in tomato?";
+    let base = estimate(q);
+    assert_eq!(estimate_with(q, Cutoffs::default()), base);
+    // Lower the Easy line to 0 points: every non-dose question is Moderate.
+    let cut = Cutoffs {
+        easy_below_points: 0,
+        high_risk_at_points: 100,
+    };
+    let e = estimate_with("When to sow wheat?", cut);
+    assert_eq!(e.route, Route::Moderate);
+    assert!(
+        e.reasons.last().unwrap().contains("0.00 or more"),
+        "{:?}",
+        e.reasons
+    );
+    // The dose safety floor never moves.
+    let high = Cutoffs {
+        easy_below_points: 30,
+        high_risk_at_points: 10_000,
+    };
+    assert_eq!(
+        estimate_with("How much imidacloprid per acre for cotton?", high).route,
+        Route::HighRisk
+    );
 }

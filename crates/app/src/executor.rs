@@ -71,7 +71,7 @@ use kisanroute_core::budget::{BudgetExceeded, QuestionBudget, worst_case_call_us
 use kisanroute_core::confidence::{parse_letter, should_escalate};
 use kisanroute_core::cost::{CallLog, CallMeta, CallRecord, cost_usd};
 use kisanroute_core::dose::{DoseGate, GateOutcome};
-use kisanroute_core::estimator::{Estimate, estimate};
+use kisanroute_core::estimator::{Estimate, estimate_with};
 use kisanroute_core::evidence::support;
 use kisanroute_core::graph::decide;
 use kisanroute_core::guard::{
@@ -100,7 +100,9 @@ pub const NO_PROVIDER_MESSAGE: &str = "Our advisor can't be reached right now, s
 guess. Please call the Kisan Call Centre at 1800-180-1551 (toll free) or ask your nearest \
 Krishi Vigyan Kendra (KVK).";
 
-/// Agreement needed to stop without escalating (0.8: all 3 of 3 judges).
+/// Default confidence needed to stop without escalating. The live value is
+/// `routing.confidence_threshold`; judge and recheck votes are 0 or 1, so the
+/// value only shapes the evidence rule (0.8 = support 0.32).
 pub const CONFIDENCE_THRESHOLD: f64 = 0.8;
 /// Output-token cap for an answer (reasoning included).
 pub const ANSWER_MAX_TOKENS: u32 = 1200;
@@ -555,7 +557,7 @@ pub async fn run(ctx: &Ctx, question: &str) -> anyhow::Result<Trace> {
 pub async fn run_input(ctx: &Ctx, question: &str, kind: InputKind) -> anyhow::Result<Trace> {
     let started = Instant::now();
     if kind != InputKind::Text {
-        let est = estimate(question);
+        let est = estimate_with(question, ctx.settings.estimator.cutoffs());
         let plan = decide(&est, &ctx.settings);
         let needs = Needs::for_plan(kind, &plan, ctx.settings.budget.max_inr_per_question);
         let why = needs.unsupported().unwrap_or("unsupported input");
@@ -582,7 +584,7 @@ pub async fn run_input(ctx: &Ctx, question: &str, kind: InputKind) -> anyhow::Re
         t.needs = needs;
         return Ok(t);
     }
-    let est = estimate(question);
+    let est = estimate_with(question, ctx.settings.estimator.cutoffs());
     let plan = decide(&est, &ctx.settings);
     let res = run_plan(ctx, question, est.clone(), plan.clone(), "routed").await;
     kcc_if_no_provider(res, question, "routed", est, plan, started)
@@ -609,7 +611,7 @@ pub async fn run_policy(
         anyhow::bail!("policy calibrated is not available: {why}");
     }
     let started = Instant::now();
-    let est = estimate(question);
+    let est = estimate_with(question, ctx.settings.estimator.cutoffs());
     let plan = ctx
         .calibrated
         .as_ref()
@@ -632,7 +634,7 @@ pub async fn run_shipped_with_routing_question(
     routing_question: &str,
 ) -> anyhow::Result<Trace> {
     let started = Instant::now();
-    let est = estimate(routing_question);
+    let est = estimate_with(routing_question, ctx.settings.estimator.cutoffs());
     let plan = decide(&est, &ctx.settings);
     let res = run_plan(ctx, prompt_question, est.clone(), plan.clone(), "routed").await;
     kcc_if_no_provider(res, prompt_question, "routed", est, plan, started)
@@ -907,7 +909,7 @@ async fn route_after(
     let (text, note) = match &pre.outcome {
         Ok(ok) => ok.clone(),
         Err(why) => {
-            let est = estimate("");
+            let est = estimate_with("", ctx.settings.estimator.cutoffs());
             let plan = pre.plan(&est, &ctx.settings);
             let event = pre.event(&plan, format!("failed: {why}"));
             let mut t = finish(
@@ -932,7 +934,7 @@ async fn route_after(
             return Ok(tag(t));
         }
     };
-    let est = estimate(&text);
+    let est = estimate_with(&text, ctx.settings.estimator.cutoffs());
     let plan = pre.plan(&est, &ctx.settings);
     let event = pre.event(&plan, note);
     let walk = if policy == LivePolicy::Calibrated {
@@ -988,7 +990,7 @@ async fn route_after(
 /// # Errors
 /// As [`run`].
 pub async fn run_fixed_safe(ctx: &Ctx, question: &str) -> anyhow::Result<Trace> {
-    let mut est = estimate(question);
+    let mut est = estimate_with(question, ctx.settings.estimator.cutoffs());
     est.route = kisanroute_core::estimator::Route::HighRisk;
     let plan = plan_for(&est, &ctx.settings);
     let started = Instant::now();
@@ -1055,6 +1057,7 @@ async fn run_plan_from(
     pre: Vec<TraceEvent>,
 ) -> anyhow::Result<Trace> {
     let started = Instant::now();
+    let threshold = ctx.settings.routing.confidence_threshold;
     // Input guardrail first: a refused question costs no model call.
     let checked = check_input(question);
     if let InputVerdict::Refuse { reason, message } = checked.verdict {
@@ -1223,7 +1226,7 @@ async fn run_plan_from(
                     }
                     let conf = f64::from(yes) / f64::from((*samples).max(1));
                     confidence = Some(conf);
-                    if should_escalate(conf, CONFIDENCE_THRESHOLD) {
+                    if should_escalate(conf, threshold) {
                         let objection = reasons.first().map(String::as_str);
                         let (why, new_conf) = escalate(
                             ctx,
@@ -1245,7 +1248,7 @@ async fn run_plan_from(
                         stop_reason = why;
                         confidence = Some(new_conf);
                     } else {
-                        stop_reason = format!("confident ({conf:.2} ≥ {CONFIDENCE_THRESHOLD})");
+                        stop_reason = format!("confident ({conf:.2} ≥ {threshold})");
                     }
                 }
                 NodeKind::Verify { tier } => {
@@ -1267,7 +1270,7 @@ async fn run_plan_from(
                     let reason = judge_reason(&c.content);
                     let note = format!("verdict {}", letter.map_or('?', |l| l));
                     t.push_call(id, node.kind.label(), tier, &c, note);
-                    if should_escalate(conf, CONFIDENCE_THRESHOLD) {
+                    if should_escalate(conf, threshold) {
                         let (why, new_conf) = escalate(
                             ctx,
                             &qid,
@@ -1308,7 +1311,7 @@ async fn run_plan_from(
                         format!("support {score:.2}")
                     };
                     t.push_tool(id, node.kind.label(), elapsed_ms(s), note);
-                    if should_escalate(ev_conf, CONFIDENCE_THRESHOLD) {
+                    if should_escalate(ev_conf, threshold) {
                         let check_tier = ladder
                             .first()
                             .cloned()
@@ -1317,7 +1320,7 @@ async fn run_plan_from(
                             "no passages retrieved, so the answer has no evidence behind it".to_string()
                         } else {
                             format!(
-                                "evidence support {score:.2} (confidence {ev_conf:.2} < {CONFIDENCE_THRESHOLD})"
+                                "evidence support {score:.2} (confidence {ev_conf:.2} < {threshold})"
                             )
                         };
                         let (why, new_conf) = escalate(
@@ -1597,6 +1600,7 @@ async fn escalate(
     path: &mut Vec<String>,
     t: &mut Totals,
 ) -> anyhow::Result<(String, f64)> {
+    let threshold = ctx.settings.routing.confidence_threshold;
     if *escalations >= ESCALATION_RESERVE_CALLS {
         return Ok((
             format!("low confidence ({conf:.2}) and escalation reserve spent"),
@@ -1634,7 +1638,7 @@ async fn escalate(
         step,
         &next,
         &c,
-        format!("confidence {conf:.2} < {CONFIDENCE_THRESHOLD}"),
+        format!("confidence {conf:.2} < {threshold}"),
     );
     if ctx.settings.routing.lite || ctx.settings.routing.direct {
         // RouteLite: no recheck call; the escalated answer stands.
@@ -1667,7 +1671,7 @@ async fn escalate(
         &r,
         format!("verdict {}", letter.map_or('?', |l| l)),
     );
-    let reason = if new_conf >= CONFIDENCE_THRESHOLD {
+    let reason = if new_conf >= threshold {
         format!("escalated to {next} after low confidence ({conf:.2}); recheck agreed")
     } else {
         format!("escalated to {next}; recheck still disagreed, handing off to KCC")
@@ -1685,7 +1689,7 @@ async fn escalate(
 /// Fails if `tier` is not in `config.toml` or every provider fails.
 pub async fn run_fixed(ctx: &Ctx, question: &str, tier: &str) -> anyhow::Result<Trace> {
     let started = Instant::now();
-    let est = estimate(question);
+    let est = estimate_with(question, ctx.settings.estimator.cutoffs());
     let plan = fixed_plan(ctx, est.route, tier);
     let res = run_fixed_inner(ctx, question, tier).await;
     kcc_if_no_provider(res, question, &format!("fixed:{tier}"), est, plan, started)
@@ -1723,7 +1727,7 @@ fn fixed_plan(ctx: &Ctx, route: kisanroute_core::estimator::Route, tier: &str) -
 async fn run_fixed_inner(ctx: &Ctx, question: &str, tier: &str) -> anyhow::Result<Trace> {
     let started = Instant::now();
     let qid = qid_for(question);
-    let est = estimate(question);
+    let est = estimate_with(question, ctx.settings.estimator.cutoffs());
     let plan = fixed_plan(ctx, est.route, tier);
     let mut t = Totals::new(&ctx.settings);
     let limit = t.budget.limit_inr();

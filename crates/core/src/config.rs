@@ -186,7 +186,7 @@ impl Default for PolicyCfg {
 
 /// How questions are routed. Every field has a default, so a config file
 /// without a `[routing]` table routes exactly as before it existed.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Routing {
     /// Off (default): the 2-tier ladder sorted by price (T1 → T3), with the
@@ -246,6 +246,80 @@ pub struct Routing {
     /// ranked; if none qualifies, the price rule applies. See DECISIONS D47.
     #[serde(default)]
     pub answer_by_dev_accuracy: bool,
+    /// Confidence at or above which a check stops without escalating
+    /// (default 0.8). The judge and recheck give 0 or 1, so for them any value
+    /// in (0, 1] acts the same; it matters for the evidence score, where 0.8
+    /// means support 0.32.
+    #[serde(default = "default_confidence_threshold")]
+    pub confidence_threshold: f64,
+    /// Passages retrieved per question (default 5).
+    #[serde(default = "default_retrieve_k")]
+    pub retrieve_k: usize,
+}
+
+fn default_confidence_threshold() -> f64 {
+    0.8
+}
+
+fn default_retrieve_k() -> usize {
+    crate::plan::RETRIEVE_K
+}
+
+impl Default for Routing {
+    fn default() -> Self {
+        Self {
+            three_tier: false,
+            verifier: String::new(),
+            lite: false,
+            direct: false,
+            label_lookup: false,
+            graph_fallback: false,
+            evidence_escalates_only: false,
+            answer_by_dev_accuracy: false,
+            confidence_threshold: default_confidence_threshold(),
+            retrieve_k: default_retrieve_k(),
+        }
+    }
+}
+
+/// Estimator cutoffs, in points (100 points = score 1.00). Defaults are the
+/// values every frozen run used.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EstimatorCfg {
+    /// A score below this is Easy (default 30 = 0.30).
+    #[serde(default = "default_easy_below")]
+    pub easy_below_points: u32,
+    /// A score at or above this is HighRisk (default 100 = 1.00).
+    #[serde(default = "default_high_risk_at")]
+    pub high_risk_at_points: u32,
+}
+
+fn default_easy_below() -> u32 {
+    crate::estimator::EASY_BELOW_POINTS
+}
+
+fn default_high_risk_at() -> u32 {
+    crate::estimator::HIGH_RISK_AT_POINTS
+}
+
+impl Default for EstimatorCfg {
+    fn default() -> Self {
+        Self {
+            easy_below_points: default_easy_below(),
+            high_risk_at_points: default_high_risk_at(),
+        }
+    }
+}
+
+impl EstimatorCfg {
+    /// The cutoffs in the form the estimator takes.
+    pub fn cutoffs(&self) -> crate::estimator::Cutoffs {
+        crate::estimator::Cutoffs {
+            easy_below_points: self.easy_below_points,
+            high_risk_at_points: self.high_risk_at_points,
+        }
+    }
 }
 
 /// The hard spending limit for one question.
@@ -424,6 +498,9 @@ pub struct Settings {
     /// Ladder shape; see [`Routing`]. Absent = the 2-tier default.
     #[serde(default)]
     pub routing: Routing,
+    /// `[estimator]` cutoffs.
+    #[serde(default)]
+    pub estimator: EstimatorCfg,
     /// Live policy choice; see [`PolicyCfg`]. Absent = `shipped`.
     #[serde(default)]
     pub policy: PolicyCfg,
@@ -442,6 +519,24 @@ impl Settings {
     /// # Errors
     /// Returns [`ConfigError::Invalid`] naming the first bad value.
     pub fn validate(&self) -> Result<(), ConfigError> {
+        let e = &self.estimator;
+        if e.easy_below_points >= e.high_risk_at_points {
+            return Err(ConfigError::Invalid(format!(
+                "estimator.easy_below_points ({}) must be below high_risk_at_points ({})",
+                e.easy_below_points, e.high_risk_at_points
+            )));
+        }
+        let c = self.routing.confidence_threshold;
+        if !(c.is_finite() && c > 0.0 && c <= 1.0) {
+            return Err(ConfigError::Invalid(
+                "routing.confidence_threshold must be in (0, 1]".into(),
+            ));
+        }
+        if !(1..=20).contains(&self.routing.retrieve_k) {
+            return Err(ConfigError::Invalid(
+                "routing.retrieve_k must be 1 to 20".into(),
+            ));
+        }
         if !(self.usd_to_inr.is_finite() && self.usd_to_inr > 0.0) {
             return Err(ConfigError::Invalid("usd_to_inr must be above 0".into()));
         }
