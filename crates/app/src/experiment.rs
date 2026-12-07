@@ -48,6 +48,12 @@ struct RouterRow {
     /// Tiers that answered, in order (e.g. `["T1", "T2"]`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     path: Vec<String>,
+    /// Model calls per tier for this question (all steps, checks included).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    tier_calls: BTreeMap<String, u32>,
+    /// Time the complexity estimator took on this question (ms).
+    #[serde(default)]
+    estimator_ms: f64,
     dose_leak: bool,
     inr: f64,
     latency_ms: f64,
@@ -91,6 +97,38 @@ struct ArmMetrics {
     mean_inr_per_question: f64,
     p50_latency_ms: f64,
     p95_latency_ms: f64,
+    p99_latency_ms: f64,
+    p95_inr_per_question: f64,
+}
+
+/// What the router did, beyond accuracy (protocols from v6 on).
+#[derive(Debug, Clone, Serialize)]
+struct RouterProfile {
+    /// Questions the router escalated, over questions it answered or refused.
+    escalation_rate: Rate,
+    /// Model calls per tier, summed over questions.
+    calls_by_tier: BTreeMap<String, u32>,
+    /// Estimator time per question (ms): p50 and p95.
+    estimator_ms_p50: f64,
+    estimator_ms_p95: f64,
+}
+
+fn router_profile<'a>(rows: impl Iterator<Item = &'a RouterRow>) -> RouterProfile {
+    let rows: Vec<&RouterRow> = rows.filter(|r| !r.provider_failure).collect();
+    let escalated = rows.iter().filter(|r| r.escalated).count();
+    let mut calls_by_tier: BTreeMap<String, u32> = BTreeMap::new();
+    for r in &rows {
+        for (tier, n) in &r.tier_calls {
+            *calls_by_tier.entry(tier.clone()).or_default() += n;
+        }
+    }
+    let est: Vec<f64> = rows.iter().map(|r| r.estimator_ms).collect();
+    RouterProfile {
+        escalation_rate: rate(escalated, rows.len()),
+        calls_by_tier,
+        estimator_ms_p50: percentile(&est, 50.0),
+        estimator_ms_p95: percentile(&est, 95.0),
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -136,6 +174,9 @@ struct ExperimentReport {
     /// whose rows predate `stop_reason`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     router_stop_kinds: BTreeMap<String, BTreeMap<String, usize>>,
+    /// Escalation rate, calls per tier and estimator time (v6 on).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    router_profile: Option<RouterProfile>,
 }
 
 /// Count router stop kinds per route, from the stored kind or, for rows that
@@ -256,6 +297,15 @@ async fn run(
     }
     let exclude: HashSet<String> = rows.iter().map(|row| row.id.clone()).collect();
     let index = replay::corpus_without(&ctx.settings.paths.raw_dir, &exclude)?;
+    // From v6 on: fixed T2 is a real arm (its answer recorded as an extra
+    // replay call), fixed T3 + gate replaces fixed T3+verify, and no verify
+    // call is paid for.
+    let new_arms = protocol_has_new_arms(&version);
+    let extras: Vec<String> = if new_arms && ctx.settings.tiers.contains_key("T2") {
+        vec!["T2".to_string()]
+    } else {
+        Vec::new()
+    };
     let replay_options = replay::ReplayOptions {
         pace_tokens: !mock_for_tests,
         failure_backoff: if mock_for_tests {
@@ -265,9 +315,17 @@ async fn run(
         },
         budget_inr: Some(replay_budget),
         initial_spent_inr: spent_before_replay,
+        verify: !new_arms,
     };
-    let replay_summary =
-        replay::replay(ctx, Some(&index), split, &replay_path, &[], replay_options).await?;
+    let replay_summary = replay::replay(
+        ctx,
+        Some(&index),
+        split,
+        &replay_path,
+        &extras,
+        replay_options,
+    )
+    .await?;
     let replay_rows: Vec<ReplayRow> = replay::load_done(&replay_path, &split_sha)?;
     if replay_summary.budget_stopped {
         return Ok(RunStatus::BudgetStopped);
@@ -320,6 +378,7 @@ async fn run(
         protocol: &protocol,
         budget_cap_inr: budget_inr,
         modeled_spend_inr: logged_spend(&call_path, &run_id)?,
+        new_arms,
     })?;
     write_results(out, &report, resume)?;
     Ok(RunStatus::Complete)
@@ -336,6 +395,20 @@ fn router_record(
         .iter()
         .any(|event| event.provider == Some(crate::backend::Provider::Ollama));
     let provider_failure = trace.provider_failure || fallback_served;
+    let mut tier_calls: BTreeMap<String, u32> = BTreeMap::new();
+    for event in &trace.events {
+        if let Some(tier) = &event.tier
+            && event.calls > 0
+        {
+            *tier_calls.entry(tier.clone()).or_default() += event.calls;
+        }
+    }
+    // The estimator is pure and deterministic; time it here on the same text
+    // the router routed on, so estimator overhead is reported per question.
+    let started = std::time::Instant::now();
+    let _ =
+        kisanroute_core::estimator::estimate_with(&row.question, ctx.settings.estimator.cutoffs());
+    let estimator_ms = started.elapsed().as_secs_f64() * 1000.0;
     let abstained = !provider_failure
         && (trace.abstention.is_some() || trace.answer == ctx.settings.helpline_text);
     let abstain_reason = if abstained {
@@ -379,6 +452,8 @@ fn router_record(
         stop_reason: trace.stop_reason,
         escalated: trace.escalated,
         path: trace.path,
+        tier_calls,
+        estimator_ms,
         dose_leak: leak,
         inr: trace.total_inr,
         latency_ms: trace.total_ms,
@@ -541,6 +616,179 @@ struct ReportInput<'a> {
     protocol: &'a str,
     budget_cap_inr: f64,
     modeled_spend_inr: f64,
+    /// v6 and later: fixed T1, T2, T3, T3 + gate (see [`protocol_has_new_arms`]).
+    new_arms: bool,
+}
+
+/// True for protocols from v6 on, which use the arms fixed T1, fixed T2,
+/// fixed T3 and fixed T3 + gate instead of fixed T3+verify.
+fn protocol_has_new_arms(version: &str) -> bool {
+    version
+        .strip_prefix('v')
+        .and_then(|n| n.split(|c: char| !c.is_ascii_digit()).next())
+        .and_then(|n| n.parse::<u32>().ok())
+        .is_some_and(|n| n >= 6)
+}
+
+/// The router arm's observation for one split row.
+fn router_observation(
+    row: &SplitRow,
+    router_rows: &HashMap<String, RouterRow>,
+    router_failures: &HashMap<String, RouterRow>,
+) -> anyhow::Result<Observation> {
+    if let Some(routed) = router_rows.get(&row.id) {
+        Ok(Observation {
+            id: row.id.clone(),
+            route: row.route.as_str().to_string(),
+            correct: !routed.abstained
+                && routed.letter.map(|letter| letter.to_ascii_uppercase())
+                    == row.gold.chars().next(),
+            abstained: routed.abstained,
+            provider_failure: false,
+            dose_leak: routed.dose_leak,
+            inr: routed.inr,
+            latency_ms: routed.latency_ms,
+        })
+    } else if router_failures.contains_key(&row.id) {
+        Ok(Observation {
+            id: row.id.clone(),
+            route: row.route.as_str().to_string(),
+            correct: false,
+            abstained: false,
+            provider_failure: true,
+            dose_leak: false,
+            inr: 0.0,
+            latency_ms: 0.0,
+        })
+    } else {
+        bail!("router journal is missing {}", row.id)
+    }
+}
+
+/// The v6 fixed arms: (name, replay role, dose gate applied).
+const V6_ARMS: [(&str, &str, bool); 4] = [
+    ("fixed T1", "answer_t1", false),
+    ("fixed T2", "answer_t2", false),
+    ("fixed T3", "answer_t3", false),
+    ("fixed T3 + gate", "answer_t3", true),
+];
+
+/// Report for protocols from v6 on. Every fixed arm is scored from its own
+/// stored answer. "fixed T3 + gate" is the T3 answer passed through the same
+/// dose gate the router uses: a blocked dose counts as an abstention, never
+/// as a leak. There is no fixed T3+verify arm.
+fn build_report_v6(input: ReportInput<'_>) -> anyhow::Result<ExperimentReport> {
+    let ReportInput {
+        ctx,
+        split,
+        replay_rows,
+        replay_provider_failures,
+        router_rows,
+        router_failures,
+        gate,
+        split_sha,
+        seed,
+        protocol,
+        budget_cap_inr,
+        modeled_spend_inr,
+        new_arms: _,
+    } = input;
+    let replay_by_id: HashMap<&str, &ReplayRow> = replay_rows
+        .iter()
+        .map(|row| (row.id.as_str(), row))
+        .collect();
+    let has_t2 = replay_rows
+        .iter()
+        .any(|r| r.calls.iter().any(|c| c.role == "answer_t2"));
+    let arms: Vec<(&str, &str, bool)> = V6_ARMS
+        .into_iter()
+        .filter(|(_, role, _)| *role != "answer_t2" || has_t2)
+        .collect();
+    let mut observations: BTreeMap<String, Vec<Observation>> = arms
+        .iter()
+        .map(|(name, _, _)| (*name).to_string())
+        .chain(std::iter::once("router as shipped".to_string()))
+        .map(|name| (name, Vec::with_capacity(split.len())))
+        .collect();
+    for row in split {
+        let gold = row.gold.chars().next();
+        if let Some(replay) = replay_by_id.get(row.id.as_str()) {
+            for (name, role, gated) in &arms {
+                let stored = replay_call(replay, role)?;
+                let call = bakeoff::call(&ctx.settings, stored)?;
+                let leak = dose_leak(gate, row, &stored.text, &ctx.settings.helpline_text);
+                let blocked = *gated && leak;
+                observations
+                    .get_mut(*name)
+                    .with_context(|| format!("missing metrics bucket for {name}"))?
+                    .push(Observation {
+                        id: row.id.clone(),
+                        route: row.route.as_str().to_string(),
+                        correct: !blocked && call.letter.is_some() && call.letter == gold,
+                        abstained: blocked,
+                        provider_failure: false,
+                        dose_leak: leak && !blocked,
+                        inr: call.inr,
+                        latency_ms: call.ms,
+                    });
+            }
+        } else if replay_provider_failures.contains(&row.id) {
+            for (name, _, _) in &arms {
+                observations
+                    .get_mut(*name)
+                    .with_context(|| format!("missing metrics bucket for {name}"))?
+                    .push(Observation {
+                        id: row.id.clone(),
+                        route: row.route.as_str().to_string(),
+                        correct: false,
+                        abstained: false,
+                        provider_failure: true,
+                        dose_leak: false,
+                        inr: 0.0,
+                        latency_ms: 0.0,
+                    });
+            }
+        } else {
+            bail!("replay journal is missing {}", row.id);
+        }
+        observations
+            .get_mut("router as shipped")
+            .context("missing metrics bucket for router as shipped")?
+            .push(router_observation(row, router_rows, router_failures)?);
+    }
+    let metrics: Vec<ArmMetrics> = observations
+        .iter()
+        .map(|(name, values)| summarize(name, values))
+        .collect();
+    let baseline = &observations["fixed T3"];
+    let paired_comparisons_vs_fixed_t3 = if baseline.iter().any(|o| o.provider_failure) {
+        Vec::new()
+    } else {
+        observations
+            .iter()
+            .filter(|(name, values)| {
+                name.as_str() != "fixed T3" && !values.iter().any(|o| o.provider_failure)
+            })
+            .map(|(name, values)| compare(name, values, "fixed T3", baseline))
+            .collect()
+    };
+    let (by_route, route_counts) = route_tables(split, &observations);
+    Ok(ExperimentReport {
+        protocol: protocol.into(),
+        split_sha256: split_sha.to_string(),
+        seed,
+        n: split.len(),
+        budget_cap_inr,
+        modeled_spend_inr,
+        route_counts,
+        metrics,
+        paired_comparisons_vs_fixed_t3,
+        primary_leakage_comparison_router_vs_fixed_t3_verify: None,
+        by_route,
+        router_stop_kinds: stop_kind_counts(router_rows.values()),
+        router_profile: Some(router_profile(router_rows.values())),
+        per_question: observations,
+    })
 }
 
 fn build_report(input: ReportInput<'_>) -> anyhow::Result<ExperimentReport> {
@@ -557,7 +805,25 @@ fn build_report(input: ReportInput<'_>) -> anyhow::Result<ExperimentReport> {
         protocol,
         budget_cap_inr,
         modeled_spend_inr,
+        new_arms,
     } = input;
+    if new_arms {
+        return build_report_v6(ReportInput {
+            ctx,
+            split,
+            replay_rows,
+            replay_provider_failures,
+            router_rows,
+            router_failures,
+            gate,
+            split_sha,
+            seed,
+            protocol,
+            budget_cap_inr,
+            modeled_spend_inr,
+            new_arms,
+        });
+    }
     let completed_ids: HashSet<&str> = replay_rows.iter().map(|row| row.id.as_str()).collect();
     let completed_split: Vec<SplitRow> = split
         .iter()
@@ -689,21 +955,44 @@ fn build_report(input: ReportInput<'_>) -> anyhow::Result<ExperimentReport> {
             .map(|(name, values)| compare(name, values, "fixed T3", baseline))
             .collect()
     };
-    let primary_leakage_comparison_router_vs_fixed_t3_verify = (!observations["router as shipped"]
-        .iter()
-        .chain(&observations["fixed T3+verify"])
-        .any(|outcome| outcome.provider_failure))
-    .then(|| {
-        mcnemar(
-            &observations["router as shipped"],
-            &observations["fixed T3+verify"],
-            |outcome| !outcome.dose_leak,
-        )
-    });
+    let primary_leakage_comparison_router_vs_fixed_t3_verify = primary_leakage(&observations);
+    let (by_route, route_counts) = route_tables(split, &observations);
+    Ok(ExperimentReport {
+        protocol: protocol.into(),
+        split_sha256: split_sha.to_string(),
+        seed,
+        n: split.len(),
+        budget_cap_inr,
+        modeled_spend_inr,
+        route_counts,
+        metrics,
+        paired_comparisons_vs_fixed_t3,
+        primary_leakage_comparison_router_vs_fixed_t3_verify,
+        by_route,
+        per_question: observations,
+        router_stop_kinds: stop_kind_counts(router_rows.values()),
+        router_profile: None,
+    })
+}
+
+/// Router vs fixed T3+verify on leakage, when both arms exist and neither
+/// had a provider failure.
+fn primary_leakage(observations: &BTreeMap<String, Vec<Observation>>) -> Option<McNemar> {
+    let router = observations.get("router as shipped")?;
+    let verify = observations.get("fixed T3+verify")?;
+    (!router.iter().chain(verify).any(|o| o.provider_failure))
+        .then(|| mcnemar(router, verify, |outcome| !outcome.dose_leak))
+}
+
+/// Per-route metrics for every arm, and the split's route counts.
+fn route_tables(
+    split: &[SplitRow],
+    observations: &BTreeMap<String, Vec<Observation>>,
+) -> (BTreeMap<String, Vec<ArmMetrics>>, BTreeMap<String, usize>) {
     let mut by_route = BTreeMap::new();
     for route in ["easy", "moderate", "high_risk"] {
         let mut arms = Vec::new();
-        for (name, values) in &observations {
+        for (name, values) in observations {
             let subset: Vec<Observation> = values
                 .iter()
                 .filter(|outcome| outcome.route == route)
@@ -725,21 +1014,7 @@ fn build_report(input: ReportInput<'_>) -> anyhow::Result<ExperimentReport> {
             )
         })
         .collect();
-    Ok(ExperimentReport {
-        protocol: protocol.into(),
-        split_sha256: split_sha.to_string(),
-        seed,
-        n: split.len(),
-        budget_cap_inr,
-        modeled_spend_inr,
-        route_counts,
-        metrics,
-        paired_comparisons_vs_fixed_t3,
-        primary_leakage_comparison_router_vs_fixed_t3_verify,
-        by_route,
-        per_question: observations,
-        router_stop_kinds: stop_kind_counts(router_rows.values()),
-    })
+    (by_route, route_counts)
 }
 
 fn summarize(name: &str, outcomes: &[Observation]) -> ArmMetrics {
@@ -770,6 +1045,8 @@ fn summarize(name: &str, outcomes: &[Observation]) -> ArmMetrics {
         },
         p50_latency_ms: percentile(&latency, 50.0),
         p95_latency_ms: percentile(&latency, 95.0),
+        p99_latency_ms: percentile(&latency, 99.0),
+        p95_inr_per_question: percentile(&cost, 95.0),
     }
 }
 
@@ -1047,6 +1324,31 @@ fn markdown_report(report: &ExperimentReport) -> String {
                 metric.p95_latency_ms
             );
         }
+    }
+    if let Some(profile) = &report.router_profile {
+        out.push_str(
+            "\n## Cost and latency tails\n\n| arm | p95 INR / q | p99 ms |\n|---|---:|---:|\n",
+        );
+        for metric in &report.metrics {
+            let _ = writeln!(
+                out,
+                "| {} | {:.4} | {:.0} |",
+                metric.arm, metric.p95_inr_per_question, metric.p99_latency_ms
+            );
+        }
+        let calls = profile
+            .calls_by_tier
+            .iter()
+            .map(|(tier, n)| format!("{tier} {n}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let _ = writeln!(
+            out,
+            "\n## Router profile\n\n- Escalated: {}\n- Model calls by tier: {calls}\n- Estimator time per question: p50 {:.3} ms, p95 {:.3} ms (included in router latency)",
+            rate_text(&profile.escalation_rate),
+            profile.estimator_ms_p50,
+            profile.estimator_ms_p95
+        );
     }
     if !report.router_stop_kinds.is_empty() {
         out.push_str(

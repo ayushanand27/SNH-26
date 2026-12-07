@@ -108,6 +108,9 @@ pub struct ReplayOptions {
     pub budget_inr: Option<f64>,
     /// Previously logged experiment spend, used when resuming.
     pub initial_spent_inr: f64,
+    /// Record the `verify` call (default). Off for protocols from v6 on, which
+    /// have no fixed T3+verify arm.
+    pub verify: bool,
 }
 
 impl ReplayOptions {
@@ -118,6 +121,7 @@ impl ReplayOptions {
             failure_backoff: Duration::from_secs(15),
             budget_inr: None,
             initial_spent_inr: 0.0,
+            verify: true,
         }
     }
 }
@@ -467,8 +471,10 @@ pub fn extra_role(tier: &str) -> String {
     format!("answer_{}", tier.to_ascii_lowercase())
 }
 
-/// The calls for one question: T1, T3, verify, then each `extra` tier's
-/// independent answer on the same passages and prompt as T1 and T3.
+/// The calls for one question: T1, T3, verify (unless `with_verify` is off),
+/// then each `extra` tier's independent answer on the same passages and
+/// prompt as T1 and T3.
+#[allow(clippy::too_many_arguments)] // one call site; a struct would only rename them
 async fn replay_one(
     ctx: &Ctx,
     pacer: &mut Pacer,
@@ -477,6 +483,7 @@ async fn replay_one(
     row: &SplitRow,
     split_sha: &str,
     extra: &[String],
+    with_verify: bool,
 ) -> anyhow::Result<ReplayRow> {
     let ladder = escalation_ladder(&ctx.settings);
     let (Some(t1), Some(t3)) = (ladder.first().cloned(), ladder.last().cloned()) else {
@@ -518,21 +525,23 @@ async fn replay_one(
     .await?;
     let t3_text = t3_call.text.trim().to_string();
     calls.push(t3_call);
-    calls.push(
-        record_call(
-            ctx,
-            pacer,
-            budget,
-            CallSpec {
-                qid: &row.id,
-                role: "verify",
-                tier: &checker,
-                messages: judge_messages(&question, &t3_text),
-                max_tokens: JUDGE_MAX_TOKENS,
-            },
-        )
-        .await?,
-    );
+    if with_verify {
+        calls.push(
+            record_call(
+                ctx,
+                pacer,
+                budget,
+                CallSpec {
+                    qid: &row.id,
+                    role: "verify",
+                    tier: &checker,
+                    messages: judge_messages(&question, &t3_text),
+                    max_tokens: JUDGE_MAX_TOKENS,
+                },
+            )
+            .await?,
+        );
+    }
     for tier in extra {
         calls.push(
             record_call(
@@ -577,8 +586,11 @@ pub async fn replay(
     opts: ReplayOptions,
 ) -> anyhow::Result<ReplaySummary> {
     for tier in extra {
-        if !ctx.settings.second_opinion.contains_key(tier) {
-            bail!("--extra {tier}: no [second_opinion.{tier}] table in config.toml");
+        if !ctx.settings.second_opinion.contains_key(tier) && !ctx.settings.tiers.contains_key(tier)
+        {
+            bail!(
+                "--extra {tier}: no [second_opinion.{tier}] or [tiers.{tier}] table in config.toml"
+            );
         }
     }
     let split_sha = verify_split(split)?;
@@ -603,7 +615,18 @@ pub async fn replay(
     let mut in_a_row = 0u32;
     let mut written_rows = done_rows;
     for row in rows.iter().filter(|r| !done.contains(&r.id)) {
-        match replay_one(ctx, &mut pacer, &mut budget, index, row, &split_sha, extra).await {
+        match replay_one(
+            ctx,
+            &mut pacer,
+            &mut budget,
+            index,
+            row,
+            &split_sha,
+            extra,
+            opts.verify,
+        )
+        .await
+        {
             Ok(rec) => {
                 let mut line = serde_json::to_string(&rec)?;
                 line.push('\n');

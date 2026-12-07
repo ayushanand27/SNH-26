@@ -240,6 +240,8 @@ fn failed_router_journal_rows_are_not_done_and_resume_can_replace_them() {
         stop_kind: None,
         escalated: false,
         path: Vec::new(),
+        tier_calls: BTreeMap::new(),
+        estimator_ms: 0.0,
         dose_leak: false,
         inr: 0.0,
         latency_ms: 0.0,
@@ -378,6 +380,7 @@ fn invalid_provider_failure_is_reported_at_top_and_paired_tests_are_omitted() {
         by_route: BTreeMap::new(),
         per_question: BTreeMap::from([("router as shipped".into(), vec![failure])]),
         router_stop_kinds: BTreeMap::new(),
+        router_profile: None,
     };
     let markdown = markdown_report(&report);
     assert!(markdown.starts_with("INVALID: provider failures in arm router as shipped: 1\n"));
@@ -419,6 +422,7 @@ fn report_keeps_a_worse_than_baseline_arm_visible_and_signed() {
         by_route: BTreeMap::new(),
         per_question: BTreeMap::new(),
         router_stop_kinds: BTreeMap::new(),
+        router_profile: None,
     };
     let markdown = markdown_report(&report);
 
@@ -446,6 +450,8 @@ fn router_stop_kinds_are_counted_by_route_from_kind_or_text() {
         stop_kind: kind,
         escalated: false,
         path: Vec::new(),
+        tier_calls: BTreeMap::new(),
+        estimator_ms: 0.0,
         dose_leak: false,
         inr: 0.0,
         latency_ms: 0.0,
@@ -468,4 +474,74 @@ fn router_stop_kinds_are_counted_by_route_from_kind_or_text() {
         !counts.contains_key("moderate"),
         "a row without a reason is not counted"
     );
+}
+
+fn split_file_v6(dir: &Path) -> PathBuf {
+    let rows = test_rows();
+    let path = dir.join("test_v6.jsonl");
+    let mut file = std::fs::File::create(&path).unwrap();
+    for row in &rows {
+        serde_json::to_writer(&mut file, row).unwrap();
+        writeln!(file).unwrap();
+    }
+    let hash = sha256_file(&path).unwrap();
+    std::fs::write(
+        dir.join("test_v6.jsonl.sha256"),
+        format!("{hash}  test_v6.jsonl\n"),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("test_v6.json"),
+        serde_json::json!({"seed": 20261207, "test_v6_sha256": hash}).to_string(),
+    )
+    .unwrap();
+    path
+}
+
+#[test]
+fn only_protocols_from_v6_use_the_new_arms() {
+    assert!(!protocol_has_new_arms("v3"));
+    assert!(!protocol_has_new_arms("v5"));
+    assert!(!protocol_has_new_arms("v5b"));
+    assert!(protocol_has_new_arms("v6"));
+    assert!(protocol_has_new_arms("v12"));
+}
+
+#[tokio::test]
+async fn a_v6_run_scores_fixed_t3_plus_gate_and_pays_for_no_verify_call() {
+    let split_dir = tempfile::tempdir().unwrap();
+    let out = tempfile::tempdir().unwrap();
+    let raw = raw_dir();
+    let split = split_file_v6(split_dir.path());
+    let mut ctx = context(raw.path());
+    assert_eq!(
+        run(&mut ctx, &split, out.path(), 100.0, false, true)
+            .await
+            .unwrap(),
+        RunStatus::Complete
+    );
+    let replay_rows: Vec<ReplayRow> = read_jsonl(&out.path().join("replay.jsonl")).unwrap();
+    assert!(
+        replay_rows
+            .iter()
+            .all(|r| r.calls.iter().all(|c| c.role != "verify")),
+        "v6 replay paid for a verify call"
+    );
+    let json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(out.path().join("results.json")).unwrap())
+            .unwrap();
+    let arms: Vec<&str> = json["metrics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["arm"].as_str().unwrap())
+        .collect();
+    assert!(arms.contains(&"fixed T3 + gate"), "{arms:?}");
+    assert!(!arms.contains(&"fixed T3+verify"), "{arms:?}");
+    assert!(json["metrics"][0]["p99_latency_ms"].is_number());
+    assert!(json["router_profile"]["escalation_rate"].is_object());
+    let md = std::fs::read_to_string(out.path().join("results.md")).unwrap();
+    assert!(md.starts_with("# Experiment v6 results"), "{md}");
+    assert!(md.contains("## Router profile"));
+    assert!(md.contains("## Cost and latency tails"));
 }

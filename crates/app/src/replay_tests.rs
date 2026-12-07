@@ -59,6 +59,7 @@ fn opts() -> ReplayOptions {
         failure_backoff: Duration::ZERO,
         budget_inr: None,
         initial_spent_inr: 0.0,
+        verify: true,
     }
 }
 
@@ -317,12 +318,12 @@ async fn unknown_extra_tier_is_refused_before_any_call() {
         None,
         &split,
         &dir.path().join("o.jsonl"),
-        &["T3".to_string()],
+        &["T9".to_string()],
         opts(),
     )
     .await
     .unwrap_err();
-    assert!(e.to_string().contains("second_opinion.T3"), "{e}");
+    assert!(e.to_string().contains("second_opinion.T9"), "{e}");
     assert_eq!(calls.load(Ordering::SeqCst), 0);
 }
 

@@ -376,7 +376,7 @@ pub fn score_by(
     }
 }
 
-fn call(settings: &Settings, c: &ReplayCall) -> anyhow::Result<Call> {
+pub(crate) fn call(settings: &Settings, c: &ReplayCall) -> anyhow::Result<Call> {
     let usd = cost_usd(settings, &c.model, c.tokens_in, c.tokens_out)?;
     Ok(Call {
         letter: parse_letter(&c.text),
