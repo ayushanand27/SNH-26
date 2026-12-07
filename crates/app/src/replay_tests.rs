@@ -60,6 +60,7 @@ fn opts() -> ReplayOptions {
         budget_inr: None,
         initial_spent_inr: 0.0,
         verify: true,
+        single_tier: None,
     }
 }
 

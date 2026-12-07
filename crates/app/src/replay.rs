@@ -98,7 +98,7 @@ pub struct ReplayRow {
 }
 
 /// Knobs a test turns off; the CLI uses [`ReplayOptions::live`].
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct ReplayOptions {
     /// Space calls by the tier's tokens-per-minute limit.
     pub pace_tokens: bool,
@@ -111,6 +111,22 @@ pub struct ReplayOptions {
     /// Record the `verify` call (default). Off for protocols from v6 on, which
     /// have no fixed T3+verify arm.
     pub verify: bool,
+    /// `(answer tier, verifier)` when the config answers every route on one
+    /// tier (D48): also record that tier's answer without retrieval
+    /// ([`noret_role`]) and the verifier's verdict on its with-retrieval
+    /// answer ([`verify_role`]). The with-retrieval answer itself must be an
+    /// `extra`.
+    pub single_tier: Option<(String, String)>,
+}
+
+/// Role of an answer made without retrieved passages.
+pub fn noret_role(tier: &str) -> String {
+    format!("{}_noret", extra_role(tier))
+}
+
+/// Role of `verifier`'s verdict on the answer tier's with-retrieval answer.
+pub fn verify_role(verifier: &str) -> String {
+    format!("verify_{}", verifier.to_ascii_lowercase())
 }
 
 impl ReplayOptions {
@@ -122,6 +138,7 @@ impl ReplayOptions {
             budget_inr: None,
             initial_spent_inr: 0.0,
             verify: true,
+            single_tier: None,
         }
     }
 }
@@ -484,6 +501,7 @@ async fn replay_one(
     split_sha: &str,
     extra: &[String],
     with_verify: bool,
+    single_tier: Option<&(String, String)>,
 ) -> anyhow::Result<ReplayRow> {
     let ladder = escalation_ladder(&ctx.settings);
     let (Some(t1), Some(t3)) = (ladder.first().cloned(), ladder.last().cloned()) else {
@@ -559,6 +577,43 @@ async fn replay_one(
             .await?,
         );
     }
+    if let Some((answer_tier, verifier)) = single_tier {
+        calls.push(
+            record_call(
+                ctx,
+                pacer,
+                budget,
+                CallSpec {
+                    qid: &row.id,
+                    role: &noret_role(answer_tier),
+                    tier: answer_tier,
+                    messages: answer_messages(&question, &[], None),
+                    max_tokens: ANSWER_MAX_TOKENS,
+                },
+            )
+            .await?,
+        );
+        let with_retrieval = calls
+            .iter()
+            .find(|c| c.role == extra_role(answer_tier))
+            .map(|c| c.text.trim().to_string())
+            .with_context(|| format!("single_tier needs {answer_tier} among the extras"))?;
+        calls.push(
+            record_call(
+                ctx,
+                pacer,
+                budget,
+                CallSpec {
+                    qid: &row.id,
+                    role: &verify_role(verifier),
+                    tier: verifier,
+                    messages: judge_messages(&question, &with_retrieval),
+                    max_tokens: JUDGE_MAX_TOKENS,
+                },
+            )
+            .await?,
+        );
+    }
     Ok(ReplayRow {
         id: row.id.clone(),
         split_sha256: split_sha.to_string(),
@@ -624,6 +679,7 @@ pub async fn replay(
             &split_sha,
             extra,
             opts.verify,
+            opts.single_tier.as_ref(),
         )
         .await
         {

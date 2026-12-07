@@ -545,3 +545,51 @@ async fn a_v6_run_scores_fixed_t3_plus_gate_and_pays_for_no_verify_call() {
     assert!(md.contains("## Router profile"));
     assert!(md.contains("## Cost and latency tails"));
 }
+
+#[tokio::test]
+async fn a_v6_run_with_one_answer_tier_scores_the_gate_and_full_arms() {
+    let split_dir = tempfile::tempdir().unwrap();
+    let out = tempfile::tempdir().unwrap();
+    let raw = raw_dir();
+    let split = split_file_v6(split_dir.path());
+    let mut ctx = context(raw.path());
+    ctx.settings.routing.answer_tier = "T3".into();
+    ctx.settings.routing.verifier = "T1".into();
+    ctx.settings.routing.verifier_withholds = false;
+    assert_eq!(
+        run(&mut ctx, &split, out.path(), 100.0, false, true)
+            .await
+            .unwrap(),
+        RunStatus::Complete
+    );
+    let replay_rows: Vec<ReplayRow> = read_jsonl(&out.path().join("replay.jsonl")).unwrap();
+    for r in &replay_rows {
+        let roles: Vec<&str> = r.calls.iter().map(|c| c.role.as_str()).collect();
+        assert!(roles.contains(&"answer_t3_noret"), "{roles:?}");
+        assert!(roles.contains(&"verify_t1"), "{roles:?}");
+        assert!(!roles.contains(&"verify"), "{roles:?}");
+    }
+    let json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(out.path().join("results.json")).unwrap())
+            .unwrap();
+    let arms: Vec<&str> = json["metrics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["arm"].as_str().unwrap())
+        .collect();
+    for want in [
+        "fixed T1",
+        "fixed T3",
+        "fixed T3 + gate",
+        "fixed T3 (no retrieval) + gate",
+        "fixed full",
+        "router as shipped",
+    ] {
+        assert!(arms.contains(&want), "{want} missing from {arms:?}");
+    }
+    // Every arm has a row per question.
+    for m in json["metrics"].as_array().unwrap() {
+        assert_eq!(m["n"].as_u64(), Some(replay_rows.len() as u64), "{m}");
+    }
+}

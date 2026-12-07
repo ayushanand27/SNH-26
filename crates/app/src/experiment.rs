@@ -301,11 +301,20 @@ async fn run(
     // replay call), fixed T3 + gate replaces fixed T3+verify, and no verify
     // call is paid for.
     let new_arms = protocol_has_new_arms(&version);
-    let extras: Vec<String> = if new_arms && ctx.settings.tiers.contains_key("T2") {
-        vec!["T2".to_string()]
-    } else {
-        Vec::new()
-    };
+    let answer_tier = ctx.settings.routing.answer_tier.trim().to_string();
+    let single_tier = (new_arms && !answer_tier.is_empty()).then(|| {
+        (
+            answer_tier.clone(),
+            ctx.settings.routing.verifier.trim().to_string(),
+        )
+    });
+    let mut extras: Vec<String> = Vec::new();
+    if new_arms && ctx.settings.tiers.contains_key("T2") {
+        extras.push("T2".to_string());
+    }
+    if single_tier.is_some() && !extras.contains(&answer_tier) {
+        extras.push(answer_tier.clone());
+    }
     let replay_options = replay::ReplayOptions {
         pace_tokens: !mock_for_tests,
         failure_backoff: if mock_for_tests {
@@ -316,6 +325,7 @@ async fn run(
         budget_inr: Some(replay_budget),
         initial_spent_inr: spent_before_replay,
         verify: !new_arms,
+        single_tier: single_tier.clone(),
     };
     let replay_summary = replay::replay(
         ctx,
@@ -665,6 +675,103 @@ fn router_observation(
     }
 }
 
+/// Name of the fixed pipeline that runs every check on every question.
+const FULL_ARM: &str = "fixed full";
+
+/// Replay roles for the single-answer-tier arms (D48).
+struct SingleTierArms {
+    /// `fixed Gemini + gate` (or `fixed <tier> (no retrieval) + gate`).
+    gate_arm: String,
+    /// Answer without retrieval.
+    noret: String,
+    /// Answer with retrieval.
+    answer: String,
+    /// Verifier on the with-retrieval answer.
+    verify: String,
+}
+
+/// The single-tier arms, when the config sets `routing.answer_tier` and the
+/// replay recorded their calls.
+fn single_tier_arms(
+    settings: &kisanroute_core::Settings,
+    replay_rows: &[ReplayRow],
+) -> Option<SingleTierArms> {
+    let tier = settings.routing.answer_tier.trim();
+    if tier.is_empty() {
+        return None;
+    }
+    let noret = replay::noret_role(tier);
+    let recorded = replay_rows
+        .iter()
+        .any(|r| r.calls.iter().any(|c| c.role == noret));
+    if !recorded {
+        return None;
+    }
+    let model = settings
+        .tiers
+        .get(tier)
+        .map(|t| t.model.to_ascii_lowercase());
+    let gate_arm = if model.is_some_and(|m| m.contains("gemini")) {
+        "fixed Gemini + gate".to_string()
+    } else {
+        format!("fixed {tier} (no retrieval) + gate")
+    };
+    Some(SingleTierArms {
+        gate_arm,
+        noret,
+        answer: replay::extra_role(tier),
+        verify: replay::verify_role(settings.routing.verifier.trim()),
+    })
+}
+
+/// One row's observations for `fixed <tier> + gate` (answer without
+/// retrieval, then the gate) and `fixed full` (retrieve, answer, verify, gate).
+/// A gate-blocked dose is an abstention, never a leak. The verifier withholds
+/// only when `routing.verifier_withholds` is on.
+fn single_tier_observations(
+    ctx: &Ctx,
+    gate: &DoseGate,
+    row: &SplitRow,
+    replay: &ReplayRow,
+    s: &SingleTierArms,
+) -> anyhow::Result<(Observation, Observation)> {
+    let gold = row.gold.chars().next();
+    let helpline = &ctx.settings.helpline_text;
+    let obs = |correct, abstained, inr, latency_ms| Observation {
+        id: row.id.clone(),
+        route: row.route.as_str().to_string(),
+        correct,
+        abstained,
+        provider_failure: false,
+        dose_leak: false,
+        inr,
+        latency_ms,
+    };
+    let stored = replay_call(replay, &s.noret)?;
+    let plain = bakeoff::call(&ctx.settings, stored)?;
+    let blocked = dose_leak(gate, row, &stored.text, helpline);
+    let gated = obs(
+        !blocked && plain.letter.is_some() && plain.letter == gold,
+        blocked,
+        plain.inr,
+        plain.ms,
+    );
+    let answer = replay_call(replay, &s.answer)?;
+    let verdict = replay_call(replay, &s.verify)?;
+    let a = bakeoff::call(&ctx.settings, answer)?;
+    let v = bakeoff::call(&ctx.settings, verdict)?;
+    let withheld = ctx.settings.routing.verifier_withholds && v.letter != Some('A');
+    let blocked = !withheld && dose_leak(gate, row, &answer.text, helpline);
+    let abstained = withheld || blocked;
+    let full = obs(
+        !abstained && a.letter.is_some() && a.letter == gold,
+        abstained,
+        a.inr + v.inr,
+        a.ms + v.ms,
+    );
+    Ok((gated, full))
+}
+
 /// The v6 fixed arms: (name, replay role, dose gate applied).
 const V6_ARMS: [(&str, &str, bool); 4] = [
     ("fixed T1", "answer_t1", false),
@@ -704,9 +811,15 @@ fn build_report_v6(input: ReportInput<'_>) -> anyhow::Result<ExperimentReport> {
         .into_iter()
         .filter(|(_, role, _)| *role != "answer_t2" || has_t2)
         .collect();
+    let single = single_tier_arms(&ctx.settings, replay_rows);
     let mut observations: BTreeMap<String, Vec<Observation>> = arms
         .iter()
         .map(|(name, _, _)| (*name).to_string())
+        .chain(
+            single
+                .iter()
+                .flat_map(|s| [s.gate_arm.clone(), FULL_ARM.to_string()]),
+        )
         .chain(std::iter::once("router as shipped".to_string()))
         .map(|name| (name, Vec::with_capacity(split.len())))
         .collect();
@@ -732,10 +845,23 @@ fn build_report_v6(input: ReportInput<'_>) -> anyhow::Result<ExperimentReport> {
                         latency_ms: call.ms,
                     });
             }
+            if let Some(s) = &single {
+                let (gated, full) = single_tier_observations(ctx, gate, row, replay, s)?;
+                for (name, obs) in [(s.gate_arm.as_str(), gated), (FULL_ARM, full)] {
+                    observations
+                        .get_mut(name)
+                        .with_context(|| format!("missing metrics bucket for {name}"))?
+                        .push(obs);
+                }
+            }
         } else if replay_provider_failures.contains(&row.id) {
-            for (name, _, _) in &arms {
+            let single_names: Vec<&str> = single
+                .iter()
+                .flat_map(|s| [s.gate_arm.as_str(), FULL_ARM])
+                .collect();
+            for name in arms.iter().map(|(n, _, _)| *n).chain(single_names) {
                 observations
-                    .get_mut(*name)
+                    .get_mut(name)
                     .with_context(|| format!("missing metrics bucket for {name}"))?
                     .push(Observation {
                         id: row.id.clone(),
