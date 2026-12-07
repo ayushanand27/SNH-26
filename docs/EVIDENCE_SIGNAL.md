@@ -69,3 +69,28 @@ Accuracy of each model by estimator route on dev (MCQ letter correct):
 | dev_sweep (30 per route) | Gemini 3.8 Flash | 93% | 77% | 87% |
 
 Easy questions are the easiest for every model, so sending them to the cheapest tier is supported. Moderate is the hardest route. HighRisk is not "hard": it means a pesticide, chemical or dose is named, and it is routed for **risk** (the dose gate and a second model), not for difficulty. The estimator is a rule-based scorer with stated reasons, not a trained classifier, and it has no ground-truth difficulty label to be scored against.
+
+## 6. The live rules replayed on dev (offline, ₹0)
+
+`python scripts/dev_router_sim.py` replays the live rules (evidence only escalates; HighRisk answered by T2 and verified by T1) on the 90 dev_sweep rows, from stored answers only. Dev has no stored verifier or recheck verdicts for the live ladder, so the check is bounded two ways: **agree-proxy** (the check passes only when DeepSeek and Gemini gave the same letter) and **always-agree**. Judge calls are priced from the stored verify call's tokens. No dose gate is applied (MCQ rows), so leakage is not shown. Kimi (T3) has no answers on most dev rows, so there is no fixed T3 column.
+
+| Arm | n | Accuracy | Abstained | Mean ₹/q | Easy | Moderate | HighRisk |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| fixed T1 (DeepSeek) | 90 | 77.8% | 0.0% | 0.0545 | 87% | 73% | 73% |
+| fixed T2 (Gemini) | 90 | 85.6% | 0.0% | 0.0670 | 93% | 77% | 87% |
+| live rules (agree-proxy) | 90 | 77.8% | 8.9% | 0.0952 | 87% | 73% | 73% |
+| live rules (always-agree) | 90 | 83.3% | 0.0% | 0.0952 | 87% | 77% | 87% |
+
+Reading, plainly: on dev, one call to Gemini (T2) for every question is both more accurate and cheaper than the live router, even if every check passes. The router loses on Easy, where it uses DeepSeek (87%) instead of Gemini (93%), and pays for extra judge calls. On this ladder the price gap between T1 and T2 is small (₹0.055 vs ₹0.067 per question), so routing easy questions down saves little. What the router adds over fixed T2 is the dose gate and a second model on HighRisk; fixed T2 plus the same gate would keep most of that. This is a dev result on 90 rows, not a held-out claim.
+
+## 7. Fresh questions left for a new held-out split
+
+Counted with the estimator over `data/raw/bbk_raw.jsonl` (10,812 clean MCQs), excluding every id and question text in any `data/splits/*.jsonl`:
+
+| Route | All BBK MCQs | Fresh |
+|---|--:|--:|
+| Easy | 9,299 | 8,922 |
+| Moderate | 1,177 | 839 |
+| HighRisk | 336 | **0** |
+
+A balanced test_v6 with 61 fresh questions per route is not possible: every BhashaBench question the estimator routes HighRisk has already been used. A fresh split could cover Easy and Moderate only, or HighRisk would have to come from another labelled source.
