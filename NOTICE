@@ -30,7 +30,9 @@ Data and models
 - BhashaBench-Krishi (bharatgenai/BhashaBench-Krishi, BharatGen), CC BY 4.0.
   Please cite the benchmark (arXiv 2510.25409) if you use it.
 - Kisan Call Centre Q&A (mr-oogway/kccdata on Hugging Face, no licence stated
-  there); KCC data is from the Government of India (data.gov.in).
+  there); KCC data is from the Government of India (data.gov.in). Text from
+  this unlicensed mirror is committed in data/splits/test_v1.jsonl (99 rows) and
+  dev_v1.jsonl (49 rows). No current result depends on those rows.
 - CIB&RC "Major Uses of Pesticides" and PPQS lists (Government of India),
   for guidance, not legal purposes.
 - Google Gemini (google/gemini-3.8-flash) and DeepSeek

@@ -24,7 +24,7 @@ Everything below is used by this project and is not ours. "Off" means it runs on
 
 **AI tools used in development.** AI coding assistants (Anthropic Claude) were used to help write code, tests and documentation; the author reviews and can explain every part of the implementation.
 
-**KCC rows committed in `data/splits/`.** `test_v1.jsonl` (99 rows) and `dev_v1.jsonl` (49 rows) hold Kisan Call Centre question and answer text taken from a mirror that states no licence. The rows are used by the v1 experiments and by tests. Options are listed in [LIMITATIONS.md](LIMITATIONS.md#data-and-service); none has been applied.
+**KCC rows committed in `data/splits/`.** `test_v1.jsonl` (99 rows) and `dev_v1.jsonl` (49 rows) hold Kisan Call Centre question and answer text taken from a mirror that states no licence. The rows are used by the v1 experiments and by tests. They are kept and disclosed as coming from an unlicensed mirror of Government of India data; no current result depends on them ([LIMITATIONS.md](LIMITATIONS.md#data-and-service)).
 
 Design references: RouteLLM, FrugalGPT, AutoMix, Hybrid LLM, RouterBench, RouterEval, HybridFlow, Conformal Cascade, NeMo Guardrails; engineering practice from openai/codex (`codex-rs`) and TensorZero. Sources with links are in [LIMITATIONS.md](LIMITATIONS.md) and `docs/notes/research.md`.
 

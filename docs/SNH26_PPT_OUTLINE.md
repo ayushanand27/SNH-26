@@ -1,6 +1,6 @@
 # SNH'26 PPT outline: KisanRoute (AI track, SNH-AI-02 NeuroRoute)
 
-Follows the slide order in [SNH26_PPT_FORMAT.md](SNH26_PPT_FORMAT.md). Every number on a slide must come from a committed file. Anything marked `<TO FILL AFTER V6>` waits for the held-out run; if that run does not happen or loses, the slide says so.
+Follows the slide order in [SNH26_PPT_FORMAT.md](SNH26_PPT_FORMAT.md). Every number on a slide must come from a committed file. No held-out run of the current design was made; slides say so.
 
 ## 01 Basic info
 - Full name: `<FULL_NAME>`
@@ -33,10 +33,10 @@ Follows the slide order in [SNH26_PPT_FORMAT.md](SNH26_PPT_FORMAT.md). Every num
 | Embedding / vector DB | None. BM25 in Rust, in memory |
 | Pipeline | Slide 03; the graph and trace are shown per question in the web page |
 
-Token use and latency per route: `<TO FILL AFTER V6>` (from the v6 run's `calls.jsonl`).
+Token use and latency per route: not measured for the current design.
 
 ## 05 Impact and demo summary
-- Held-out result for the current design: `<TO FILL AFTER V6>`.
+- Current design: not run on a held-out split. Dev-check, 34 paired questions: fixed Gemini + gate 85.3%, full pipeline 79.4%, intervals overlap; verifier AUC 0.72 (High risk, n = 30). Stated as a failed check ([RESULTS.md](RESULTS.md)).
 - Earlier design, stated plainly (test_v5, n = 183): the router answered 41.5% correctly against 82.0% for fixed T3, with 0.0% unsafe-dose leakage against 7.7%. Fixed T3 with the dose gate also leaks 0.0% at 76.0%. Source: [RESULTS.md](RESULTS.md).
 - Dose gate on 48 scripted KCC-style cases: 0 unsafe doses shown under the routed policies, 31 by ungated fixed T3 (`results/kcc_safety_eval.md`).
 - Demo flow: (1) easy question → one Gemini call; (2) moderate question → retrieval, then answer; (3) dose question without a product name → verify, re-answer, gate UNKNOWN → KCC number; (4) "imidacloprid on cotton" → label table, no model call; (5) Hindi voice note; (6) leaf photo.

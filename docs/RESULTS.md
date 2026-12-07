@@ -27,6 +27,51 @@ From `results/experiment_v5/results.md` and `results/experiment_v5/derived.md` (
 
 These runs used the multi-tier ladder of their time (DeepSeek → Gemini → Kimi with escalation). The current design (D48: Gemini answers every route; the router picks retrieval, verify and compute) has not been run on a held-out split.
 
+## Dev-check of the current design (D48), n = 34
+
+Dev split only, never a held-out result. `kisanroute dev-check` stopped at its ₹10 hard cap (₹9.94 spent), so only 34 questions have every arm paired. None of them is a Moderate question (Moderate n = 0). Full output: `results/dev_v6/report.md`.
+
+| Arm | n | Accuracy | Wilson 95% CI |
+|---|--:|--:|---|
+| fixed Gemini + dose gate (no retrieval) | 34 | 85.3% (29/34) | 69.9–93.6 |
+| fixed full (retrieve, answer, verify, gate) | 34 | 79.4% (27/34) | 63.2–89.7 |
+
+- **G1 FAIL.** The full pipeline did not beat fixed Gemini + gate (79.4% vs 85.3%). The two intervals overlap almost entirely, so n = 34 cannot tell them apart, but the full pipeline is not ahead, and the rule was that it must be.
+- **G2 PASS** and **G3 PASS** (router accuracy within 2 points of fixed full at lower mean ₹; 0 router leaks). Since G1 failed, no further paid call was made and nothing here is claimed as a win.
+- **Verifier.** AUC 0.72 on High-risk answers (n = 30) and 0.75 on all answers (n = 45). Small samples; no interval computed.
+- **Retrieval effect.** Paired McNemar 0 / 0 discordant pairs, p = 1.0: no measurable effect at this n.
+
+## Model benchmark
+
+Two separate tables on two different question sets. Do not compare numbers across them. Accuracy is exam-style MCQ letter accuracy. Billing and usage for every model tried: [MODELS_TRIED.md](MODELS_TRIED.md).
+
+### Dev sweep (`dev_sweep`, n = 90 per model; n = 15 where marked)
+
+Source: `results/replay_dev_sweep.jsonl`, scored with `python scripts/score_sweep.py`. Dev rows only; this is how the models were chosen, not a held-out result. No confidence intervals were computed here.
+
+| Model | n | Accuracy |
+|---|--:|--:|
+| `google/gemini-3.8-flash` | 90 | 85.6% |
+| `openai/gpt-5.6-terra` | 90 | 81.1% |
+| `deepseek/deepseek-v4.1-flash` | 90 | 77.8% |
+| `qwen/qwen3.8-flash` | 90 | 74.4% |
+| `deepseek/deepseek-v4-pro` | 90 | 71.1% |
+| `openai/gpt-oss-120b` | 90 | 68.9% |
+| `openai/gpt-oss-20b` | 90 | 60.0% |
+| `moonshotai/kimi-k3.1-pro` | 15 (easy only) | 93.3% |
+| `qwen/qwen3.8-max-0902` | 15 (easy only) | 86.7% |
+| `anthropic/claude-sonnet-5.5` | 15 (easy only) | 86.7% |
+| `google/gemini-3.1-pro-preview` | 15 (easy only) | 80.0% |
+
+### Held-out test_v5 and the v5b rerun (n = 183)
+
+Source: `results/experiment_v5/results.md` (run 1) and `results/experiment_v5b/results.md` (run 2, post-hoc). The fixed rows are the same stored answers in both runs. Only these two models were run as fixed pipelines on this split.
+
+| Arm | n | Accuracy (Wilson 95% CI) | Mean ₹/question |
+|---|--:|---|--:|
+| fixed `deepseek/deepseek-v4.1-flash` (T1) | 183 | 76.0% (69.3–81.6) | ₹0.0577 |
+| fixed `moonshotai/kimi-k3.1-pro` (T3) | 183 | 82.0% (75.8–86.9) | ₹0.3023 |
+
 ## Dose gate on scripted KCC-style cases (48)
 
 The gate verdict matched the expected verdict on 48/48 authored KCC-style cases. This is an offline scripted evaluation: INR and model latency are mock figures, not a live bill or latency measurement. Source: [`results/kcc_safety_eval.md`](../results/kcc_safety_eval.md).

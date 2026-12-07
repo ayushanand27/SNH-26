@@ -47,6 +47,7 @@ Start with the root [README](../README.md). Everything below is grouped by the q
 | [CODING_STANDARDS.md](CODING_STANDARDS.md) | Rules the code follows |
 | [REPRODUCE.md](REPRODUCE.md), [MODELS.md](MODELS.md) | Run it; routes and prices |
 | [THIRD_PARTY.md](THIRD_PARTY.md) | Outside models, data and papers |
+| [MODELS_TRIED.md](MODELS_TRIED.md) | Every model called during development, with calls and ₹ (a billing log, not a benchmark) |
 | [REMOVED.md](REMOVED.md) | Files removed as stale, and what each held |
 | [DEMO_SCRIPT.md](DEMO_SCRIPT.md) | Demo shot list |
 | [SNH26_RULES.md](SNH26_RULES.md), [SNH26_PPT_FORMAT.md](SNH26_PPT_FORMAT.md), [SNH26_PPT_OUTLINE.md](SNH26_PPT_OUTLINE.md), [SNH26_SUBMISSION_FORM.md](SNH26_SUBMISSION_FORM.md) | Hackathon rules and templates |

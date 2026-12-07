@@ -103,8 +103,8 @@ What this says, plainly:
 
 - The router did **not** beat one call to the strongest model on accuracy. Run 1 (₹0.50 cap) starved T3; run 2 at the deployed ₹4 cap reached T3 and the verifier but still withheld 52.5% of answers, mostly on a low final-confidence score (87 answered, 87.4% right on those). Run 2 was added after run 1 and is post-hoc.
 - The **0% unsafe-dose leakage comes from the dose gate**. Fixed T3 plus the gate is also 0%.
-- The router's real gains are the hard rupee cap, the fail-closed hand-off and a cheap Easy route (about ₹0.04 against ₹0.25 per question, n = 61, inside the confidence intervals).
-- Refusals are not selective: fixed T3 was right on 78.1% of the questions the run 2 router refused. Dev data shows why: the evidence score that drove most refusals barely separates right from wrong answers ([docs/EVIDENCE_SIGNAL.md](docs/EVIDENCE_SIGNAL.md)). Dev data then showed Gemini alone beating every rule that routed between DeepSeek and Gemini, which led to the current design (D48). It has **not** been measured on a held-out split.
+- The router's real gains are the hard rupee cap and the fail-closed hand-off. On dev, no extra check beat Gemini + the dose gate (below).
+- Refusals are not selective: fixed T3 was right on 78.1% of the questions the run 2 router refused. Dev data shows why: the evidence score that drove most refusals barely separates right from wrong answers ([docs/EVIDENCE_SIGNAL.md](docs/EVIDENCE_SIGNAL.md)). Dev data then showed Gemini alone beating every rule that routed between DeepSeek and Gemini, which led to the current design (D48). A last dev-check of that design (n = 34 paired rows, ₹10 cap) found the full pipeline at 79.4% against 85.3% for Gemini + gate, a failed check with overlapping intervals ([docs/RESULTS.md](docs/RESULTS.md)). It has **not** been measured on a held-out split, and we do not claim it beats a fixed pipeline.
 
 All tables, protocol and earlier runs: [docs/RESULTS.md](docs/RESULTS.md). Limits: [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
@@ -159,6 +159,10 @@ cargo test --workspace
 ```
 
 CI also runs cargo-deny and a fuzz smoke test. Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Security policy: [SECURITY.md](SECURITY.md).
+
+## Models and AI tools
+
+Shipped models: `google/gemini-3.8-flash` (answers) and `deepseek/deepseek-v4.1-flash` (verifier), with `moonshotai/kimi-k3.1-pro` configured but unused live; Whisper and a vision model for voice and photo. Twelve models were called while the project was built, 2,865 calls and ₹312.58 in total; the other models were exploratory only. The list with calls, cost and any committed accuracy is in [docs/MODELS_TRIED.md](docs/MODELS_TRIED.md) (a billing log, not an accuracy table). Every outside dataset, model and service: [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md). AI coding assistants were used during development.
 
 ## Documentation
 
