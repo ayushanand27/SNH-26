@@ -1288,3 +1288,70 @@ fn a_retry_compute_equal_to_high_risk_is_refused() {
     s.compute.retry = s.compute.high_risk.clone();
     assert!(s.validate().is_err());
 }
+
+/// C1: an error that is not the budget or a missing provider ends in the KCC
+/// hand-off with a typed reason, never an `Err` (a 500 on the server).
+#[test]
+fn a_failed_step_hands_off_to_kcc_with_a_typed_reason() {
+    let ctx = offline_ctx();
+    let q = DEMO_QUESTIONS[2];
+    let est = estimate_with(q, ctx.settings.estimator.cutoffs());
+    let plan = plan_for(&est, &ctx.settings);
+    let provider: anyhow::Result<Trace> = Err(anyhow::Error::new(
+        kisanroute_llm::LlmError::Decode("garbled".into()),
+    ));
+    let t = kcc_if_no_provider(
+        provider,
+        q,
+        "routed",
+        est.clone(),
+        plan.clone(),
+        Instant::now(),
+    )
+    .expect("a trace, not an error");
+    assert!(t.answer.contains("1800-180-1551"), "{}", t.answer);
+    assert_eq!(
+        t.abstention.as_ref().map(|a| a.reason),
+        Some(AbstainReason::StepFailed)
+    );
+    assert!(
+        t.provider_failure,
+        "provider errors are marked for experiment resume"
+    );
+    assert_eq!(t.stop_kind, StopKind::Abstained);
+    let other: anyhow::Result<Trace> = Err(anyhow::anyhow!("a bug"));
+    let t = kcc_if_no_provider(other, q, "routed", est, plan, Instant::now()).unwrap();
+    assert_eq!(
+        t.abstention.as_ref().map(|a| a.reason),
+        Some(AbstainReason::StepFailed)
+    );
+    assert!(!t.provider_failure, "not a provider error");
+}
+
+/// C1: a model that always errors never produces an `Err` from `run`.
+#[tokio::test]
+async fn a_failing_model_never_turns_into_an_error() {
+    use kisanroute_llm::MockClient;
+    let mut ctx = offline_ctx();
+    ctx.backend = Backend::with_mock(MockClient::from_fn(|_req| {
+        Err(kisanroute_llm::LlmError::Decode("garbled".into()))
+    }));
+    for q in DEMO_QUESTIONS {
+        let t = run(&ctx, q).await.expect("a trace, not an error");
+        assert!(t.answer.contains("1800-180-1551"), "{q}: {}", t.answer);
+        assert!(t.provider_failure, "{q}");
+    }
+}
+
+/// C1: a missing corpus is recorded on every route that retrieves.
+#[tokio::test]
+async fn a_missing_corpus_is_recorded_in_the_trace_on_every_retrieving_route() {
+    let ctx = offline_ctx();
+    assert!(ctx.index.is_none());
+    for q in DEMO_QUESTIONS {
+        let t = run(&ctx, q).await.unwrap();
+        if let Some(e) = t.events.iter().find(|e| e.step.starts_with("Retrieve")) {
+            assert!(e.note.contains("no corpus"), "{q}: {}", e.note);
+        }
+    }
+}

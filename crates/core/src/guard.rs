@@ -629,6 +629,10 @@ pub enum AbstainReason {
     /// A voice note could not be turned into text (the speech model failed,
     /// or heard nothing), so no answer model was called.
     TranscriptionFailed,
+    /// A step failed with an error that is not the budget or a missing
+    /// provider (a provider error after retries, a decode error, a bug). The
+    /// farmer gets the KCC hand-off, never a server error.
+    StepFailed,
 }
 
 /// The decision to show [`ABSTAIN_MESSAGE`] instead of the answer.

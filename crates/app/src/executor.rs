@@ -1144,7 +1144,38 @@ fn kcc_if_no_provider(
             trace.provider_failure = true;
             Ok(trace)
         }
-        other => other,
+        // Any other error (the budget is handled inside the walk): hand off
+        // to KCC with a typed reason instead of failing the request.
+        Err(e) => {
+            let from_provider = e
+                .chain()
+                .any(|c| c.downcast_ref::<kisanroute_llm::LlmError>().is_some());
+            let first = e.to_string().lines().next().unwrap_or_default().to_string();
+            tracing::warn!(error = %e, policy, "step failed; showing the KCC message");
+            let detail = format!("step failed ({first})");
+            let mut trace = finish(
+                question,
+                policy.to_string(),
+                est,
+                plan,
+                Vec::new(),
+                ABSTAIN_MESSAGE.into(),
+                None,
+                Some(0.0),
+                false,
+                format!("abstained: {detail}"),
+                Vec::new(),
+                started,
+            );
+            trace.provider_failure = from_provider;
+            trace.abstention = Some(Abstention {
+                reason: AbstainReason::StepFailed,
+                message: ABSTAIN_MESSAGE.into(),
+                detail,
+            });
+            Ok(trace)
+        }
+        ok => ok,
     }
 }
 
