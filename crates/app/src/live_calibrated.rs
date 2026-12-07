@@ -602,6 +602,7 @@ pub async fn run(
         });
         trace.answer = ABSTAIN_MESSAGE.into();
         trace.stop_reason = format!("abstained: calibrated: {detail}");
+        trace.stop_kind = kisanroute_core::stop::StopKind::Abstained;
     }
     trace.calibrated = Some(step);
     Ok(trace)

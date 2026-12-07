@@ -83,6 +83,7 @@ use kisanroute_core::plan::{
     ESCALATION_RESERVE_CALLS, GraphDecision, NodeKind, Plan, escalation_ladder, plan_for,
 };
 use kisanroute_core::safety::{evidence_confidence, final_confidence};
+use kisanroute_core::stop::StopKind;
 use kisanroute_llm::vision::{ImageClip, Vision, is_unreadable};
 use kisanroute_llm::whisper::{AudioClip, MIN_BILLED_SECS, SpeechToText, WHISPER_MODEL};
 use kisanroute_llm::{ChatRequest, Message};
@@ -226,8 +227,10 @@ pub struct Trace {
     pub calls: u32,
     /// True if the run escalated.
     pub escalated: bool,
-    /// Why the run stopped.
+    /// Why the run stopped, readable, with its numbers.
     pub stop_reason: String,
+    /// The same decision as one of a fixed set ([`StopKind`]), for counting.
+    pub stop_kind: StopKind,
     /// Tiers that produced answers, in order, e.g. `["T1", "T3"]`.
     pub path: Vec<String>,
     /// How the question arrived.
@@ -1949,6 +1952,7 @@ fn finish(
         wall_ms: elapsed_ms(started),
         calls,
         escalated,
+        stop_kind: kisanroute_core::stop::classify(&stop_reason),
         stop_reason,
         path,
         input: InputKind::Text,

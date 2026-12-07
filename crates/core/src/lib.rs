@@ -40,6 +40,7 @@ pub mod normalize;
 pub mod plan;
 pub mod route_split;
 pub mod safety;
+pub mod stop;
 
 pub use crate::config::{ConfigError, Keys, Paths, Settings, Tier};
 pub use crate::cost::{CallLog, CallMeta, CallRecord, CostError, TierSummary};

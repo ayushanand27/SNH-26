@@ -23,6 +23,7 @@ reproduce:
     python scripts/derived_analysis.py results/experiment_v5 --out results/experiment_v5/derived.md
     python scripts/derived_analysis.py results/experiment_v5b --out results/experiment_v5b/derived.md
     git diff --exit-code -- results/experiment_v5/derived.md results/experiment_v5b/derived.md
+    python scripts/stop_reasons.py results/experiment_v5b
     cargo run -p kisanroute -- --offline smoke
 
 # Run mutation testing on the dose gate modules only.

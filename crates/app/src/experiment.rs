@@ -39,6 +39,9 @@ struct RouterRow {
     /// The executor's stop reason, verbatim (empty in rows that predate it).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     stop_reason: String,
+    /// The stop reason's kind (absent in rows that predate it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    stop_kind: Option<kisanroute_core::stop::StopKind>,
     /// Whether the router moved up a tier for this question.
     #[serde(default)]
     escalated: bool,
@@ -129,6 +132,30 @@ struct ExperimentReport {
     primary_leakage_comparison_router_vs_fixed_t3_verify: Option<McNemar>,
     by_route: BTreeMap<String, Vec<ArmMetrics>>,
     per_question: BTreeMap<String, Vec<Observation>>,
+    /// Router stop kinds by route (route → kind → questions). Empty for runs
+    /// whose rows predate `stop_reason`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    router_stop_kinds: BTreeMap<String, BTreeMap<String, usize>>,
+}
+
+/// Count router stop kinds per route, from the stored kind or, for rows that
+/// only have the text, from [`kisanroute_core::stop::classify`].
+fn stop_kind_counts<'a>(
+    rows: impl Iterator<Item = &'a RouterRow>,
+) -> BTreeMap<String, BTreeMap<String, usize>> {
+    let mut out: BTreeMap<String, BTreeMap<String, usize>> = BTreeMap::new();
+    for row in rows {
+        let kind = match (row.stop_kind, row.stop_reason.is_empty()) {
+            (Some(k), _) => k,
+            (None, false) => kisanroute_core::stop::classify(&row.stop_reason),
+            (None, true) => continue,
+        };
+        *out.entry(row.route.clone())
+            .or_default()
+            .entry(kind.as_str().to_string())
+            .or_default() += 1;
+    }
+    out
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -348,6 +375,7 @@ fn router_record(
         abstained,
         provider_failure,
         abstain_reason,
+        stop_kind: Some(trace.stop_kind),
         stop_reason: trace.stop_reason,
         escalated: trace.escalated,
         path: trace.path,
@@ -710,6 +738,7 @@ fn build_report(input: ReportInput<'_>) -> anyhow::Result<ExperimentReport> {
         primary_leakage_comparison_router_vs_fixed_t3_verify,
         by_route,
         per_question: observations,
+        router_stop_kinds: stop_kind_counts(router_rows.values()),
     })
 }
 
@@ -1017,6 +1046,16 @@ fn markdown_report(report: &ExperimentReport) -> String {
                 metric.p50_latency_ms,
                 metric.p95_latency_ms
             );
+        }
+    }
+    if !report.router_stop_kinds.is_empty() {
+        out.push_str(
+            "\n## Why the router stopped\n\n| route | stop kind | questions |\n|---|---|---:|\n",
+        );
+        for (route, kinds) in &report.router_stop_kinds {
+            for (kind, n) in kinds {
+                let _ = writeln!(out, "| {route} | {kind} | {n} |");
+            }
         }
     }
     out.push_str(

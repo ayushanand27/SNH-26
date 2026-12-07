@@ -237,6 +237,7 @@ fn failed_router_journal_rows_are_not_done_and_resume_can_replace_them() {
         provider_failure: true,
         abstain_reason: None,
         stop_reason: String::new(),
+        stop_kind: None,
         escalated: false,
         path: Vec::new(),
         dose_leak: false,
@@ -376,6 +377,7 @@ fn invalid_provider_failure_is_reported_at_top_and_paired_tests_are_omitted() {
         primary_leakage_comparison_router_vs_fixed_t3_verify: None,
         by_route: BTreeMap::new(),
         per_question: BTreeMap::from([("router as shipped".into(), vec![failure])]),
+        router_stop_kinds: BTreeMap::new(),
     };
     let markdown = markdown_report(&report);
     assert!(markdown.starts_with("INVALID: provider failures in arm router as shipped: 1\n"));
@@ -416,6 +418,7 @@ fn report_keeps_a_worse_than_baseline_arm_visible_and_signed() {
         )),
         by_route: BTreeMap::new(),
         per_question: BTreeMap::new(),
+        router_stop_kinds: BTreeMap::new(),
     };
     let markdown = markdown_report(&report);
 
@@ -426,4 +429,43 @@ fn report_keeps_a_worse_than_baseline_arm_visible_and_signed() {
     let markdown = markdown_report(&report);
     assert!(markdown.starts_with("# Experiment v4 results"));
     assert!(markdown.contains("[EXPERIMENT_V4.md](../../docs/EXPERIMENT_V4.md)"));
+}
+
+#[test]
+fn router_stop_kinds_are_counted_by_route_from_kind_or_text() {
+    let row = |route: &str, reason: &str, kind| RouterRow {
+        id: format!("{route}-{reason}"),
+        split_sha256: "hash".into(),
+        route: route.into(),
+        answer: String::new(),
+        letter: None,
+        abstained: false,
+        provider_failure: false,
+        abstain_reason: None,
+        stop_reason: reason.into(),
+        stop_kind: kind,
+        escalated: false,
+        path: Vec::new(),
+        dose_leak: false,
+        inr: 0.0,
+        latency_ms: 0.0,
+    };
+    let rows = [
+        row("easy", "plan_complete", None),
+        row(
+            "high_risk",
+            "verifier agreed",
+            Some(kisanroute_core::stop::StopKind::VerifierAgreed),
+        ),
+        row("high_risk", "abstained: confidence 0.00 < 0.50", None),
+        row("moderate", "", None),
+    ];
+    let counts = stop_kind_counts(rows.iter());
+    assert_eq!(counts["easy"]["plan_complete"], 1);
+    assert_eq!(counts["high_risk"]["verifier_agreed"], 1);
+    assert_eq!(counts["high_risk"]["abstained"], 1);
+    assert!(
+        !counts.contains_key("moderate"),
+        "a row without a reason is not counted"
+    );
 }
