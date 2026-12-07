@@ -207,6 +207,13 @@ pub struct Routing {
     /// DoseGate; HighRisk = Retrieve → Answer → Verify(`verifier`) → DoseGate.
     #[serde(default)]
     pub answer_tier: String,
+    /// Whether a verifier or recheck rejection may withhold an answer
+    /// (default true, as in every frozen run). With `false` a rejection
+    /// triggers one re-answer and is logged; only the dose gate, the output
+    /// guard and the budget can withhold. Set from the dev AUC rule (A1):
+    /// a signal with dev AUC below 0.65 may not withhold.
+    #[serde(default = "default_true")]
+    pub verifier_withholds: bool,
     /// RouteLite (off by default): keeps T1 → T3 escalation on Moderate but
     /// drops the HighRisk verify call, the post-escalation recheck and the
     /// confidence/evidence abstention. The dose gate and the output guard
@@ -263,6 +270,10 @@ pub struct Routing {
     pub retrieve_k: usize,
 }
 
+fn default_true() -> bool {
+    true
+}
+
 fn default_confidence_threshold() -> f64 {
     0.8
 }
@@ -283,6 +294,7 @@ impl Default for Routing {
             evidence_escalates_only: false,
             answer_by_dev_accuracy: false,
             answer_tier: String::new(),
+            verifier_withholds: true,
             confidence_threshold: default_confidence_threshold(),
             retrieve_k: default_retrieve_k(),
         }
@@ -619,6 +631,12 @@ impl Settings {
             if v.is_empty() || self.any_tier(v).is_none() || v == answer {
                 return Err(ConfigError::Invalid(
                     "routing.answer_tier needs routing.verifier: another configured tier".into(),
+                ));
+            }
+            if self.compute.retry.is_some() && self.compute.retry == self.compute.high_risk {
+                return Err(ConfigError::Invalid(
+                    "compute.retry equals compute.high_risk: the re-answer would repeat the cached answer"
+                        .into(),
                 ));
             }
         }

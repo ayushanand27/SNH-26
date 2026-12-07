@@ -211,6 +211,9 @@ evidence_escalates_only = true
 # verifies HighRisk. Kimi (T3) is not used live. The dose gate is on every route.
 answer_tier = "T2"
 verifier = "T1"
+# A1 rule until the verifier's dev AUC is measured: a rejection triggers one
+# re-answer at [compute.retry] and is logged; it does not withhold by itself.
+verifier_withholds = false
 # A check at or above this confidence stops without escalating. Judge and
 # recheck votes are 0 or 1; for evidence, 0.8 means support 0.32.
 confidence_threshold = 0.8

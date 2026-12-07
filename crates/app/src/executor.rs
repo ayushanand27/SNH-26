@@ -1262,6 +1262,7 @@ async fn run_plan_from(
     let mut t = Totals::new(&ctx.settings);
     t.ids_after(&plan);
     let compute = answer_compute(&ctx.settings, est.route);
+    let single_tier = !ctx.settings.routing.answer_tier.trim().is_empty();
     for e in pre {
         t.budget.charge(e.inr);
         t.events.push(e);
@@ -1387,7 +1388,24 @@ async fn run_plan_from(
                     let reason = judge_reason(&c.content);
                     let note = format!("verdict {}", letter.map_or('?', |l| l));
                     t.push_call(id, node.kind.label(), tier, &c, note);
-                    if should_escalate(conf, threshold) {
+                    if should_escalate(conf, threshold) && single_tier {
+                        let (why, new_conf) = reanswer(
+                            ctx,
+                            &qid,
+                            question,
+                            &passages,
+                            id,
+                            tier,
+                            &mut escalations,
+                            &mut answer,
+                            &answer_tier,
+                            &mut path,
+                            &mut t,
+                        )
+                        .await?;
+                        stop_reason = why;
+                        confidence = Some(new_conf);
+                    } else if should_escalate(conf, threshold) {
                         let (why, new_conf) = escalate(
                             ctx,
                             &qid,
@@ -1637,6 +1655,13 @@ fn finalize(
     // `evidence_escalates_only`, evidence is recorded but left out, so only a
     // second model, the gate, the output guard or the budget can abstain.
     let model_confidence = confidence;
+    // A1 rule: with `verifier_withholds = false` the judge verdict is logged
+    // but cannot lower the final confidence.
+    let model_for_final = if ctx.settings.routing.verifier_withholds {
+        model_confidence
+    } else {
+        None
+    };
     let evidence_support = (!passages.is_empty()).then(|| support(&answer, &passages).score);
     let abstain_support = if ctx.settings.routing.evidence_escalates_only {
         None
@@ -1644,7 +1669,7 @@ fn finalize(
         evidence_support
     };
     let verdict = gate_outcome.as_ref().map(|g| g.verdict);
-    let final_conf = final_confidence(model_confidence, abstain_support, verdict);
+    let final_conf = final_confidence(model_for_final, abstain_support, verdict);
 
     // Output guardrail and abstention, unless the gate already replaced the
     // dose with the helpline (the gate has the last word on doses).
@@ -1705,6 +1730,111 @@ fn finalize(
     trace.output_issues = output_issues;
     trace.abstention = abstention;
     trace
+}
+
+/// D48: after a verifier rejection, answer once more on the same tier with
+/// the same prompt (no earlier answer and no objection in it) at the retry
+/// compute, then have the verifier check the new answer. Returns the stop
+/// reason and the recheck's confidence (1 or 0). Whether that confidence can
+/// withhold is `routing.verifier_withholds`.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the walk's state, passed as in `escalate`"
+)]
+async fn reanswer(
+    ctx: &Ctx,
+    qid: &str,
+    question: &str,
+    passages: &[Hit],
+    node_id: usize,
+    verifier: &str,
+    escalations: &mut u32,
+    answer: &mut String,
+    answer_tier: &str,
+    path: &mut Vec<String>,
+    t: &mut Totals,
+) -> anyhow::Result<(String, f64)> {
+    if *escalations >= ESCALATION_RESERVE_CALLS {
+        return Ok(("verifier rejected; escalation reserve spent".into(), 0.0));
+    }
+    let compute = ctx
+        .settings
+        .compute
+        .retry
+        .clone()
+        .unwrap_or_else(|| answer_compute(&ctx.settings, Route::HighRisk));
+    let c = ctx
+        .call_effort(
+            qid,
+            answer_tier,
+            "reanswer",
+            answer_messages(question, passages, None),
+            compute.max_tokens,
+            0.0,
+            None,
+            &compute.reasoning_effort,
+            &mut t.budget,
+        )
+        .await?;
+    *escalations += 1;
+    answer.clone_from(&c.content);
+    path.push(answer_tier.to_string());
+    let re_id = t.grow(
+        NodeKind::Answer {
+            tier: answer_tier.to_string(),
+        },
+        node_id,
+        format!(
+            "verifier rejected: one re-answer on {answer_tier} at effort {}",
+            compute.reasoning_effort
+        ),
+    );
+    t.push_call(
+        re_id,
+        format!(
+            "Re-answer {answer_tier} (effort {})",
+            compute.reasoning_effort
+        ),
+        answer_tier,
+        &c,
+        format!("{} chars", answer.chars().count()),
+    );
+    let r = ctx
+        .call(
+            qid,
+            verifier,
+            "recheck",
+            judge_messages(question, answer),
+            JUDGE_MAX_TOKENS,
+            0.0,
+            None,
+            &mut t.budget,
+        )
+        .await?;
+    let letter = parse_letter(&r.content);
+    let new_conf = if letter == Some('A') { 1.0 } else { 0.0 };
+    let rc_id = t.grow(
+        NodeKind::Verify {
+            tier: verifier.to_string(),
+        },
+        re_id,
+        "the re-answer is checked by the verifier".into(),
+    );
+    t.push_call(
+        rc_id,
+        format!("Recheck {verifier}"),
+        verifier,
+        &r,
+        format!("verdict {}", letter.unwrap_or('?')),
+    );
+    let why = if new_conf > 0.0 {
+        "verifier rejected; re-answered at higher compute; recheck agreed".to_string()
+    } else if ctx.settings.routing.verifier_withholds {
+        "verifier rejected; re-answered; recheck still disagreed, handing off to KCC".to_string()
+    } else {
+        "verifier rejected; re-answered; recheck still disagreed (logged, not withheld)".to_string()
+    };
+    Ok((why, new_conf))
 }
 
 /// The abstention shown when the budget stopped a run.

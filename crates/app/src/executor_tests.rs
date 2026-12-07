@@ -1180,3 +1180,111 @@ async fn live_graphs_answer_on_one_tier_gate_every_route_and_record_compute() {
     }
     assert_eq!(routes.len(), 3, "the demo covers every route");
 }
+
+/// Live settings with a mock where every judge rejects and every answer call
+/// is recorded.
+fn rejecting_live_ctx(
+    withholds: bool,
+) -> (
+    Ctx,
+    std::sync::Arc<std::sync::Mutex<Vec<kisanroute_llm::types::ChatRequest>>>,
+) {
+    use kisanroute_llm::mock::MockClient;
+    use kisanroute_llm::types::{ChatRequest, ChatResponse};
+    let mut ctx = offline_ctx();
+    ctx.settings = config::load(
+        &repo().join("config.live.toml"),
+        &PathBuf::from("/nonexistent.env"),
+        &|_| None,
+        false,
+    )
+    .unwrap();
+    ctx.settings.routing.label_lookup = false;
+    ctx.settings.routing.verifier_withholds = withholds;
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let log = seen.clone();
+    ctx.backend = Backend::with_mock(MockClient::new(move |req: &ChatRequest| {
+        log.lock().unwrap().push(req.clone());
+        let user = req.last_user_text();
+        let judge = user.contains("Proposed answer");
+        let content = if judge {
+            "Not supported by the passages.\nAnswer: B".to_string()
+        } else {
+            format!(
+                "Remove affected leaves and keep the field clean. (effort {})",
+                req.reasoning_effort.clone().unwrap_or_default()
+            )
+        };
+        ChatResponse {
+            content,
+            tokens_in: 100,
+            tokens_out: 50,
+            ms: 10.0,
+            tokens_reasoning: None,
+            cached: false,
+        }
+    }));
+    (ctx, seen)
+}
+
+const HIGH_RISK_NO_DOSE: &str = "Is it safe to spray pesticide on cotton when rain is expected?";
+
+#[tokio::test]
+async fn a_rejected_high_risk_answer_is_re_answered_once_and_not_withheld_under_a1() {
+    let (ctx, seen) = rejecting_live_ctx(false);
+    let t = run(&ctx, HIGH_RISK_NO_DOSE).await.unwrap();
+    assert_eq!(t.estimate.route, Route::HighRisk);
+    let steps: Vec<&str> = t.events.iter().map(|e| e.step.as_str()).collect();
+    assert!(
+        steps
+            .iter()
+            .any(|s| s.starts_with("Re-answer T2 (effort high)")),
+        "{steps:?}"
+    );
+    assert!(
+        steps.iter().any(|s| s.starts_with("Recheck T1")),
+        "{steps:?}"
+    );
+    assert_eq!(
+        steps.iter().filter(|s| s.starts_with("Re-answer")).count(),
+        1,
+        "exactly one re-answer"
+    );
+    assert!(
+        t.abstention.is_none(),
+        "the verifier withheld under A1: {:?}",
+        t.abstention
+    );
+    assert!(t.answer.contains("effort high"), "{}", t.answer);
+    assert_eq!(t.stop_kind, StopKind::RecheckDisagreed);
+    // The re-answer prompt carries no earlier answer and no objection.
+    let reqs = seen.lock().unwrap();
+    let re = reqs
+        .iter()
+        .find(|r| r.reasoning_effort.as_deref() == Some("high"))
+        .unwrap();
+    let text: String = re.messages.iter().map(|m| m.content.as_str()).collect();
+    assert!(!text.contains("reviewer rejected"), "{text}");
+    assert!(!text.contains("effort low"), "{text}");
+}
+
+#[tokio::test]
+async fn with_verifier_withholds_a_still_rejected_answer_goes_to_kcc() {
+    let (ctx, _) = rejecting_live_ctx(true);
+    let t = run(&ctx, HIGH_RISK_NO_DOSE).await.unwrap();
+    assert!(t.abstention.is_some(), "{}", t.stop_reason);
+    assert!(t.answer.contains("1800-180-1551"));
+}
+
+#[test]
+fn a_retry_compute_equal_to_high_risk_is_refused() {
+    let mut s = config::load(
+        &repo().join("config.live.toml"),
+        &PathBuf::from("/nonexistent.env"),
+        &|_| None,
+        false,
+    )
+    .unwrap();
+    s.compute.retry = s.compute.high_risk.clone();
+    assert!(s.validate().is_err());
+}
