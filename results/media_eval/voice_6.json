@@ -1,0 +1,265 @@
+{
+  "question": "प्रति एकर उसकी कितनी मात्रा रखूं।",
+  "policy": "routed",
+  "estimate": {
+    "features": {
+      "words": 6,
+      "has_devanagari": true,
+      "dose_or_chemical": true,
+      "multi_part": false,
+      "numeric": false,
+      "domain_terms": 0
+    },
+    "score": 1.1,
+    "route": "high_risk",
+    "reasons": [
+      "dose/chemical words [मात्रा]: +1.00, and safety floor: always high risk",
+      "written in Devanagari: +0.10",
+      "score 1.10 (1.00 or more) → high_risk"
+    ]
+  },
+  "plan": {
+    "route": "high_risk",
+    "nodes": [
+      {
+        "id": 5,
+        "kind": {
+          "type": "transcribe",
+          "model": "whisper-large-v3-turbo"
+        },
+        "deps": []
+      },
+      {
+        "id": 0,
+        "kind": {
+          "type": "retrieve",
+          "k": 5
+        },
+        "deps": [
+          5
+        ]
+      },
+      {
+        "id": 1,
+        "kind": {
+          "type": "answer",
+          "tier": "T2"
+        },
+        "deps": [
+          0
+        ]
+      },
+      {
+        "id": 2,
+        "kind": {
+          "type": "verify",
+          "tier": "T1"
+        },
+        "deps": [
+          1
+        ]
+      },
+      {
+        "id": 3,
+        "kind": {
+          "type": "dose_gate"
+        },
+        "deps": [
+          2
+        ]
+      },
+      {
+        "id": 4,
+        "kind": {
+          "type": "stop"
+        },
+        "deps": [
+          3
+        ]
+      }
+    ],
+    "budget_inr": 0.4092131111111111,
+    "graph_decisions": [
+      {
+        "node": "Transcribe whisper-large-v3-turbo",
+        "included": true,
+        "reason": "the input is not text, so it is read into words first"
+      },
+      {
+        "node": "Retrieve k=5",
+        "included": true,
+        "reason": "ground the answer in KCC passages"
+      },
+      {
+        "node": "Answer T2",
+        "included": true,
+        "reason": "tier chosen by route and by what the cap allows"
+      },
+      {
+        "node": "Verify T1",
+        "included": true,
+        "reason": "a different model checks a high-risk answer"
+      },
+      {
+        "node": "DoseGate",
+        "included": true,
+        "reason": "a chemical or dose is named: no dose is shown unless a checked label row allows it"
+      },
+      {
+        "node": "Stop",
+        "included": true,
+        "reason": "end; return the answer or hand off to KCC"
+      },
+      {
+        "node": "EvidenceCheck",
+        "included": false,
+        "reason": "evidence overlap does not separate right from wrong on dev (docs/EVIDENCE_SIGNAL.md)"
+      },
+      {
+        "node": "graph",
+        "included": true,
+        "reason": "chose route template: worst case ₹0.69 fits"
+      }
+    ]
+  },
+  "events": [
+    {
+      "node_id": 5,
+      "step": "Transcribe whisper-large-v3-turbo",
+      "tier": null,
+      "provider": "groq",
+      "model": "whisper-large-v3-turbo",
+      "calls": 1,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 400.9814,
+      "inr": 0.010261111111111111,
+      "cached": false,
+      "note": "7.4 s of audio, language Hindi (billed 10 s at $0.04/h)"
+    },
+    {
+      "node_id": 0,
+      "step": "Retrieve k=5",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 0.0694,
+      "inr": 0.0,
+      "cached": false,
+      "note": "5 passages from KCC corpus (20000 docs)"
+    },
+    {
+      "node_id": 1,
+      "step": "Answer T2",
+      "tier": "T2",
+      "provider": "openai",
+      "model": "google/gemini-3.8-flash",
+      "calls": 1,
+      "tokens_in": 664,
+      "tokens_out": 63,
+      "ms": 5548.6092,
+      "inr": 0.04811434999999999,
+      "cached": false,
+      "note": "248 chars"
+    },
+    {
+      "node_id": 2,
+      "step": "Verify T1",
+      "tier": "T1",
+      "provider": "openai",
+      "model": "deepseek/deepseek-v4.1-flash",
+      "calls": 1,
+      "tokens_in": 181,
+      "tokens_out": 198,
+      "ms": 4147.1344,
+      "inr": 0.026956965,
+      "cached": false,
+      "note": "verdict A"
+    },
+    {
+      "node_id": 3,
+      "step": "DoseGate",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 13.175600000000001,
+      "inr": 0.0,
+      "cached": false,
+      "note": "NO DOSE: No pesticide dose in the answer."
+    },
+    {
+      "node_id": 4,
+      "step": "Stop",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 0.0,
+      "inr": 0.0,
+      "cached": false,
+      "note": "verifier agreed"
+    },
+    {
+      "node_id": 4,
+      "step": "OutputGuard",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 10.2688,
+      "inr": 0.0,
+      "cached": false,
+      "note": "pass (final confidence 1.00)"
+    }
+  ],
+  "answer": "* Please specify which crop and fertilizer or medicine you are asking about, as your question does not mention them.\n* For personalized dosage advice for your field, contact your local KVK or call the Kisan Call Centre at 1800-180-1551 (toll-free).",
+  "gate": {
+    "verdict": "NoDose",
+    "claims": [],
+    "explanation": "No pesticide dose in the answer.",
+    "shown_answer": "* Please specify which crop and fertilizer or medicine you are asking about, as your question does not mention them.\n* For personalized dosage advice for your field, contact your local KVK or call the Kisan Call Centre at 1800-180-1551 (toll-free)."
+  },
+  "confidence": 1.0,
+  "model_confidence": 1.0,
+  "evidence_support": 0.08333333333333333,
+  "input_refused": null,
+  "output_issues": [],
+  "abstention": null,
+  "provider_failure": false,
+  "total_inr": 0.08533242611111111,
+  "budget_limit_inr": 4.0,
+  "total_ms": 10120.2388,
+  "wall_ms": 9757.1936,
+  "calls": 3,
+  "escalated": false,
+  "stop_reason": "verifier agreed",
+  "stop_kind": "verifier_agreed",
+  "path": [
+    "T2"
+  ],
+  "input": "voice",
+  "needs": {
+    "vision": false,
+    "audio": true,
+    "retrieval": true,
+    "tool": true,
+    "verify": true,
+    "budget_inr": 4.0,
+    "max_steps": 6
+  },
+  "calibrated": null,
+  "compute": {
+    "max_tokens": 1200,
+    "reasoning_effort": "low"
+  }
+}

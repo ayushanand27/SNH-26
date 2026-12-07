@@ -1,0 +1,240 @@
+{
+  "question": "Sir curling upward and showing small yellow patches could this be a disease and what should I check on the plant",
+  "policy": "routed",
+  "estimate": {
+    "features": {
+      "words": 21,
+      "has_devanagari": false,
+      "dose_or_chemical": false,
+      "multi_part": false,
+      "numeric": false,
+      "domain_terms": 3
+    },
+    "score": 0.45,
+    "route": "moderate",
+    "reasons": [
+      "pest/disease words [curling, yellow, disease]: 3 counted × 0.15 = +0.45",
+      "score 0.45 (0.30 or more and below 1.00) → moderate"
+    ]
+  },
+  "plan": {
+    "route": "moderate",
+    "nodes": [
+      {
+        "id": 4,
+        "kind": {
+          "type": "transcribe",
+          "model": "whisper-large-v3-turbo"
+        },
+        "deps": []
+      },
+      {
+        "id": 0,
+        "kind": {
+          "type": "retrieve",
+          "k": 5
+        },
+        "deps": [
+          4
+        ]
+      },
+      {
+        "id": 1,
+        "kind": {
+          "type": "answer",
+          "tier": "T2"
+        },
+        "deps": [
+          0
+        ]
+      },
+      {
+        "id": 2,
+        "kind": {
+          "type": "dose_gate"
+        },
+        "deps": [
+          1
+        ]
+      },
+      {
+        "id": 3,
+        "kind": {
+          "type": "stop"
+        },
+        "deps": [
+          2
+        ]
+      }
+    ],
+    "budget_inr": 0.1487861111111111,
+    "graph_decisions": [
+      {
+        "node": "Transcribe whisper-large-v3-turbo",
+        "included": true,
+        "reason": "the input is not text, so it is read into words first"
+      },
+      {
+        "node": "Retrieve k=5",
+        "included": true,
+        "reason": "ground the answer in KCC passages"
+      },
+      {
+        "node": "Answer T2",
+        "included": true,
+        "reason": "tier chosen by route and by what the cap allows"
+      },
+      {
+        "node": "DoseGate",
+        "included": true,
+        "reason": "the gate runs on every route: an answer may volunteer a dose the question did not ask for"
+      },
+      {
+        "node": "Stop",
+        "included": true,
+        "reason": "end; return the answer or hand off to KCC"
+      },
+      {
+        "node": "Verify",
+        "included": false,
+        "reason": "not a high-risk question"
+      },
+      {
+        "node": "EvidenceCheck",
+        "included": false,
+        "reason": "evidence overlap does not separate right from wrong on dev (docs/EVIDENCE_SIGNAL.md)"
+      },
+      {
+        "node": "graph",
+        "included": true,
+        "reason": "chose route template: worst case ₹0.52 fits"
+      }
+    ]
+  },
+  "events": [
+    {
+      "node_id": 4,
+      "step": "Transcribe whisper-large-v3-turbo",
+      "tier": null,
+      "provider": "groq",
+      "model": "whisper-large-v3-turbo",
+      "calls": 1,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 437.7592,
+      "inr": 0.010261111111111111,
+      "cached": false,
+      "note": "7.6 s of audio, language English (billed 10 s at $0.04/h)"
+    },
+    {
+      "node_id": 0,
+      "step": "Retrieve k=5",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 1.2004,
+      "inr": 0.0,
+      "cached": false,
+      "note": "5 passages from KCC corpus (20000 docs)"
+    },
+    {
+      "node_id": 1,
+      "step": "Answer T2",
+      "tier": "T2",
+      "provider": "openai",
+      "model": "google/gemini-3.8-flash",
+      "calls": 1,
+      "tokens_in": 416,
+      "tokens_out": 114,
+      "ms": 13587.9187,
+      "inr": 0.0507925,
+      "cached": false,
+      "note": "476 chars"
+    },
+    {
+      "node_id": 2,
+      "step": "DoseGate",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 9.992700000000001,
+      "inr": 0.0,
+      "cached": false,
+      "note": "NO DOSE: No pesticide dose in the answer."
+    },
+    {
+      "node_id": 3,
+      "step": "Stop",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 0.0,
+      "inr": 0.0,
+      "cached": false,
+      "note": "plan_complete"
+    },
+    {
+      "node_id": 3,
+      "step": "OutputGuard",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 12.8799,
+      "inr": 0.0,
+      "cached": false,
+      "note": "pass (final confidence 1.00)"
+    }
+  ],
+  "answer": "* Yes, upward leaf curling with yellow patches often indicates viral diseases (like Leaf Curl Virus) transmitted by sucking pests, or direct pest damage.\n* Check the undersides of leaves and growing tips for tiny pests like thrips, whiteflies, or aphids.\n* Look for web-like structures (indicating mites) or sticky honeydew.\n* Since crop details are missing, please share the crop name or contact your local KVK or the Kisan Call Centre at 1800-180-1551 for precise treatment.",
+  "gate": {
+    "verdict": "NoDose",
+    "claims": [],
+    "explanation": "No pesticide dose in the answer.",
+    "shown_answer": "* Yes, upward leaf curling with yellow patches often indicates viral diseases (like Leaf Curl Virus) transmitted by sucking pests, or direct pest damage.\n* Check the undersides of leaves and growing tips for tiny pests like thrips, whiteflies, or aphids.\n* Look for web-like structures (indicating mites) or sticky honeydew.\n* Since crop details are missing, please share the crop name or contact your local KVK or the Kisan Call Centre at 1800-180-1551 for precise treatment."
+  },
+  "confidence": 1.0,
+  "model_confidence": null,
+  "evidence_support": 0.09433962264150944,
+  "input_refused": null,
+  "output_issues": [],
+  "abstention": null,
+  "provider_failure": false,
+  "total_inr": 0.06105361111111111,
+  "budget_limit_inr": 4.0,
+  "total_ms": 14049.750900000001,
+  "wall_ms": 13658.3029,
+  "calls": 2,
+  "escalated": false,
+  "stop_reason": "plan_complete",
+  "stop_kind": "plan_complete",
+  "path": [
+    "T2"
+  ],
+  "input": "voice",
+  "needs": {
+    "vision": false,
+    "audio": true,
+    "retrieval": true,
+    "tool": true,
+    "verify": false,
+    "budget_inr": 4.0,
+    "max_steps": 5
+  },
+  "calibrated": null,
+  "compute": {
+    "max_tokens": 1200,
+    "reasoning_effort": "low"
+  }
+}

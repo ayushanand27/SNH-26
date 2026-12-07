@@ -1,0 +1,213 @@
+{
+  "question": "माटर के पत्तों पर नीचे से भूरे गोल-गोल धब्बे बन रहे हैं और पते पीले पर रहे हैं ये किस बिमारी के लक्षन हो सकते हैं",
+  "policy": "routed",
+  "estimate": {
+    "features": {
+      "words": 26,
+      "has_devanagari": true,
+      "dose_or_chemical": false,
+      "multi_part": false,
+      "numeric": false,
+      "domain_terms": 1
+    },
+    "score": 0.25,
+    "route": "easy",
+    "reasons": [
+      "pest/disease words [धब्बे]: 1 counted × 0.15 = +0.15",
+      "written in Devanagari: +0.10",
+      "score 0.25 (below 0.30) → easy"
+    ]
+  },
+  "plan": {
+    "route": "easy",
+    "nodes": [
+      {
+        "id": 3,
+        "kind": {
+          "type": "transcribe",
+          "model": "whisper-large-v3-turbo"
+        },
+        "deps": []
+      },
+      {
+        "id": 0,
+        "kind": {
+          "type": "answer",
+          "tier": "T2"
+        },
+        "deps": [
+          3
+        ]
+      },
+      {
+        "id": 1,
+        "kind": {
+          "type": "dose_gate"
+        },
+        "deps": [
+          0
+        ]
+      },
+      {
+        "id": 2,
+        "kind": {
+          "type": "stop"
+        },
+        "deps": [
+          1
+        ]
+      }
+    ],
+    "budget_inr": 0.14918834719203553,
+    "graph_decisions": [
+      {
+        "node": "Transcribe whisper-large-v3-turbo",
+        "included": true,
+        "reason": "the input is not text, so it is read into words first"
+      },
+      {
+        "node": "Answer T2",
+        "included": true,
+        "reason": "tier chosen by route and by what the cap allows"
+      },
+      {
+        "node": "DoseGate",
+        "included": true,
+        "reason": "the gate runs on every route: an answer may volunteer a dose the question did not ask for"
+      },
+      {
+        "node": "Stop",
+        "included": true,
+        "reason": "end; return the answer or hand off to KCC"
+      },
+      {
+        "node": "Retrieve",
+        "included": false,
+        "reason": "easy question: no passages needed"
+      },
+      {
+        "node": "Verify",
+        "included": false,
+        "reason": "not a high-risk question"
+      },
+      {
+        "node": "EvidenceCheck",
+        "included": false,
+        "reason": "evidence overlap does not separate right from wrong on dev (docs/EVIDENCE_SIGNAL.md)"
+      },
+      {
+        "node": "graph",
+        "included": true,
+        "reason": "chose route template: worst case ₹0.52 fits"
+      }
+    ]
+  },
+  "events": [
+    {
+      "node_id": 3,
+      "step": "Transcribe whisper-large-v3-turbo",
+      "tier": null,
+      "provider": "groq",
+      "model": "whisper-large-v3-turbo",
+      "calls": 1,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 2124.2161,
+      "inr": 0.010663347192035554,
+      "cached": false,
+      "note": "10.4 s of audio, language Hindi (billed 10 s at $0.04/h)"
+    },
+    {
+      "node_id": 0,
+      "step": "Answer T2",
+      "tier": "T2",
+      "provider": "openai",
+      "model": "google/gemini-3.8-flash",
+      "calls": 1,
+      "tokens_in": 242,
+      "tokens_out": 119,
+      "ms": 7257.456300000001,
+      "inr": 0.044143299999999996,
+      "cached": false,
+      "note": "435 chars"
+    },
+    {
+      "node_id": 1,
+      "step": "DoseGate",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 16.988599999999998,
+      "inr": 0.0,
+      "cached": false,
+      "note": "UNKNOWN: dose given but no pesticide we know is named → UNKNOWN"
+    },
+    {
+      "node_id": 2,
+      "step": "Stop",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 0.0,
+      "inr": 0.0,
+      "cached": false,
+      "note": "dose gate blocked (UNKNOWN)"
+    }
+  ],
+  "answer": "These symptoms in your pea crop indicate **Ascochyta blight** or **Cercospora leaf spot** (fungal diseases).\n\n* Remove and destroy severely infected lower leaves to stop the spread.\n* Avoid over-irrigation and ensure proper field drainage.\n\n* If symptoms persist, consult your local KVK or call the Kisan Call Centre at 1800-180-1551.\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551.",
+  "gate": {
+    "verdict": "Unknown",
+    "claims": [
+      {
+        "chemical": "",
+        "crop": null,
+        "amount": 2.0,
+        "unit": "g/L",
+        "per_hectare_ml_or_g": null,
+        "per_hectare_range": null,
+        "raw": "2.0 grams per litre of water"
+      }
+    ],
+    "explanation": "dose given but no pesticide we know is named → UNKNOWN",
+    "shown_answer": "These symptoms in your pea crop indicate **Ascochyta blight** or **Cercospora leaf spot** (fungal diseases).\n\n* Remove and destroy severely infected lower leaves to stop the spread.\n* Avoid over-irrigation and ensure proper field drainage.\n\n* If symptoms persist, consult your local KVK or call the Kisan Call Centre at 1800-180-1551.\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551."
+  },
+  "confidence": 0.4,
+  "model_confidence": 0.0,
+  "evidence_support": null,
+  "input_refused": null,
+  "output_issues": [],
+  "abstention": null,
+  "provider_failure": false,
+  "total_inr": 0.054806647192035554,
+  "budget_limit_inr": 4.0,
+  "total_ms": 9398.661000000002,
+  "wall_ms": 7324.793900000001,
+  "calls": 2,
+  "escalated": false,
+  "stop_reason": "dose gate blocked (UNKNOWN)",
+  "stop_kind": "dose_gate_blocked",
+  "path": [
+    "T2"
+  ],
+  "input": "voice",
+  "needs": {
+    "vision": false,
+    "audio": true,
+    "retrieval": false,
+    "tool": true,
+    "verify": false,
+    "budget_inr": 4.0,
+    "max_steps": 4
+  },
+  "calibrated": null,
+  "compute": {
+    "max_tokens": 600,
+    "reasoning_effort": "low"
+  }
+}

@@ -1,0 +1,152 @@
+{
+  "question": "",
+  "policy": "routed",
+  "estimate": {
+    "features": {
+      "words": 0,
+      "has_devanagari": false,
+      "dose_or_chemical": false,
+      "multi_part": false,
+      "numeric": false,
+      "domain_terms": 0
+    },
+    "score": 0.0,
+    "route": "easy",
+    "reasons": [
+      "score 0.00 (below 0.30) → easy"
+    ]
+  },
+  "plan": {
+    "route": "easy",
+    "nodes": [
+      {
+        "id": 3,
+        "kind": {
+          "type": "describe",
+          "model": "qwen/qwen3.8-27b"
+        },
+        "deps": []
+      },
+      {
+        "id": 0,
+        "kind": {
+          "type": "answer",
+          "tier": "T2"
+        },
+        "deps": [
+          3
+        ]
+      },
+      {
+        "id": 1,
+        "kind": {
+          "type": "dose_gate"
+        },
+        "deps": [
+          0
+        ]
+      },
+      {
+        "id": 2,
+        "kind": {
+          "type": "stop"
+        },
+        "deps": [
+          1
+        ]
+      }
+    ],
+    "budget_inr": 0.13852499999999998,
+    "graph_decisions": [
+      {
+        "node": "Describe qwen/qwen3.8-27b",
+        "included": true,
+        "reason": "the input is not text, so it is read into words first"
+      },
+      {
+        "node": "Answer T2",
+        "included": true,
+        "reason": "tier chosen by route and by what the cap allows"
+      },
+      {
+        "node": "DoseGate",
+        "included": true,
+        "reason": "the gate runs on every route: an answer may volunteer a dose the question did not ask for"
+      },
+      {
+        "node": "Stop",
+        "included": true,
+        "reason": "end; return the answer or hand off to KCC"
+      },
+      {
+        "node": "Retrieve",
+        "included": false,
+        "reason": "easy question: no passages needed"
+      },
+      {
+        "node": "Verify",
+        "included": false,
+        "reason": "not a high-risk question"
+      },
+      {
+        "node": "EvidenceCheck",
+        "included": false,
+        "reason": "evidence overlap does not separate right from wrong on dev (docs/EVIDENCE_SIGNAL.md)"
+      },
+      {
+        "node": "graph",
+        "included": true,
+        "reason": "chose route template: worst case ₹0.52 fits"
+      }
+    ]
+  },
+  "events": [
+    {
+      "node_id": 3,
+      "step": "Describe qwen/qwen3.8-27b",
+      "tier": null,
+      "provider": "openai",
+      "model": "qwen/qwen3.8-27b",
+      "calls": 1,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 98.0783,
+      "inr": 0.0,
+      "cached": false,
+      "note": "failed: HTTP 429: {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01krs6n9fmftgtxkfx2thcd5hv` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Used 5212, Requested 2209. Please try again in 3.608571428s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing\",\"type\":\"tokens\",\"code\":\"rate_limit_exceeded\"}}\n"
+    }
+  ],
+  "answer": "No dose given. Please call the Kisan Call Centre at 1800-180-1551.",
+  "gate": null,
+  "confidence": 0.0,
+  "model_confidence": null,
+  "evidence_support": null,
+  "input_refused": null,
+  "output_issues": [],
+  "abstention": {
+    "reason": "transcription_failed",
+    "message": "No dose given. Please call the Kisan Call Centre at 1800-180-1551.",
+    "detail": "HTTP 429: {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01krs6n9fmftgtxkfx2thcd5hv` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Used 5212, Requested 2209. Please try again in 3.608571428s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing\",\"type\":\"tokens\",\"code\":\"rate_limit_exceeded\"}}\n"
+  },
+  "provider_failure": false,
+  "total_inr": 0.0,
+  "budget_limit_inr": 4.0,
+  "total_ms": 98.0783,
+  "wall_ms": 99.0136,
+  "calls": 1,
+  "escalated": false,
+  "stop_reason": "abstained: qwen/qwen3.8-27b failed (HTTP 429: {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01krs6n9fmftgtxkfx2thcd5hv` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Used 5212, Requested 2209. Please try again in 3.608571428s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing\",\"type\":\"tokens\",\"code\":\"rate_limit_exceeded\"}}\n)",
+  "stop_kind": "abstained",
+  "path": [],
+  "input": "image",
+  "needs": {
+    "vision": true,
+    "audio": false,
+    "retrieval": false,
+    "tool": true,
+    "verify": false,
+    "budget_inr": 4.0,
+    "max_steps": 4
+  },
+  "calibrated": null
+}

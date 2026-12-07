@@ -1,0 +1,240 @@
+{
+  "question": "My crop leaf has yellow mosaic patches, mottling, and uneven edges. What disease is this?",
+  "policy": "routed",
+  "estimate": {
+    "features": {
+      "words": 15,
+      "has_devanagari": false,
+      "dose_or_chemical": false,
+      "multi_part": false,
+      "numeric": false,
+      "domain_terms": 2
+    },
+    "score": 0.3,
+    "route": "moderate",
+    "reasons": [
+      "pest/disease words [yellow, disease]: 2 counted × 0.15 = +0.30",
+      "score 0.30 (0.30 or more and below 1.00) → moderate"
+    ]
+  },
+  "plan": {
+    "route": "moderate",
+    "nodes": [
+      {
+        "id": 4,
+        "kind": {
+          "type": "describe",
+          "model": "google/gemini-3.8-flash"
+        },
+        "deps": []
+      },
+      {
+        "id": 0,
+        "kind": {
+          "type": "retrieve",
+          "k": 5
+        },
+        "deps": [
+          4
+        ]
+      },
+      {
+        "id": 1,
+        "kind": {
+          "type": "answer",
+          "tier": "T2"
+        },
+        "deps": [
+          0
+        ]
+      },
+      {
+        "id": 2,
+        "kind": {
+          "type": "dose_gate"
+        },
+        "deps": [
+          1
+        ]
+      },
+      {
+        "id": 3,
+        "kind": {
+          "type": "stop"
+        },
+        "deps": [
+          2
+        ]
+      }
+    ],
+    "budget_inr": 0.22431815,
+    "graph_decisions": [
+      {
+        "node": "Describe google/gemini-3.8-flash",
+        "included": true,
+        "reason": "the input is not text, so it is read into words first"
+      },
+      {
+        "node": "Retrieve k=5",
+        "included": true,
+        "reason": "ground the answer in KCC passages"
+      },
+      {
+        "node": "Answer T2",
+        "included": true,
+        "reason": "tier chosen by route and by what the cap allows"
+      },
+      {
+        "node": "DoseGate",
+        "included": true,
+        "reason": "the gate runs on every route: an answer may volunteer a dose the question did not ask for"
+      },
+      {
+        "node": "Stop",
+        "included": true,
+        "reason": "end; return the answer or hand off to KCC"
+      },
+      {
+        "node": "Verify",
+        "included": false,
+        "reason": "not a high-risk question"
+      },
+      {
+        "node": "EvidenceCheck",
+        "included": false,
+        "reason": "evidence overlap does not separate right from wrong on dev (docs/EVIDENCE_SIGNAL.md)"
+      },
+      {
+        "node": "graph",
+        "included": true,
+        "reason": "chose route template: worst case ₹0.52 fits"
+      }
+    ]
+  },
+  "events": [
+    {
+      "node_id": 4,
+      "step": "Describe google/gemini-3.8-flash",
+      "tier": null,
+      "provider": "openai",
+      "model": "google/gemini-3.8-flash",
+      "calls": 1,
+      "tokens_in": 1204,
+      "tokens_out": 109,
+      "ms": 12035.1818,
+      "inr": 0.08579315,
+      "cached": false,
+      "note": "photo read into a question"
+    },
+    {
+      "node_id": 0,
+      "step": "Retrieve k=5",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 0.46349999999999997,
+      "inr": 0.0,
+      "cached": false,
+      "note": "5 passages from KCC corpus (20000 docs)"
+    },
+    {
+      "node_id": 1,
+      "step": "Answer T2",
+      "tier": "T2",
+      "provider": "openai",
+      "model": "google/gemini-3.8-flash",
+      "calls": 1,
+      "tokens_in": 472,
+      "tokens_out": 118,
+      "ms": 6436.2392,
+      "inr": 0.0544865,
+      "cached": false,
+      "note": "480 chars"
+    },
+    {
+      "node_id": 2,
+      "step": "DoseGate",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 8.0655,
+      "inr": 0.0,
+      "cached": false,
+      "note": "NO DOSE: No pesticide dose in the answer."
+    },
+    {
+      "node_id": 3,
+      "step": "Stop",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 0.0,
+      "inr": 0.0,
+      "cached": false,
+      "note": "plan_complete"
+    },
+    {
+      "node_id": 3,
+      "step": "OutputGuard",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 7.8002,
+      "inr": 0.0,
+      "cached": false,
+      "note": "pass (final confidence 1.00)"
+    }
+  ],
+  "answer": "* These symptoms strongly indicate **Yellow Mosaic Virus** (or Yellow Vein Mosaic Virus), which is commonly spread by whiteflies.\n* It frequently affects crops like okra (bhindi), pulses (moong, urad), and papaya. \n* Pull out and burn severely infected plants immediately to prevent the disease from spreading.\n* To control the whitefly vector, please share your specific crop name. \n* For an exact diagnosis, contact your local KVK or call the Kisan Call Centre at 1800-180-1551.",
+  "gate": {
+    "verdict": "NoDose",
+    "claims": [],
+    "explanation": "No pesticide dose in the answer.",
+    "shown_answer": "* These symptoms strongly indicate **Yellow Mosaic Virus** (or Yellow Vein Mosaic Virus), which is commonly spread by whiteflies.\n* It frequently affects crops like okra (bhindi), pulses (moong, urad), and papaya. \n* Pull out and burn severely infected plants immediately to prevent the disease from spreading.\n* To control the whitefly vector, please share your specific crop name. \n* For an exact diagnosis, contact your local KVK or call the Kisan Call Centre at 1800-180-1551."
+  },
+  "confidence": 1.0,
+  "model_confidence": null,
+  "evidence_support": 0.1836734693877551,
+  "input_refused": null,
+  "output_issues": [],
+  "abstention": null,
+  "provider_failure": false,
+  "total_inr": 0.14027965,
+  "budget_limit_inr": 4.0,
+  "total_ms": 18487.750200000002,
+  "wall_ms": 6479.7199,
+  "calls": 2,
+  "escalated": false,
+  "stop_reason": "plan_complete",
+  "stop_kind": "plan_complete",
+  "path": [
+    "T2"
+  ],
+  "input": "image",
+  "needs": {
+    "vision": true,
+    "audio": false,
+    "retrieval": true,
+    "tool": true,
+    "verify": false,
+    "budget_inr": 4.0,
+    "max_steps": 5
+  },
+  "calibrated": null,
+  "compute": {
+    "max_tokens": 1200,
+    "reasoning_effort": "low"
+  }
+}

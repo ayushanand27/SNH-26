@@ -1,0 +1,246 @@
+{
+  "question": "पत्तों पर पानी जैसे काले धब्बे दिख रहे हैं जो बारिस के बाद तेजी से फैल रहे हैं क्या यह जुलसा रोग हो सकता है।",
+  "policy": "routed",
+  "estimate": {
+    "features": {
+      "words": 25,
+      "has_devanagari": true,
+      "dose_or_chemical": false,
+      "multi_part": false,
+      "numeric": false,
+      "domain_terms": 2
+    },
+    "score": 0.4,
+    "route": "moderate",
+    "reasons": [
+      "pest/disease words [रोग, धब्बे]: 2 counted × 0.15 = +0.30",
+      "written in Devanagari: +0.10",
+      "score 0.40 (0.30 or more and below 1.00) → moderate"
+    ]
+  },
+  "plan": {
+    "route": "moderate",
+    "nodes": [
+      {
+        "id": 4,
+        "kind": {
+          "type": "transcribe",
+          "model": "whisper-large-v3-turbo"
+        },
+        "deps": []
+      },
+      {
+        "id": 0,
+        "kind": {
+          "type": "retrieve",
+          "k": 5
+        },
+        "deps": [
+          4
+        ]
+      },
+      {
+        "id": 1,
+        "kind": {
+          "type": "answer",
+          "tier": "T2"
+        },
+        "deps": [
+          0
+        ]
+      },
+      {
+        "id": 2,
+        "kind": {
+          "type": "dose_gate"
+        },
+        "deps": [
+          1
+        ]
+      },
+      {
+        "id": 3,
+        "kind": {
+          "type": "stop"
+        },
+        "deps": [
+          2
+        ]
+      }
+    ],
+    "budget_inr": 0.14931148,
+    "graph_decisions": [
+      {
+        "node": "Transcribe whisper-large-v3-turbo",
+        "included": true,
+        "reason": "the input is not text, so it is read into words first"
+      },
+      {
+        "node": "Retrieve k=5",
+        "included": true,
+        "reason": "ground the answer in KCC passages"
+      },
+      {
+        "node": "Answer T2",
+        "included": true,
+        "reason": "tier chosen by route and by what the cap allows"
+      },
+      {
+        "node": "DoseGate",
+        "included": true,
+        "reason": "the gate runs on every route: an answer may volunteer a dose the question did not ask for"
+      },
+      {
+        "node": "Stop",
+        "included": true,
+        "reason": "end; return the answer or hand off to KCC"
+      },
+      {
+        "node": "Verify",
+        "included": false,
+        "reason": "not a high-risk question"
+      },
+      {
+        "node": "EvidenceCheck",
+        "included": false,
+        "reason": "evidence overlap does not separate right from wrong on dev (docs/EVIDENCE_SIGNAL.md)"
+      },
+      {
+        "node": "graph",
+        "included": true,
+        "reason": "chose route template: worst case ₹0.52 fits"
+      }
+    ]
+  },
+  "events": [
+    {
+      "node_id": 4,
+      "step": "Transcribe whisper-large-v3-turbo",
+      "tier": null,
+      "provider": "groq",
+      "model": "whisper-large-v3-turbo",
+      "calls": 1,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 414.9834,
+      "inr": 0.010786480000000001,
+      "cached": false,
+      "note": "10.5 s of audio, language Hindi (billed 11 s at $0.04/h)"
+    },
+    {
+      "node_id": 0,
+      "step": "Retrieve k=5",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 0.2082,
+      "inr": 0.0,
+      "cached": false,
+      "note": "5 passages from KCC corpus (20000 docs)"
+    },
+    {
+      "node_id": 1,
+      "step": "Answer T2",
+      "tier": "T2",
+      "provider": "openai",
+      "model": "google/gemini-3.8-flash",
+      "calls": 1,
+      "tokens_in": 592,
+      "tokens_out": 141,
+      "ms": 4073.405,
+      "inr": 0.06639965,
+      "cached": false,
+      "note": "437 chars"
+    },
+    {
+      "node_id": 2,
+      "step": "DoseGate",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 13.8867,
+      "inr": 0.0,
+      "cached": false,
+      "note": "UNKNOWN: dose given but no pesticide we know is named → UNKNOWN; dose given but no pesticide we know is named → UNKNOWN"
+    },
+    {
+      "node_id": 3,
+      "step": "Stop",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 0.0,
+      "inr": 0.0,
+      "cached": false,
+      "note": "dose gate blocked (UNKNOWN)"
+    }
+  ],
+  "answer": "* Yes, water-soaked black spots spreading rapidly after rain are typical symptoms of blight (झुलसा रोग), commonly late blight in crops like potato and tomato.\n\n\n* If unsure, contact your local KVK or call 1800-180-1551.\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551.",
+  "gate": {
+    "verdict": "Unknown",
+    "claims": [
+      {
+        "chemical": "",
+        "crop": "tomato",
+        "amount": 2.0,
+        "unit": "kg/ha",
+        "per_hectare_ml_or_g": null,
+        "per_hectare_range": null,
+        "raw": "1.5 to 2.0 kg per hectare"
+      },
+      {
+        "chemical": "",
+        "crop": "tomato",
+        "amount": 2.5,
+        "unit": "kg/ha",
+        "per_hectare_ml_or_g": null,
+        "per_hectare_range": null,
+        "raw": "2.5 kg per hectare"
+      }
+    ],
+    "explanation": "dose given but no pesticide we know is named → UNKNOWN; dose given but no pesticide we know is named → UNKNOWN",
+    "shown_answer": "* Yes, water-soaked black spots spreading rapidly after rain are typical symptoms of blight (झुलसा रोग), commonly late blight in crops like potato and tomato.\n\n\n* If unsure, contact your local KVK or call 1800-180-1551.\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551."
+  },
+  "confidence": 0.4,
+  "model_confidence": 0.0,
+  "evidence_support": 0.15151515151515152,
+  "input_refused": null,
+  "output_issues": [],
+  "abstention": null,
+  "provider_failure": false,
+  "total_inr": 0.07718613,
+  "budget_limit_inr": 4.0,
+  "total_ms": 4502.4833,
+  "wall_ms": 65097.032100000004,
+  "calls": 2,
+  "escalated": false,
+  "stop_reason": "dose gate blocked (UNKNOWN)",
+  "stop_kind": "dose_gate_blocked",
+  "path": [
+    "T2"
+  ],
+  "input": "voice",
+  "needs": {
+    "vision": false,
+    "audio": true,
+    "retrieval": true,
+    "tool": true,
+    "verify": false,
+    "budget_inr": 4.0,
+    "max_steps": 5
+  },
+  "calibrated": null,
+  "compute": {
+    "max_tokens": 1200,
+    "reasoning_effort": "low"
+  }
+}

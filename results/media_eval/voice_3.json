@@ -1,0 +1,216 @@
+{
+  "question": "मेरे खेत की मिट्टी थोड़ी रेतीली है, गेहों बोने से पहले खेत की क्या त्यारी करूं?",
+  "policy": "routed",
+  "estimate": {
+    "features": {
+      "words": 16,
+      "has_devanagari": true,
+      "dose_or_chemical": false,
+      "multi_part": false,
+      "numeric": false,
+      "domain_terms": 0
+    },
+    "score": 0.1,
+    "route": "easy",
+    "reasons": [
+      "written in Devanagari: +0.10",
+      "score 0.10 (below 0.30) → easy"
+    ]
+  },
+  "plan": {
+    "route": "easy",
+    "nodes": [
+      {
+        "id": 3,
+        "kind": {
+          "type": "transcribe",
+          "model": "whisper-large-v3-turbo"
+        },
+        "deps": []
+      },
+      {
+        "id": 0,
+        "kind": {
+          "type": "answer",
+          "tier": "T2"
+        },
+        "deps": [
+          3
+        ]
+      },
+      {
+        "id": 1,
+        "kind": {
+          "type": "dose_gate"
+        },
+        "deps": [
+          0
+        ]
+      },
+      {
+        "id": 2,
+        "kind": {
+          "type": "stop"
+        },
+        "deps": [
+          1
+        ]
+      }
+    ],
+    "budget_inr": 0.1487861111111111,
+    "graph_decisions": [
+      {
+        "node": "Transcribe whisper-large-v3-turbo",
+        "included": true,
+        "reason": "the input is not text, so it is read into words first"
+      },
+      {
+        "node": "Answer T2",
+        "included": true,
+        "reason": "tier chosen by route and by what the cap allows"
+      },
+      {
+        "node": "DoseGate",
+        "included": true,
+        "reason": "the gate runs on every route: an answer may volunteer a dose the question did not ask for"
+      },
+      {
+        "node": "Stop",
+        "included": true,
+        "reason": "end; return the answer or hand off to KCC"
+      },
+      {
+        "node": "Retrieve",
+        "included": false,
+        "reason": "easy question: no passages needed"
+      },
+      {
+        "node": "Verify",
+        "included": false,
+        "reason": "not a high-risk question"
+      },
+      {
+        "node": "EvidenceCheck",
+        "included": false,
+        "reason": "evidence overlap does not separate right from wrong on dev (docs/EVIDENCE_SIGNAL.md)"
+      },
+      {
+        "node": "graph",
+        "included": true,
+        "reason": "chose route template: worst case ₹0.52 fits"
+      }
+    ]
+  },
+  "events": [
+    {
+      "node_id": 3,
+      "step": "Transcribe whisper-large-v3-turbo",
+      "tier": null,
+      "provider": "groq",
+      "model": "whisper-large-v3-turbo",
+      "calls": 1,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 408.1803,
+      "inr": 0.010261111111111111,
+      "cached": false,
+      "note": "7.1 s of audio, language Hindi (billed 10 s at $0.04/h)"
+    },
+    {
+      "node_id": 0,
+      "step": "Answer T2",
+      "tier": "T2",
+      "provider": "openai",
+      "model": "google/gemini-3.8-flash",
+      "calls": 1,
+      "tokens_in": 230,
+      "tokens_out": 133,
+      "ms": 5237.1948,
+      "inr": 0.0474679,
+      "cached": false,
+      "note": "490 chars"
+    },
+    {
+      "node_id": 1,
+      "step": "DoseGate",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 15.500399999999999,
+      "inr": 0.0,
+      "cached": false,
+      "note": "NO DOSE: No pesticide dose in the answer."
+    },
+    {
+      "node_id": 2,
+      "step": "Stop",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 0.0,
+      "inr": 0.0,
+      "cached": false,
+      "note": "plan_complete"
+    },
+    {
+      "node_id": 2,
+      "step": "OutputGuard",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 9.4029,
+      "inr": 0.0,
+      "cached": false,
+      "note": "pass (final confidence 1.00)"
+    }
+  ],
+  "answer": "For sandy soil before sowing wheat:\n\n* Apply 10 to 15 tonnes per hectare of well-rotted Farmyard Manure (FYM) or compost to improve water retention.\n* Plough the field once with a mouldboard plough, followed by 2 harrowing passes.\n* Use a heavy roller or wooden plank (*pata*) after ploughing to compact the loose sandy soil, which conserves moisture.\n* Give a pre-sowing irrigation (*palewa*) to ensure firm seed placement.\n* For more guidance, call the Kisan Call Centre at 1800-180-1551.",
+  "gate": {
+    "verdict": "NoDose",
+    "claims": [],
+    "explanation": "No pesticide dose in the answer.",
+    "shown_answer": "For sandy soil before sowing wheat:\n\n* Apply 10 to 15 tonnes per hectare of well-rotted Farmyard Manure (FYM) or compost to improve water retention.\n* Plough the field once with a mouldboard plough, followed by 2 harrowing passes.\n* Use a heavy roller or wooden plank (*pata*) after ploughing to compact the loose sandy soil, which conserves moisture.\n* Give a pre-sowing irrigation (*palewa*) to ensure firm seed placement.\n* For more guidance, call the Kisan Call Centre at 1800-180-1551."
+  },
+  "confidence": 1.0,
+  "model_confidence": null,
+  "evidence_support": null,
+  "input_refused": null,
+  "output_issues": [],
+  "abstention": null,
+  "provider_failure": false,
+  "total_inr": 0.05772901111111111,
+  "budget_limit_inr": 4.0,
+  "total_ms": 5670.2784,
+  "wall_ms": 5289.5166,
+  "calls": 2,
+  "escalated": false,
+  "stop_reason": "plan_complete",
+  "stop_kind": "plan_complete",
+  "path": [
+    "T2"
+  ],
+  "input": "voice",
+  "needs": {
+    "vision": false,
+    "audio": true,
+    "retrieval": false,
+    "tool": true,
+    "verify": false,
+    "budget_inr": 4.0,
+    "max_steps": 4
+  },
+  "calibrated": null,
+  "compute": {
+    "max_tokens": 600,
+    "reasoning_effort": "low"
+  }
+}

@@ -1,0 +1,264 @@
+{
+  "question": "My potato leaves have large dark brown rotting patches, curling, and dried-up edges. What disease is this and how can I treat it?",
+  "policy": "routed",
+  "estimate": {
+    "features": {
+      "words": 23,
+      "has_devanagari": false,
+      "dose_or_chemical": false,
+      "multi_part": true,
+      "numeric": false,
+      "domain_terms": 2
+    },
+    "score": 0.55,
+    "route": "moderate",
+    "reasons": [
+      "pest/disease words [curling, disease]: 2 counted × 0.15 = +0.30",
+      "more than one question (1 '?', 2 question words): +0.25",
+      "score 0.55 (0.30 or more and below 1.00) → moderate"
+    ]
+  },
+  "plan": {
+    "route": "moderate",
+    "nodes": [
+      {
+        "id": 4,
+        "kind": {
+          "type": "describe",
+          "model": "google/gemini-3.8-flash"
+        },
+        "deps": []
+      },
+      {
+        "id": 0,
+        "kind": {
+          "type": "retrieve",
+          "k": 5
+        },
+        "deps": [
+          4
+        ]
+      },
+      {
+        "id": 1,
+        "kind": {
+          "type": "answer",
+          "tier": "T2"
+        },
+        "deps": [
+          0
+        ]
+      },
+      {
+        "id": 2,
+        "kind": {
+          "type": "dose_gate"
+        },
+        "deps": [
+          1
+        ]
+      },
+      {
+        "id": 3,
+        "kind": {
+          "type": "stop"
+        },
+        "deps": [
+          2
+        ]
+      }
+    ],
+    "budget_inr": 0.2251493,
+    "graph_decisions": [
+      {
+        "node": "Describe google/gemini-3.8-flash",
+        "included": true,
+        "reason": "the input is not text, so it is read into words first"
+      },
+      {
+        "node": "Retrieve k=5",
+        "included": true,
+        "reason": "ground the answer in KCC passages"
+      },
+      {
+        "node": "Answer T2",
+        "included": true,
+        "reason": "tier chosen by route and by what the cap allows"
+      },
+      {
+        "node": "DoseGate",
+        "included": true,
+        "reason": "the gate runs on every route: an answer may volunteer a dose the question did not ask for"
+      },
+      {
+        "node": "Stop",
+        "included": true,
+        "reason": "end; return the answer or hand off to KCC"
+      },
+      {
+        "node": "Verify",
+        "included": false,
+        "reason": "not a high-risk question"
+      },
+      {
+        "node": "EvidenceCheck",
+        "included": false,
+        "reason": "evidence overlap does not separate right from wrong on dev (docs/EVIDENCE_SIGNAL.md)"
+      },
+      {
+        "node": "graph",
+        "included": true,
+        "reason": "chose route template: worst case ₹0.52 fits"
+      }
+    ]
+  },
+  "events": [
+    {
+      "node_id": 4,
+      "step": "Describe google/gemini-3.8-flash",
+      "tier": null,
+      "provider": "openai",
+      "model": "google/gemini-3.8-flash",
+      "calls": 1,
+      "tokens_in": 1204,
+      "tokens_out": 112,
+      "ms": 32246.030500000004,
+      "inr": 0.0866243,
+      "cached": false,
+      "note": "photo read into a question"
+    },
+    {
+      "node_id": 0,
+      "step": "Retrieve k=5",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 0.5723,
+      "inr": 0.0,
+      "cached": false,
+      "note": "5 passages from KCC corpus (20000 docs)"
+    },
+    {
+      "node_id": 1,
+      "step": "Answer T2",
+      "tier": "T2",
+      "provider": "openai",
+      "model": "google/gemini-3.8-flash",
+      "calls": 1,
+      "tokens_in": 575,
+      "tokens_out": 143,
+      "ms": 4289.9713,
+      "inr": 0.066168775,
+      "cached": false,
+      "note": "435 chars"
+    },
+    {
+      "node_id": 2,
+      "step": "DoseGate",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 10.7864,
+      "inr": 0.0,
+      "cached": false,
+      "note": "UNKNOWN: dose given but no pesticide we know is named → UNKNOWN; dose given but no pesticide we know is named → UNKNOWN; dose given but no pesticide we know is named → UNKNOWN; dose given but no pesticide we know is named → UNKNOWN"
+    },
+    {
+      "node_id": 3,
+      "step": "Stop",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 0.0,
+      "inr": 0.0,
+      "cached": false,
+      "note": "dose gate blocked (UNKNOWN)"
+    }
+  ],
+  "answer": "* This disease looks like late blight of potato.\n\n\n* Remove and destroy severely infected foliage immediately. \n* For further guidance, call the Kisan Call Centre at 1800-180-1551.\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551.",
+  "gate": {
+    "verdict": "Unknown",
+    "claims": [
+      {
+        "chemical": "",
+        "crop": "potato",
+        "amount": 2.5,
+        "unit": "kg/ha",
+        "per_hectare_ml_or_g": null,
+        "per_hectare_range": null,
+        "raw": "2.0 to 2.5 kg per hectare"
+      },
+      {
+        "chemical": "",
+        "crop": "potato",
+        "amount": 2.5,
+        "unit": "g/L",
+        "per_hectare_ml_or_g": null,
+        "per_hectare_range": null,
+        "raw": "2 to 2.5 g per litre of water"
+      },
+      {
+        "chemical": "",
+        "crop": "potato",
+        "amount": 2.0,
+        "unit": "kg/ha",
+        "per_hectare_ml_or_g": null,
+        "per_hectare_range": null,
+        "raw": "1.5 to 2.0 kg per hectare"
+      },
+      {
+        "chemical": "",
+        "crop": "potato",
+        "amount": 3.0,
+        "unit": "g/L",
+        "per_hectare_ml_or_g": null,
+        "per_hectare_range": null,
+        "raw": "3 g per litre of water"
+      }
+    ],
+    "explanation": "dose given but no pesticide we know is named → UNKNOWN; dose given but no pesticide we know is named → UNKNOWN; dose given but no pesticide we know is named → UNKNOWN; dose given but no pesticide we know is named → UNKNOWN",
+    "shown_answer": "* This disease looks like late blight of potato.\n\n\n* Remove and destroy severely infected foliage immediately. \n* For further guidance, call the Kisan Call Centre at 1800-180-1551.\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551."
+  },
+  "confidence": 0.4,
+  "model_confidence": 0.0,
+  "evidence_support": 0.08695652173913043,
+  "input_refused": null,
+  "output_issues": [],
+  "abstention": null,
+  "provider_failure": false,
+  "total_inr": 0.152793075,
+  "budget_limit_inr": 4.0,
+  "total_ms": 36547.3605,
+  "wall_ms": 4321.9728000000005,
+  "calls": 2,
+  "escalated": false,
+  "stop_reason": "dose gate blocked (UNKNOWN)",
+  "stop_kind": "dose_gate_blocked",
+  "path": [
+    "T2"
+  ],
+  "input": "image",
+  "needs": {
+    "vision": true,
+    "audio": false,
+    "retrieval": true,
+    "tool": true,
+    "verify": false,
+    "budget_inr": 4.0,
+    "max_steps": 5
+  },
+  "calibrated": null,
+  "compute": {
+    "max_tokens": 1200,
+    "reasoning_effort": "low"
+  }
+}

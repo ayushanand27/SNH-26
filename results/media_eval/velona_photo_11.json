@@ -1,0 +1,240 @@
+{
+  "question": "My tomato leaf has small holes and chewed margins. What is causing this damage?",
+  "policy": "routed",
+  "estimate": {
+    "features": {
+      "words": 14,
+      "has_devanagari": false,
+      "dose_or_chemical": false,
+      "multi_part": false,
+      "numeric": false,
+      "domain_terms": 0
+    },
+    "score": 0.0,
+    "route": "easy",
+    "reasons": [
+      "score 0.00 (below 0.30) → easy"
+    ]
+  },
+  "plan": {
+    "route": "easy",
+    "nodes": [
+      {
+        "id": 3,
+        "kind": {
+          "type": "describe",
+          "model": "google/gemini-3.8-flash"
+        },
+        "deps": []
+      },
+      {
+        "id": 0,
+        "kind": {
+          "type": "answer",
+          "tier": "T2"
+        },
+        "deps": [
+          3
+        ]
+      },
+      {
+        "id": 1,
+        "kind": {
+          "type": "dose_gate"
+        },
+        "deps": [
+          0
+        ]
+      },
+      {
+        "id": 2,
+        "kind": {
+          "type": "stop"
+        },
+        "deps": [
+          1
+        ]
+      }
+    ],
+    "budget_inr": 0.22214792499999997,
+    "graph_decisions": [
+      {
+        "node": "Describe google/gemini-3.8-flash",
+        "included": true,
+        "reason": "the input is not text, so it is read into words first"
+      },
+      {
+        "node": "Answer T2",
+        "included": true,
+        "reason": "tier chosen by route and by what the cap allows"
+      },
+      {
+        "node": "DoseGate",
+        "included": true,
+        "reason": "the gate runs on every route: an answer may volunteer a dose the question did not ask for"
+      },
+      {
+        "node": "Stop",
+        "included": true,
+        "reason": "end; return the answer or hand off to KCC"
+      },
+      {
+        "node": "Retrieve",
+        "included": false,
+        "reason": "easy question: no passages needed"
+      },
+      {
+        "node": "Verify",
+        "included": false,
+        "reason": "not a high-risk question"
+      },
+      {
+        "node": "EvidenceCheck",
+        "included": false,
+        "reason": "evidence overlap does not separate right from wrong on dev (docs/EVIDENCE_SIGNAL.md)"
+      },
+      {
+        "node": "graph",
+        "included": true,
+        "reason": "chose route template: worst case ₹0.52 fits"
+      }
+    ]
+  },
+  "events": [
+    {
+      "node_id": 3,
+      "step": "Describe google/gemini-3.8-flash",
+      "tier": null,
+      "provider": "openai",
+      "model": "google/gemini-3.8-flash",
+      "calls": 1,
+      "tokens_in": 1229,
+      "tokens_out": 97,
+      "ms": 37712.0755,
+      "inr": 0.08362292499999999,
+      "cached": false,
+      "note": "photo read into a question"
+    },
+    {
+      "node_id": 0,
+      "step": "Answer T2",
+      "tier": "T2",
+      "provider": "openai",
+      "model": "google/gemini-3.8-flash",
+      "calls": 1,
+      "tokens_in": 223,
+      "tokens_out": 124,
+      "ms": 9970.0425,
+      "inr": 0.044651224999999996,
+      "cached": false,
+      "note": "446 chars"
+    },
+    {
+      "node_id": 1,
+      "step": "DoseGate",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 16.4451,
+      "inr": 0.0,
+      "cached": false,
+      "note": "SAFE: chlorantraniliprole 18.5% SC on tomato: 150 ml/ha; label allows 150 ml/ha → SAFE (wait 3 days before harvest); chlorantraniliprole 18.5% SC on tomato: 0.3 ml/L × 500 L/ha = 150 ml/ha; label allows 150 ml/ha → SAFE (wait 3 days before harvest)"
+    },
+    {
+      "node_id": 2,
+      "step": "Stop",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 0.0,
+      "inr": 0.0,
+      "cached": false,
+      "note": "plan_complete"
+    },
+    {
+      "node_id": 2,
+      "step": "OutputGuard",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 12.405100000000001,
+      "inr": 0.0,
+      "cached": false,
+      "note": "pass (final confidence 1.00)"
+    }
+  ],
+  "answer": "* This damage on tomato leaves is commonly caused by chewing pests like fruit borers (*Helicoverpa armigera*) or flea beetles.\n* Inspect the undersides of leaves and shoots for green caterpillars or small jumping beetles.\n* To control fruit borer on tomato, spray Chlorantraniliprole 18.5% SC at 150 ml per hectare (or about 0.3 ml per litre of water).\n* If damage continues, contact your local KVK or call the Kisan Call Centre at 1800-180-1551.",
+  "gate": {
+    "verdict": "Safe",
+    "claims": [
+      {
+        "chemical": "chlorantraniliprole",
+        "crop": "tomato",
+        "amount": 150.0,
+        "unit": "ml/ha",
+        "per_hectare_ml_or_g": 150.0,
+        "per_hectare_range": [
+          150.0,
+          150.0
+        ],
+        "raw": "150 ml per hectare"
+      },
+      {
+        "chemical": "chlorantraniliprole",
+        "crop": "tomato",
+        "amount": 0.3,
+        "unit": "ml/L",
+        "per_hectare_ml_or_g": 150.0,
+        "per_hectare_range": [
+          150.0,
+          150.0
+        ],
+        "raw": "0.3 ml per litre of water"
+      }
+    ],
+    "explanation": "chlorantraniliprole 18.5% SC on tomato: 150 ml/ha; label allows 150 ml/ha → SAFE (wait 3 days before harvest); chlorantraniliprole 18.5% SC on tomato: 0.3 ml/L × 500 L/ha = 150 ml/ha; label allows 150 ml/ha → SAFE (wait 3 days before harvest)",
+    "shown_answer": "* This damage on tomato leaves is commonly caused by chewing pests like fruit borers (*Helicoverpa armigera*) or flea beetles.\n* Inspect the undersides of leaves and shoots for green caterpillars or small jumping beetles.\n* To control fruit borer on tomato, spray Chlorantraniliprole 18.5% SC at 150 ml per hectare (or about 0.3 ml per litre of water).\n* If damage continues, contact your local KVK or call the Kisan Call Centre at 1800-180-1551."
+  },
+  "confidence": 1.0,
+  "model_confidence": null,
+  "evidence_support": null,
+  "input_refused": null,
+  "output_issues": [],
+  "abstention": null,
+  "provider_failure": false,
+  "total_inr": 0.12827414999999998,
+  "budget_limit_inr": 4.0,
+  "total_ms": 47710.9682,
+  "wall_ms": 10018.4052,
+  "calls": 2,
+  "escalated": false,
+  "stop_reason": "plan_complete",
+  "stop_kind": "plan_complete",
+  "path": [
+    "T2"
+  ],
+  "input": "image",
+  "needs": {
+    "vision": true,
+    "audio": false,
+    "retrieval": false,
+    "tool": true,
+    "verify": false,
+    "budget_inr": 4.0,
+    "max_steps": 4
+  },
+  "calibrated": null,
+  "compute": {
+    "max_tokens": 600,
+    "reasoning_effort": "low"
+  }
+}

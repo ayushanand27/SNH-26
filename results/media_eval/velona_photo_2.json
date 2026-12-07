@@ -1,0 +1,242 @@
+{
+  "question": "My plant leaf shows large pale, dried, and necrotic lesions spreading along the main vein, with dark spots and grayish fungal growth visible on the underside. What disease is this and how do I control it?",
+  "policy": "routed",
+  "estimate": {
+    "features": {
+      "words": 36,
+      "has_devanagari": false,
+      "dose_or_chemical": false,
+      "multi_part": true,
+      "numeric": false,
+      "domain_terms": 4
+    },
+    "score": 0.9,
+    "route": "moderate",
+    "reasons": [
+      "pest/disease words [lesions, spots, fungal, disease]: 3 counted × 0.15 = +0.45",
+      "more than one question (1 '?', 2 question words): +0.25",
+      "long question (36 words > 30): +0.20",
+      "score 0.90 (0.30 or more and below 1.00) → moderate"
+    ]
+  },
+  "plan": {
+    "route": "moderate",
+    "nodes": [
+      {
+        "id": 4,
+        "kind": {
+          "type": "describe",
+          "model": "google/gemini-3.8-flash"
+        },
+        "deps": []
+      },
+      {
+        "id": 0,
+        "kind": {
+          "type": "retrieve",
+          "k": 5
+        },
+        "deps": [
+          4
+        ]
+      },
+      {
+        "id": 1,
+        "kind": {
+          "type": "answer",
+          "tier": "T2"
+        },
+        "deps": [
+          0
+        ]
+      },
+      {
+        "id": 2,
+        "kind": {
+          "type": "dose_gate"
+        },
+        "deps": [
+          1
+        ]
+      },
+      {
+        "id": 3,
+        "kind": {
+          "type": "stop"
+        },
+        "deps": [
+          2
+        ]
+      }
+    ],
+    "budget_inr": 0.20677164999999997,
+    "graph_decisions": [
+      {
+        "node": "Describe google/gemini-3.8-flash",
+        "included": true,
+        "reason": "the input is not text, so it is read into words first"
+      },
+      {
+        "node": "Retrieve k=5",
+        "included": true,
+        "reason": "ground the answer in KCC passages"
+      },
+      {
+        "node": "Answer T2",
+        "included": true,
+        "reason": "tier chosen by route and by what the cap allows"
+      },
+      {
+        "node": "DoseGate",
+        "included": true,
+        "reason": "the gate runs on every route: an answer may volunteer a dose the question did not ask for"
+      },
+      {
+        "node": "Stop",
+        "included": true,
+        "reason": "end; return the answer or hand off to KCC"
+      },
+      {
+        "node": "Verify",
+        "included": false,
+        "reason": "not a high-risk question"
+      },
+      {
+        "node": "EvidenceCheck",
+        "included": false,
+        "reason": "evidence overlap does not separate right from wrong on dev (docs/EVIDENCE_SIGNAL.md)"
+      },
+      {
+        "node": "graph",
+        "included": true,
+        "reason": "chose route template: worst case ₹0.52 fits"
+      }
+    ]
+  },
+  "events": [
+    {
+      "node_id": 4,
+      "step": "Describe google/gemini-3.8-flash",
+      "tier": null,
+      "provider": "openai",
+      "model": "google/gemini-3.8-flash",
+      "calls": 1,
+      "tokens_in": 1232,
+      "tokens_out": 41,
+      "ms": 12948.8323,
+      "inr": 0.06824664999999999,
+      "cached": false,
+      "note": "photo read into a question"
+    },
+    {
+      "node_id": 0,
+      "step": "Retrieve k=5",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 1.6554,
+      "inr": 0.0,
+      "cached": false,
+      "note": "5 passages from KCC corpus (20000 docs)"
+    },
+    {
+      "node_id": 1,
+      "step": "Answer T2",
+      "tier": "T2",
+      "provider": "openai",
+      "model": "google/gemini-3.8-flash",
+      "calls": 1,
+      "tokens_in": 555,
+      "tokens_out": 94,
+      "ms": 7309.5428,
+      "inr": 0.051669824999999996,
+      "cached": false,
+      "note": "412 chars"
+    },
+    {
+      "node_id": 2,
+      "step": "DoseGate",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 9.3741,
+      "inr": 0.0,
+      "cached": false,
+      "note": "NO DOSE: No pesticide dose in the answer."
+    },
+    {
+      "node_id": 3,
+      "step": "Stop",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 0.0,
+      "inr": 0.0,
+      "cached": false,
+      "note": "plan_complete"
+    },
+    {
+      "node_id": 3,
+      "step": "OutputGuard",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 6.6279,
+      "inr": 0.0,
+      "cached": false,
+      "note": "pass (final confidence 1.00)"
+    }
+  ],
+  "answer": "* Symptoms indicate a fungal leaf blight or downy mildew infection.\n* Exact crop is not specified; precise treatment depends on the host plant.\n* Remove and destroy infected leaves to reduce spread.\n* Avoid overhead irrigation to keep foliage dry.\n* For accurate diagnosis and crop-specific pesticide recommendations, immediately contact your local KVK or call the Kisan Call Centre at 1800-180-1551 (toll-free).",
+  "gate": {
+    "verdict": "NoDose",
+    "claims": [],
+    "explanation": "No pesticide dose in the answer.",
+    "shown_answer": "* Symptoms indicate a fungal leaf blight or downy mildew infection.\n* Exact crop is not specified; precise treatment depends on the host plant.\n* Remove and destroy infected leaves to reduce spread.\n* Avoid overhead irrigation to keep foliage dry.\n* For accurate diagnosis and crop-specific pesticide recommendations, immediately contact your local KVK or call the Kisan Call Centre at 1800-180-1551 (toll-free)."
+  },
+  "confidence": 1.0,
+  "model_confidence": null,
+  "evidence_support": 0.06666666666666667,
+  "input_refused": null,
+  "output_issues": [],
+  "abstention": null,
+  "provider_failure": false,
+  "total_inr": 0.119916475,
+  "budget_limit_inr": 4.0,
+  "total_ms": 20276.0325,
+  "wall_ms": 7359.554,
+  "calls": 2,
+  "escalated": false,
+  "stop_reason": "plan_complete",
+  "stop_kind": "plan_complete",
+  "path": [
+    "T2"
+  ],
+  "input": "image",
+  "needs": {
+    "vision": true,
+    "audio": false,
+    "retrieval": true,
+    "tool": true,
+    "verify": false,
+    "budget_inr": 4.0,
+    "max_steps": 5
+  },
+  "calibrated": null,
+  "compute": {
+    "max_tokens": 1200,
+    "reasoning_effort": "low"
+  }
+}

@@ -1,0 +1,245 @@
+{
+  "question": "My tomato leaves are curling and turning brown with dark spots. What is causing this?",
+  "policy": "routed",
+  "estimate": {
+    "features": {
+      "words": 15,
+      "has_devanagari": false,
+      "dose_or_chemical": false,
+      "multi_part": false,
+      "numeric": false,
+      "domain_terms": 2
+    },
+    "score": 0.3,
+    "route": "moderate",
+    "reasons": [
+      "pest/disease words [curling, spots]: 2 counted × 0.15 = +0.30",
+      "score 0.30 (0.30 or more and below 1.00) → moderate"
+    ]
+  },
+  "plan": {
+    "route": "moderate",
+    "nodes": [
+      {
+        "id": 4,
+        "kind": {
+          "type": "describe",
+          "model": "qwen/qwen3.8-27b"
+        },
+        "deps": []
+      },
+      {
+        "id": 0,
+        "kind": {
+          "type": "retrieve",
+          "k": 5
+        },
+        "deps": [
+          4
+        ]
+      },
+      {
+        "id": 1,
+        "kind": {
+          "type": "answer",
+          "tier": "T2"
+        },
+        "deps": [
+          0
+        ]
+      },
+      {
+        "id": 2,
+        "kind": {
+          "type": "dose_gate"
+        },
+        "deps": [
+          1
+        ]
+      },
+      {
+        "id": 3,
+        "kind": {
+          "type": "stop"
+        },
+        "deps": [
+          2
+        ]
+      }
+    ],
+    "budget_inr": 0.28983124,
+    "graph_decisions": [
+      {
+        "node": "Describe qwen/qwen3.8-27b",
+        "included": true,
+        "reason": "the input is not text, so it is read into words first"
+      },
+      {
+        "node": "Retrieve k=5",
+        "included": true,
+        "reason": "ground the answer in KCC passages"
+      },
+      {
+        "node": "Answer T2",
+        "included": true,
+        "reason": "tier chosen by route and by what the cap allows"
+      },
+      {
+        "node": "DoseGate",
+        "included": true,
+        "reason": "the gate runs on every route: an answer may volunteer a dose the question did not ask for"
+      },
+      {
+        "node": "Stop",
+        "included": true,
+        "reason": "end; return the answer or hand off to KCC"
+      },
+      {
+        "node": "Verify",
+        "included": false,
+        "reason": "not a high-risk question"
+      },
+      {
+        "node": "EvidenceCheck",
+        "included": false,
+        "reason": "evidence overlap does not separate right from wrong on dev (docs/EVIDENCE_SIGNAL.md)"
+      },
+      {
+        "node": "graph",
+        "included": true,
+        "reason": "chose route template: worst case ₹0.52 fits"
+      }
+    ]
+  },
+  "events": [
+    {
+      "node_id": 4,
+      "step": "Describe qwen/qwen3.8-27b",
+      "tier": null,
+      "provider": "openai",
+      "model": "qwen/qwen3.8-27b",
+      "calls": 1,
+      "tokens_in": 1953,
+      "tokens_out": 19,
+      "ms": 1686.0298,
+      "inr": 0.15130624,
+      "cached": false,
+      "note": "photo read into a question"
+    },
+    {
+      "node_id": 0,
+      "step": "Retrieve k=5",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 0.1936,
+      "inr": 0.0,
+      "cached": false,
+      "note": "5 passages from KCC corpus (20000 docs)"
+    },
+    {
+      "node_id": 1,
+      "step": "Answer T2",
+      "tier": "T2",
+      "provider": "openai",
+      "model": "google/gemini-3.8-flash",
+      "calls": 1,
+      "tokens_in": 523,
+      "tokens_out": 140,
+      "ms": 8042.008400000001,
+      "inr": 0.062936525,
+      "cached": false,
+      "note": "481 chars"
+    },
+    {
+      "node_id": 2,
+      "step": "DoseGate",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 10.337499999999999,
+      "inr": 0.0,
+      "cached": false,
+      "note": "UNKNOWN: imidacloprid is not registered for tomato in our table (listed for: chilli, cotton, rice) → UNKNOWN; imidacloprid is not registered for tomato in our table (listed for: chilli, cotton, rice) → UNKNOWN"
+    },
+    {
+      "node_id": 3,
+      "step": "Stop",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 0.0,
+      "inr": 0.0,
+      "cached": false,
+      "note": "dose gate blocked (UNKNOWN)"
+    }
+  ],
+  "answer": "* This is likely caused by **Early Blight** (fungal disease causing dark spots and browning) combined with **Tomato Leaf Curl Virus** (spread by whiteflies).\n\n\n* Remove and destroy heavily infected lower leaves.\n* For exact diagnosis, visit your local KVK or call 1800-180-1551.\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551.",
+  "gate": {
+    "verdict": "Unknown",
+    "claims": [
+      {
+        "chemical": "imidacloprid",
+        "crop": "tomato",
+        "amount": 2.0,
+        "unit": "g/L",
+        "per_hectare_ml_or_g": null,
+        "per_hectare_range": null,
+        "raw": "2 grams per litre of water"
+      },
+      {
+        "chemical": "imidacloprid",
+        "crop": "tomato",
+        "amount": 0.3,
+        "unit": "ml/L",
+        "per_hectare_ml_or_g": null,
+        "per_hectare_range": null,
+        "raw": "0.3 ml per litre of water"
+      }
+    ],
+    "explanation": "imidacloprid is not registered for tomato in our table (listed for: chilli, cotton, rice) → UNKNOWN; imidacloprid is not registered for tomato in our table (listed for: chilli, cotton, rice) → UNKNOWN",
+    "shown_answer": "* This is likely caused by **Early Blight** (fungal disease causing dark spots and browning) combined with **Tomato Leaf Curl Virus** (spread by whiteflies).\n\n\n* Remove and destroy heavily infected lower leaves.\n* For exact diagnosis, visit your local KVK or call 1800-180-1551.\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551."
+  },
+  "confidence": 0.4,
+  "model_confidence": 0.0,
+  "evidence_support": 0.13513513513513514,
+  "input_refused": null,
+  "output_issues": [],
+  "abstention": null,
+  "provider_failure": false,
+  "total_inr": 0.214242765,
+  "budget_limit_inr": 4.0,
+  "total_ms": 9738.569300000001,
+  "wall_ms": 8081.1639,
+  "calls": 2,
+  "escalated": false,
+  "stop_reason": "dose gate blocked (UNKNOWN)",
+  "stop_kind": "dose_gate_blocked",
+  "path": [
+    "T2"
+  ],
+  "input": "image",
+  "needs": {
+    "vision": true,
+    "audio": false,
+    "retrieval": true,
+    "tool": true,
+    "verify": false,
+    "budget_inr": 4.0,
+    "max_steps": 5
+  },
+  "calibrated": null,
+  "compute": {
+    "max_tokens": 1200,
+    "reasoning_effort": "low"
+  }
+}

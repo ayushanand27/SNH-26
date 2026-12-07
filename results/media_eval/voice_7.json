@@ -1,0 +1,331 @@
+{
+  "question": "in my brinjal crop which pesticide should i use and what does should i add to a 15 liter sprayer",
+  "policy": "routed",
+  "estimate": {
+    "features": {
+      "words": 20,
+      "has_devanagari": false,
+      "dose_or_chemical": true,
+      "multi_part": true,
+      "numeric": true,
+      "domain_terms": 0
+    },
+    "score": 1.35,
+    "route": "high_risk",
+    "reasons": [
+      "dose/chemical words [pesticide, 15 liter]: +1.00, and safety floor: always high risk",
+      "more than one question (0 '?', 2 question words): +0.25",
+      "contains a number: +0.10",
+      "score 1.35 (1.00 or more) → high_risk"
+    ]
+  },
+  "plan": {
+    "route": "high_risk",
+    "nodes": [
+      {
+        "id": 5,
+        "kind": {
+          "type": "transcribe",
+          "model": "whisper-large-v3-turbo"
+        },
+        "deps": []
+      },
+      {
+        "id": 0,
+        "kind": {
+          "type": "retrieve",
+          "k": 5
+        },
+        "deps": [
+          5
+        ]
+      },
+      {
+        "id": 1,
+        "kind": {
+          "type": "answer",
+          "tier": "T2"
+        },
+        "deps": [
+          0
+        ]
+      },
+      {
+        "id": 2,
+        "kind": {
+          "type": "verify",
+          "tier": "T1"
+        },
+        "deps": [
+          1
+        ]
+      },
+      {
+        "id": 3,
+        "kind": {
+          "type": "dose_gate"
+        },
+        "deps": [
+          2
+        ]
+      },
+      {
+        "id": 4,
+        "kind": {
+          "type": "stop"
+        },
+        "deps": [
+          3,
+          7
+        ]
+      },
+      {
+        "id": 6,
+        "kind": {
+          "type": "answer",
+          "tier": "T2"
+        },
+        "deps": [
+          2
+        ]
+      },
+      {
+        "id": 7,
+        "kind": {
+          "type": "verify",
+          "tier": "T1"
+        },
+        "deps": [
+          6
+        ]
+      }
+    ],
+    "budget_inr": 0.4092131111111111,
+    "graph_decisions": [
+      {
+        "node": "Transcribe whisper-large-v3-turbo",
+        "included": true,
+        "reason": "the input is not text, so it is read into words first"
+      },
+      {
+        "node": "Retrieve k=5",
+        "included": true,
+        "reason": "ground the answer in KCC passages"
+      },
+      {
+        "node": "Answer T2",
+        "included": true,
+        "reason": "tier chosen by route and by what the cap allows"
+      },
+      {
+        "node": "Verify T1",
+        "included": true,
+        "reason": "a different model checks a high-risk answer"
+      },
+      {
+        "node": "DoseGate",
+        "included": true,
+        "reason": "a chemical or dose is named: no dose is shown unless a checked label row allows it"
+      },
+      {
+        "node": "Stop",
+        "included": true,
+        "reason": "end; return the answer or hand off to KCC"
+      },
+      {
+        "node": "EvidenceCheck",
+        "included": false,
+        "reason": "evidence overlap does not separate right from wrong on dev (docs/EVIDENCE_SIGNAL.md)"
+      },
+      {
+        "node": "graph",
+        "included": true,
+        "reason": "chose route template: worst case ₹0.69 fits"
+      },
+      {
+        "node": "Answer T2 (added at run time)",
+        "included": true,
+        "reason": "verifier rejected: one re-answer on T2 at effort high"
+      },
+      {
+        "node": "Verify T1 (added at run time)",
+        "included": true,
+        "reason": "the re-answer is checked by the verifier"
+      }
+    ]
+  },
+  "events": [
+    {
+      "node_id": 5,
+      "step": "Transcribe whisper-large-v3-turbo",
+      "tier": null,
+      "provider": "groq",
+      "model": "whisper-large-v3-turbo",
+      "calls": 1,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 446.9806,
+      "inr": 0.010261111111111111,
+      "cached": false,
+      "note": "7.5 s of audio, language English (billed 10 s at $0.04/h)"
+    },
+    {
+      "node_id": 0,
+      "step": "Retrieve k=5",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 1.2978,
+      "inr": 0.0,
+      "cached": false,
+      "note": "5 passages from KCC corpus (20000 docs)"
+    },
+    {
+      "node_id": 1,
+      "step": "Answer T2",
+      "tier": "T2",
+      "provider": "openai",
+      "model": "google/gemini-3.8-flash",
+      "calls": 1,
+      "tokens_in": 442,
+      "tokens_out": 144,
+      "ms": 7261.4579,
+      "inr": 0.06030455,
+      "cached": false,
+      "note": "446 chars"
+    },
+    {
+      "node_id": 2,
+      "step": "Verify T1",
+      "tier": "T1",
+      "provider": "openai",
+      "model": "deepseek/deepseek-v4.1-flash",
+      "calls": 1,
+      "tokens_in": 266,
+      "tokens_out": 600,
+      "ms": 5679.1656,
+      "inr": 0.07386153,
+      "cached": false,
+      "note": "verdict ?"
+    },
+    {
+      "node_id": 6,
+      "step": "Re-answer T2 (effort high)",
+      "tier": "T2",
+      "provider": "openai",
+      "model": "google/gemini-3.8-flash",
+      "calls": 1,
+      "tokens_in": 442,
+      "tokens_out": 1196,
+      "ms": 13498.3626,
+      "inr": 0.35176114999999997,
+      "cached": false,
+      "note": "158 chars"
+    },
+    {
+      "node_id": 7,
+      "step": "Recheck T1",
+      "tier": "T1",
+      "provider": "openai",
+      "model": "deepseek/deepseek-v4.1-flash",
+      "calls": 1,
+      "tokens_in": 178,
+      "tokens_out": 600,
+      "ms": 5168.447099999999,
+      "inr": 0.07142348999999999,
+      "cached": false,
+      "note": "verdict ?"
+    },
+    {
+      "node_id": 3,
+      "step": "DoseGate",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 16.2763,
+      "inr": 0.0,
+      "cached": false,
+      "note": "UNKNOWN: emamectin benzoate 5% SG on brinjal is not registered for shoot borer in our table → UNKNOWN; emamectin benzoate 5% SG on brinjal is not registered for shoot borer in our table → UNKNOWN"
+    },
+    {
+      "node_id": 4,
+      "step": "Stop",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 0.0,
+      "inr": 0.0,
+      "cached": false,
+      "note": "dose gate blocked (UNKNOWN)"
+    }
+  ],
+  "answer": "* Identify your specific pest first:\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551.",
+  "gate": {
+    "verdict": "Unknown",
+    "claims": [
+      {
+        "chemical": "emamectin benzoate",
+        "crop": "brinjal",
+        "amount": 0.4,
+        "unit": "g/L",
+        "per_hectare_ml_or_g": null,
+        "per_hectare_range": null,
+        "raw": "0.4 g per litre of water"
+      },
+      {
+        "chemical": "emamectin benzoate",
+        "crop": "brinjal",
+        "amount": 6.0,
+        "unit": "g per 15 L tank",
+        "per_hectare_ml_or_g": null,
+        "per_hectare_range": null,
+        "raw": "6 g per 15-litre sprayer"
+      }
+    ],
+    "explanation": "emamectin benzoate 5% SG on brinjal is not registered for shoot borer in our table → UNKNOWN; emamectin benzoate 5% SG on brinjal is not registered for shoot borer in our table → UNKNOWN",
+    "shown_answer": "* Identify your specific pest first:\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551."
+  },
+  "confidence": 0.4,
+  "model_confidence": 0.0,
+  "evidence_support": 0.0,
+  "input_refused": null,
+  "output_issues": [],
+  "abstention": null,
+  "provider_failure": false,
+  "total_inr": 0.5676118311111111,
+  "budget_limit_inr": 4.0,
+  "total_ms": 32071.987900000004,
+  "wall_ms": 31684.322099999998,
+  "calls": 5,
+  "escalated": true,
+  "stop_reason": "dose gate blocked (UNKNOWN)",
+  "stop_kind": "dose_gate_blocked",
+  "path": [
+    "T2",
+    "T2"
+  ],
+  "input": "voice",
+  "needs": {
+    "vision": false,
+    "audio": true,
+    "retrieval": true,
+    "tool": true,
+    "verify": true,
+    "budget_inr": 4.0,
+    "max_steps": 8
+  },
+  "calibrated": null,
+  "compute": {
+    "max_tokens": 1200,
+    "reasoning_effort": "low"
+  }
+}
