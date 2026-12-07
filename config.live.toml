@@ -225,13 +225,26 @@ evidence_escalates_only = true
 # verifies HighRisk. Kimi (T3) is not used live. The dose gate is on every route.
 answer_tier = "T2"
 verifier = "T1"
-# A1 rule until the verifier's dev AUC is measured: a rejection triggers one
-# re-answer at [compute.retry] and is logged; it does not withhold by itself.
+# Legacy switch used only with [verifier] mode = "withhold" (the frozen
+# router); the live product uses the advisory verifier below.
 verifier_withholds = false
 # A check at or above this confidence stops without escalating. Judge and
 # recheck votes are 0 or 1; for evidence, 0.8 means support 0.32.
 confidence_threshold = 0.8
 retrieve_k = 5
+# Dev check n = 90: answers with and without KCC passages agree on every row
+# (McNemar 0 / 0), so no route retrieves live (D50). Frozen configs retrieve.
+retrieval = false
+
+# D50 / Part E: on High-risk the second model (DeepSeek, T1) checks the Gemini
+# answer. "advisory": the answer is never withheld for the verdict; a
+# rejection adds a one-line KVK/KCC caution (stop kind verifier_flagged) and
+# makes no re-answer call. The dose gate still blocks unsafe or unregistered
+# doses. "withhold" reproduces the old router; "off" makes no verifier call.
+# Chosen after seeing dev verdicts (docs/DECISIONS.md D50): withholding cost
+# accuracy on dev (18 of 28 rejected answers were correct).
+[verifier]
+mode = "advisory"
 
 # Per-route compute for the answer call. Easy gets a smaller output cap; a
 # HighRisk verifier rejection gets one re-answer at high reasoning effort.

@@ -79,6 +79,7 @@ use std::time::Instant;
 
 use anyhow::Context;
 use kisanroute_core::Settings;
+use kisanroute_core::VerifierMode;
 use kisanroute_core::bm25::{Bm25Index, Hit};
 use kisanroute_core::budget::{BudgetExceeded, QuestionBudget, worst_case_call_usd};
 use kisanroute_core::confidence::{parse_letter, should_escalate};
@@ -1414,6 +1415,16 @@ async fn run_plan_from(
                         stop_reason = format!("confident ({conf:.2} ≥ {threshold})");
                     }
                 }
+                NodeKind::Verify { .. }
+                    if single_tier && ctx.settings.verifier_mode() == VerifierMode::Off =>
+                {
+                    t.push_tool(
+                        id,
+                        node.kind.label(),
+                        0.0,
+                        "verifier off ([verifier] mode = \"off\")".into(),
+                    );
+                }
                 NodeKind::Verify { tier } => {
                     let c = ctx
                         .call(
@@ -1433,7 +1444,15 @@ async fn run_plan_from(
                     let reason = judge_reason(&c.content);
                     let note = format!("verdict {}", letter.map_or('?', |l| l));
                     t.push_call(id, node.kind.label(), tier, &c, note);
-                    if should_escalate(conf, threshold) && single_tier {
+                    if should_escalate(conf, threshold)
+                        && single_tier
+                        && ctx.settings.verifier_mode() == VerifierMode::Advisory
+                    {
+                        // Advisory: keep the answer, add a caution, no re-answer.
+                        stop_reason =
+                            "verifier flagged: a second model disagreed (advisory, answer kept)"
+                                .into();
+                    } else if should_escalate(conf, threshold) && single_tier {
                         let (why, new_conf) = reanswer(
                             ctx,
                             &qid,
@@ -1702,7 +1721,7 @@ fn finalize(
     let model_confidence = confidence;
     // A1 rule: with `verifier_withholds = false` the judge verdict is logged
     // but cannot lower the final confidence.
-    let model_for_final = if ctx.settings.routing.verifier_withholds {
+    let model_for_final = if ctx.settings.verifier_may_withhold() {
         model_confidence
     } else {
         None
@@ -1754,6 +1773,15 @@ fn finalize(
         t.push_tool(stop, "OutputGuard".into(), elapsed_ms(s), note);
     }
 
+    // Advisory caution: only when the answer is still shown (not blocked by
+    // the gate, not abstained) and the second model disagreed.
+    if stop_reason.starts_with("verifier flagged")
+        && abstention.is_none()
+        && !verdict.is_some_and(|v| v.blocks())
+    {
+        answer.push_str("\n\n");
+        answer.push_str(VERIFIER_CAUTION);
+    }
     let plan = t.attach(plan);
     let mut trace = finish(
         question,
@@ -1776,6 +1804,10 @@ fn finalize(
     trace.abstention = abstention;
     trace
 }
+
+/// The one-line caution shown with an answer the advisory verifier flagged.
+pub const VERIFIER_CAUTION: &str =
+    "A second model disagreed. Confirm with your KVK or call 1800-180-1551 before acting.";
 
 /// D48: after a verifier rejection, answer once more on the same tier with
 /// the same prompt (no earlier answer and no objection in it) at the retry

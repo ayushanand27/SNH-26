@@ -218,6 +218,12 @@ pub struct Routing {
     /// DoseGate; HighRisk = Retrieve → Answer → Verify(`verifier`) → DoseGate.
     #[serde(default)]
     pub answer_tier: String,
+    /// Whether Moderate and HighRisk fetch KCC passages before answering when
+    /// `answer_tier` is set (default true, as in every frozen run). Dev
+    /// check, n = 90: answers with and without passages agree on every row
+    /// (0 / 0 discordant), so the live product sets false (D50).
+    #[serde(default = "default_true")]
+    pub retrieval: bool,
     /// Whether a verifier or recheck rejection may withhold an answer
     /// (default true, as in every frozen run). With `false` a rejection
     /// triggers one re-answer and is logged; only the dose gate, the output
@@ -306,6 +312,7 @@ impl Default for Routing {
             answer_by_dev_accuracy: false,
             answer_tier: String::new(),
             verifier_withholds: true,
+            retrieval: true,
             confidence_threshold: default_confidence_threshold(),
             retrieve_k: default_retrieve_k(),
         }
@@ -591,6 +598,9 @@ pub struct Settings {
     /// `[estimator]` cutoffs.
     #[serde(default)]
     pub estimator: EstimatorCfg,
+    /// `[verifier]` what a second-model rejection does; see [`VerifierCfg`].
+    #[serde(default)]
+    pub verifier: VerifierCfg,
     /// `[compute]` per-route answer compute.
     #[serde(default)]
     pub compute: Compute,
@@ -606,7 +616,42 @@ pub struct Settings {
     pub keys: Keys,
 }
 
+/// What a High-risk verifier rejection does (D50 / Part E).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VerifierMode {
+    /// The verdict is shown as a one-line caution; the answer is never
+    /// withheld because of it and nothing is re-answered. The dose gate and
+    /// the output guard still decide as before.
+    Advisory,
+    /// A rejection withholds the answer (hand-off to the KCC); the frozen
+    /// router. One re-answer is tried first when `answer_tier` is set.
+    Withhold,
+    /// No verifier call is made.
+    Off,
+}
+
+/// `[verifier]`: absent `mode` keeps the old switch, `routing.verifier_withholds`.
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+pub struct VerifierCfg {
+    /// `advisory`, `withhold` or `off`.
+    #[serde(default)]
+    pub mode: Option<VerifierMode>,
+}
+
 impl Settings {
+    /// The verifier policy in force: `[verifier].mode`, else `withhold` (the
+    /// frozen router, whose `routing.verifier_withholds` then says whether a
+    /// rejection really withholds or only re-answers and logs, the A1 rule).
+    pub fn verifier_mode(&self) -> VerifierMode {
+        self.verifier.mode.unwrap_or(VerifierMode::Withhold)
+    }
+
+    /// Whether a rejection may withhold: `withhold` mode and the A1 switch.
+    pub fn verifier_may_withhold(&self) -> bool {
+        self.verifier_mode() == VerifierMode::Withhold && self.routing.verifier_withholds
+    }
+
     /// Check values that parse fine but make no sense.
     ///
     /// # Errors

@@ -48,6 +48,10 @@ pub struct Capabilities {
     pub answer_model: Option<String>,
     /// Model that verifies High-risk answers, when one is configured.
     pub verifier_model: Option<String>,
+    /// What a verifier rejection does: `advisory`, `withhold` or `off`.
+    pub verifier_mode: Option<String>,
+    /// Whether Moderate and High-risk fetch KCC passages before answering.
+    pub retrieval: Option<bool>,
 }
 
 impl Capabilities {
@@ -142,15 +146,29 @@ impl Ctx {
         } else {
             None
         };
+        let verifier_mode = single.then(|| {
+            match self.settings.verifier_mode() {
+                kisanroute_core::VerifierMode::Advisory => "advisory",
+                kisanroute_core::VerifierMode::Withhold => "withhold",
+                kisanroute_core::VerifierMode::Off => "off",
+            }
+            .to_string()
+        });
+        let retrieval = single.then_some(routing.retrieval);
         let shipped = Status {
             available: true,
             mode: live_mode,
             model: answer_model.clone(),
             detail: if single {
                 format!(
-                    "{} answers every route; the router picks retrieval, a {} verify on High risk and the compute budget; dose gate on every route",
+                    "{} answers every route; the router picks retrieval, a {} verify on High risk ({} mode) and the compute budget; dose gate on every route",
                     answer_model.as_deref().unwrap_or("?"),
-                    verifier_model.as_deref().unwrap_or("no")
+                    verifier_model.as_deref().unwrap_or("no"),
+                    match self.settings.verifier_mode() {
+                        kisanroute_core::VerifierMode::Advisory => "advisory",
+                        kisanroute_core::VerifierMode::Withhold => "withhold",
+                        kisanroute_core::VerifierMode::Off => "off",
+                    }
                 )
             } else {
                 "routed ladder (escalation through the configured tiers, then KCC) with the dose gate"
@@ -198,6 +216,8 @@ impl Ctx {
             corpus: self.corpus.clone(),
             answer_model,
             verifier_model,
+            verifier_mode,
+            retrieval,
         }
     }
 }

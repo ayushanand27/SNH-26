@@ -18,6 +18,9 @@ pub enum StopKind {
     Confident,
     /// The HighRisk verifier accepted the answer.
     VerifierAgreed,
+    /// The HighRisk verifier disagreed in advisory mode: the answer is shown
+    /// with a caution and a KVK/KCC pointer, never withheld for the verdict.
+    VerifierFlagged,
     /// The Moderate evidence check passed without escalation.
     EvidenceSupported,
     /// Escalated one tier and the recheck accepted the new answer.
@@ -54,6 +57,7 @@ impl StopKind {
             Self::PlanComplete => "plan_complete",
             Self::Confident => "confident",
             Self::VerifierAgreed => "verifier_agreed",
+            Self::VerifierFlagged => "verifier_flagged",
             Self::EvidenceSupported => "evidence_supported",
             Self::EscalatedRecheckAgreed => "escalated_recheck_agreed",
             Self::RecheckDisagreed => "recheck_disagreed",
@@ -81,6 +85,8 @@ pub fn classify(reason: &str) -> StopKind {
         StopKind::PlanComplete
     } else if r.starts_with("confident") {
         StopKind::Confident
+    } else if r.starts_with("verifier flagged") {
+        StopKind::VerifierFlagged
     } else if r == "verifier agreed" {
         StopKind::VerifierAgreed
     } else if r.starts_with("evidence supported") {

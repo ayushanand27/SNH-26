@@ -852,7 +852,7 @@ async fn benchmarks_and_dose_evidence_are_served() {
     let r = http(1, get_req("/api/benchmarks")).await;
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
     assert!(r.contains("results/dev_v6/report.md"));
-    assert!(r.contains("\"accuracy\":85.3"), "{r}");
+    assert!(r.contains("\"accuracy\":81.1"), "{r}");
     assert!(r.contains("\"verdict\":\"FAIL\""), "{r}");
     let r = http(1, get_req("/api/dose-evidence")).await;
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
@@ -887,10 +887,13 @@ async fn capabilities_report_the_configured_cap_corpus_and_models() {
         Some("deepseek/deepseek-v4.1-flash")
     );
     assert!(live.shipped.detail.contains("answers every route"));
+    assert_eq!(live.verifier_mode.as_deref(), Some("advisory"));
+    assert_eq!(live.retrieval, Some(false));
 
     // The reference ladder has no single answer tier.
     let Json(r) = capabilities(State(offline_ctx())).await;
     assert_eq!(r.answer_model, None);
     assert_eq!(r.verifier_model, None);
+    assert_eq!(r.verifier_mode, None);
     assert!((r.budget_inr_per_question - 0.50).abs() < 1e-9);
 }

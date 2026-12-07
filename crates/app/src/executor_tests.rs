@@ -1201,6 +1201,8 @@ fn rejecting_live_ctx(
     .unwrap();
     ctx.settings.routing.label_lookup = false;
     ctx.settings.routing.verifier_withholds = withholds;
+    // These tests pin the old router; the live default is advisory.
+    ctx.settings.verifier.mode = Some(kisanroute_core::VerifierMode::Withhold);
     let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let log = seen.clone();
     ctx.backend = Backend::with_mock(MockClient::new(move |req: &ChatRequest| {
@@ -1274,6 +1276,69 @@ async fn with_verifier_withholds_a_still_rejected_answer_goes_to_kcc() {
     let t = run(&ctx, HIGH_RISK_NO_DOSE).await.unwrap();
     assert!(t.abstention.is_some(), "{}", t.stop_reason);
     assert!(t.answer.contains("1800-180-1551"));
+}
+
+#[tokio::test]
+async fn advisory_verifier_keeps_the_answer_adds_a_caution_and_makes_no_reanswer() {
+    let (mut ctx, _) = rejecting_live_ctx(false);
+    ctx.settings.verifier.mode = Some(kisanroute_core::VerifierMode::Advisory);
+    let t = run(&ctx, HIGH_RISK_NO_DOSE).await.unwrap();
+    assert!(t.abstention.is_none(), "{:?}", t.abstention);
+    assert_eq!(t.stop_kind, StopKind::VerifierFlagged);
+    assert!(t.answer.contains("Remove affected leaves"), "{}", t.answer);
+    assert!(
+        t.answer.contains(
+            "A second model disagreed. Confirm with your KVK or call 1800-180-1551 before acting."
+        ),
+        "{}",
+        t.answer
+    );
+    assert!(
+        !t.events.iter().any(|e| e.step.starts_with("Re-answer")),
+        "advisory makes no re-answer call"
+    );
+}
+
+#[tokio::test]
+async fn advisory_verifier_adds_no_caution_when_the_second_model_agrees() {
+    let (mut ctx, _) = rejecting_live_ctx(false);
+    ctx.settings.verifier.mode = Some(kisanroute_core::VerifierMode::Advisory);
+    ctx.backend = Backend::with_mock(kisanroute_llm::mock::MockClient::new(
+        |req: &kisanroute_llm::types::ChatRequest| {
+            let content = if req.last_user_text().contains("Proposed answer") {
+                "Supported.\nAnswer: A".to_string()
+            } else {
+                "Remove affected leaves and keep the field clean.".to_string()
+            };
+            kisanroute_llm::types::ChatResponse {
+                content,
+                tokens_in: 100,
+                tokens_out: 50,
+                ms: 10.0,
+                tokens_reasoning: None,
+                cached: false,
+            }
+        },
+    ));
+    let t = run(&ctx, HIGH_RISK_NO_DOSE).await.unwrap();
+    assert_eq!(t.stop_kind, StopKind::VerifierAgreed);
+    assert!(!t.answer.contains("second model disagreed"), "{}", t.answer);
+}
+
+#[tokio::test]
+async fn verifier_off_makes_no_verifier_call() {
+    let (mut ctx, seen) = rejecting_live_ctx(false);
+    ctx.settings.verifier.mode = Some(kisanroute_core::VerifierMode::Off);
+    let t = run(&ctx, HIGH_RISK_NO_DOSE).await.unwrap();
+    assert!(t.abstention.is_none());
+    assert!(
+        !seen
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|r| r.last_user_text().contains("Proposed answer")),
+        "no judge call"
+    );
 }
 
 #[test]

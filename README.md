@@ -43,10 +43,10 @@ Input → Complexity Estimator → Model/Tool Graph → Execution → Confidence
 | | |
 |---|---|
 | **Estimates risk** | Rule-based estimator (features, score, reasons) puts every question on one of three routes: Easy, Moderate, High risk. Any pesticide or dose forces High risk. |
-| **Builds a graph per question** | Easy: answer → dose gate. Moderate: BM25 retrieval → answer → dose gate. High risk: retrieval → answer → second-model verify → dose gate. A question naming one pesticide is answered from the label table with no model call. Hard rules are checked in code and the trace says why each node is there. |
+| **Builds a graph per question** | Easy: answer → dose gate. Moderate: answer → dose gate. High risk: answer → second-model verify (advisory) → dose gate. BM25 retrieval is a per-route node behind `routing.retrieval`; it is off live because it changed no answer on dev (0 / 0 discordant). A question naming one pesticide is answered from the label table with no model call. Hard rules are checked in code and the trace says why each node is there. |
 | **One answering model, a different verifier** | `gemini-3.8-flash` answers every route (best on dev: 85.6% vs 77.8% for `deepseek-v4.1-flash`, n = 90); `deepseek-v4.1-flash` verifies High-risk answers. Whisper reads voice notes and a vision model reads photos. |
 | **Spends compute by route** | `max_tokens` and reasoning effort per route from `[compute]`, recorded in the trace. A per-question cap (₹4) and a daily cap (₹150) are hard stops; every call is priced in rupees before it is made. |
-| **Escalates or stops** | A verifier rejection triggers one re-answer at higher compute and a recheck, logged in the trace. A blocked dose, a failed step or the cap ends in a hand-off to the Kisan Call Centre, 1800-180-1551, with a typed stop reason. |
+| **Escalates or stops** | On High risk a second model (DeepSeek) checks the answer in **advisory** mode: a disagreement never withholds the answer; it adds a one-line caution ("A second model disagreed. Confirm with your KVK or call 1800-180-1551 before acting") and the stop kind `verifier_flagged`, with no re-answer call. A blocked dose, a failed step or the cap ends in a hand-off to the Kisan Call Centre, 1800-180-1551, with a typed stop reason. |
 | **Gates every dose** | No pesticide dose is shown unless a human-checked label row allows it. 40 of 44 table rows are checked against the CIB&RC list of 30.09.2026; the other 4 fail closed. |
 
 This design (D48 in [docs/DECISIONS.md](docs/DECISIONS.md)) was chosen on dev data and has **not** been run on a held-out split yet.
@@ -58,13 +58,13 @@ flowchart TD
     IN --> CE
     CE -->|one pesticide named| LB[Label table<br/>no model call]
     CE -->|Easy| A1[Gemini answers<br/>low compute]
-    CE -->|Moderate| R2[BM25 retrieve] --> A2[Gemini answers]
-    CE -->|High risk| R3[BM25 retrieve] --> A3[Gemini answers] --> V[DeepSeek verifies]
-    V -->|rejects| RA[Re-answer once at higher compute<br/>recheck, logged]
+    CE -->|Moderate| A2[Gemini answers]
+    CE -->|High risk| A3[Gemini answers] --> V[DeepSeek verifies<br/>advisory]
+    V -->|disagrees| CA[Keep the answer, add caution<br/>KVK or 1800-180-1551]
     A1 --> DG[Dose gate<br/>label table + unit conversion]
     A2 --> DG
     V -->|agrees| DG
-    RA --> DG
+    CA --> DG
     DG -->|blocked| KCC[Hand off to Kisan Call Centre<br/>1800-180-1551]
     DG -->|allowed or no dose| OUT[Answer + trace + cost log]
     LB --> OUT
@@ -81,14 +81,14 @@ One line per requirement of SNH-AI-02, with its evidence.
 | Complexity estimator | Done | `crates/core/src/estimator.rs`; [REQUIREMENTS.md](docs/REQUIREMENTS.md) |
 | Model/tool graph generation | Done: route templates checked by a composer, no LLM planner | `crates/core/src/graph.rs`, `plan.rs` |
 | Execution | Done | `crates/app/src/executor.rs` |
-| Confidence estimation | Done, measured on dev: verifier AUC 0.72 (High risk, n = 30), 0.75 (n = 45); dose gate on every route | `results/dev_v6/report.md` |
+| Confidence estimation | Done, measured on dev: verifier AUC 0.72 (High risk, n = 30, wide interval), 0.77 (all, n = 90); advisory flag on High risk: 3 of 4 wrong answers flagged, 3 of 11 flags were wrong answers (8 correct answers got a caution); dose gate on every route | `results/dev_v6/report.md` |
 | Automatic escalation and termination | Done: re-answer on rejection, KCC hand-off, typed stop kind per question | `executor.rs`, `stop.rs`; [REQUIREMENTS.md](docs/REQUIREMENTS.md) |
 | Which model, retrieval, tool, verifier, budget, stop | Done: decisions recorded in every trace | [REQUIREMENTS.md](docs/REQUIREMENTS.md#2-decisions-per-input) |
 | Vision and audio | Done and measured on 12 voice notes and 12 photos (n = 12 each): transcribed 12/12; photo top-1 disease match 4/12, healthy leaves recognised 0/2. Input-robustness changes (D49) are reported as before/after on the same inputs, not a held-out test: the offline spelling fix re-routes 1 of 12 stored transcripts (Easy to Moderate) and changes 0 of 90 dev_sweep rows; the Whisper-prompt and vision-prompt after runs are in the same file if present. Self-adjusting inputs are not claimed | [docs/MEDIA_EVAL.md](docs/MEDIA_EVAL.md#before--after) |
 | At least 3 models/components | Done: Gemini, DeepSeek, BM25 retrieval, dose gate, label lookup, Whisper, vision model | `config.live.toml` |
 | Cost and latency tracking | Done: tokens, ms and ₹ per node; latency is seconds, not the statement's example milliseconds | `crates/core/src/cost.rs`; [RESULTS.md](docs/RESULTS.md) |
 | External tools | Done: BM25 retrieval, dose gate, label lookup (local, no external API). The public demo has no KCC corpus (its source has no stated licence), so retrieval runs over the label table there | [LIMITATIONS.md](docs/LIMITATIONS.md) |
-| Measurable improvement over a fixed pipeline | **Partial (dev only, n = 34).** Versus the fixed full pipeline: equal accuracy 79.4% (27/34), ₹0.0743 vs ₹0.1010 per question (26% cheaper), p95 latency 31.4 s vs 50.4 s (38% lower). Versus ungated fixed T1: 0.0% vs 11.8% unsafe-dose leak. **Not better than fixed Gemini + gate** (85.3%, ₹0.0406; G1 FAIL). No held-out run of this design | `results/dev_v6/report.md`; [RESULTS.md](docs/RESULTS.md) |
+| Measurable improvement over a fixed pipeline | **Partial (dev only, n = 90; no held-out run).** Safety: 0.0% unsafe doses with the gate against 5.6% for an ungated fixed pipeline (16.7% on High risk). Cost: against the full pipeline on every question the router is 62% cheaper on Easy (₹0.0368 vs ₹0.0972, 86.7% vs 90.0%) and 41% cheaper on Moderate (₹0.0705 vs ₹0.1202, equal 76.7%). **Live design (advisory verifier):** same accuracy as Gemini + gate by construction, 81.1% at ₹0.0653 per question (the verifier adds ₹0.05 on High-risk questions: ₹0.1089 against ₹0.0589); the verifier is not claimed to improve accuracy. **Not an improvement overall:** router 76.7% at ₹0.1239 against fixed Gemini + gate 81.1% at ₹0.0486, and High-risk questions cost more with the verifier (₹0.2644) with no measured accuracy gain (G1 and G2 FAIL, G3 PASS) | `results/dev_v6/report.md`; [RESULTS.md](docs/RESULTS.md) |
 
 Every row mapped to code, tests and evidence: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
 

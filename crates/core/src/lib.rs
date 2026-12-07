@@ -42,5 +42,5 @@ pub mod route_split;
 pub mod safety;
 pub mod stop;
 
-pub use crate::config::{ConfigError, Keys, Paths, Settings, Tier};
+pub use crate::config::{ConfigError, Keys, Paths, Settings, Tier, VerifierCfg, VerifierMode};
 pub use crate::cost::{CallLog, CallMeta, CallRecord, CostError, TierSummary};

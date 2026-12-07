@@ -34,13 +34,13 @@ const store={get(k){try{return sessionStorage.getItem(k);}catch(_){return null;}
 // ---------- language and display ----------
 const EN={
   pathway_title:'Pathway decisions',pathway_sub:'what the router chose, read from this trace',
-  pw_model:'Which model ran',pw_retrieval:'Retrieval?',pw_media:'Vision or audio?',pw_tool:'External tool?',pw_verify:'Second model verified?',pw_compute:'Compute budget',pw_stop:'Why it stopped',
+  pw_adv_why:'advisory: withholding cost accuracy on dev (n = 90, 18 of 28 rejected answers were correct)',pw_flagged:'second model disagreed · caution shown, answer kept',pw_disagreed:'second model disagreed',pw_agreed:'second model agreed',pw_caution:'A second model disagreed. Confirm with your KVK or call 1800-180-1551 before acting.',dev_acc_short:'accuracy',flag_head:'Advisory verifier: does the flag find wrong answers? (dev, n = 90)',flag_note:'Policy chosen after seeing these verdicts (selection effect). The AUC interval on High risk (n = 30) is wide. No accuracy gain is claimed: the shown answer is the same with or without the verifier.',flag_rows:'rows',flag_wrong:'wrong',flag_flagged:'flagged',flag_both:'wrong and flagged',flag_recall:'recall',flag_precision:'precision',flag_cf:'correct answers flagged',pw_model:'Which model ran',pw_retrieval:'Retrieval?',pw_media:'Vision or audio?',pw_tool:'External tool?',pw_verify:'Second model verified?',pw_compute:'Compute budget',pw_stop:'Why it stopped',
   role_answer:'answer model',role_verifier:'verifier',role_stt:'speech-to-text',role_vision:'vision',role_tool:'tool',
   pw_no_model:'no model call',pw_text_input:'the input is text, so nothing is read first',pw_did_not_run:'did not run',pw_effort:'effort',pw_cap_spent:'₹{spent} spent of ₹{cap} cap',pw_reanswered:'re-answered once',pw_gate:'dose gate',pw_per_day:'/day',
-  dev_title:'Dev check, 34 paired questions',dev_intro:'The same 34 questions answered four ways. The sample is small and the intervals overlap, so read the differences as hints, not proof. The Moderate route has no questions in this sample.',
-  dev_arm:'way of answering',dev_n:'n',dev_leak:'unsafe-dose leak',dev_abstain:'withheld',dev_mean:'mean ₹ / question',dev_p95:'p95 time',dev_caption:'The same 34 questions, four ways (results/dev_v6/report.md)',
+  dev_title:'Dev check, 90 paired questions',dev_intro:'The same 90 questions answered five ways. The intervals overlap, so read the differences as hints, not proof.',
+  dev_arm:'way of answering',dev_n:'n',dev_leak:'unsafe-dose leak',dev_abstain:'withheld',dev_mean:'mean ₹ / question',dev_p95:'p95 time',dev_caption:'The same 90 questions, five ways (results/dev_v6/report.md)',
   dev_gate_head:'GO / NO-GO checks, fixed before the run',dev_earlier:'The earlier design (test_v5 and test_v5b, 183 questions, three-tier ladder) is reported in {source}.',gate_pass:'PASS',gate_fail:'FAIL',
-  arm_fixed_gemini_gate:'one answer-model call + dose gate',arm_fixed_t1:'verifier model alone, no dose gate',arm_fixed_full:'full pipeline on every question',arm_router:'router (live rules, replayed)',
+  arm_advisory:'live design: answer model + dose gate + advisory verifier on High risk',arm_fixed_gemini_gate:'one answer-model call + dose gate',arm_fixed_t1:'verifier model alone, no dose gate',arm_fixed_full:'full pipeline on every question',arm_router:'router (live rules, replayed)',
   sample_easy_voice:'Easy · English voice note',sample_moderate_photo:'Moderate · maize rust photo',sample_high_risk_voice:'High risk · dose blocked by the gate',
   brand:'KisanRoute',skip_main:'Skip to main content',connecting:'Connecting…',no_reply:'No reply yet.',nav_sections:'KisanRoute sections',mode_help:'How this service answers',
   policy_label:'Policy',standard_mode:'Auto-route',standard_help:'The router picks the route for each question, with a dose safety check',
@@ -65,13 +65,13 @@ const EN={
   dose_explainer:'Only rows a person checked against the MUP PDF are trusted. A dose for any other row is unknown and is not shown.',
   all_policies:'All policies',graded_questions:'180 graded questions, scored once',why_title:'Why use KisanRoute?',
   why_intro:'KisanRoute is a hackathon prototype that routes farm questions and checks pesticide doses against a label table. It explains what it checked, and when it cannot check a dose it withholds it.',
-  why_truth:'On the 34-question dev check, running the full pipeline on every question was not more accurate than one answer-model call with the dose gate. The router was cheaper and faster than the full pipeline. Its added feature is the label-based dose check.',
+  why_truth:'On the 90-question dev check, running the full pipeline on every question was not more accurate than one answer-model call with the dose gate, and the router was not cheaper overall: it saves money on Easy and Moderate questions and spends more on High-risk ones. Its added feature is the label-based dose check.',
   faq_label:'Frequently asked questions',faq_what_q:'What is KisanRoute?',
   faq_what_a:'It is a hackathon prototype that routes farm questions through a selected response path and shows the steps taken.',
   faq_dose_q:'How does the spray dose check work?',
   faq_dose_a:'It trusts only 40 of 44 rows human-verified from the CIB&RC MUP dated 30.09.2026. Other doses are withheld as unknown, and the Kisan Call Centre helpline 1800-180-1551 is shown.',
   faq_results_q:'What did the dev check show?',
-  faq_results_a:'On the 34-question dev check, the full pipeline on every question was not more accurate than one answer-model call with the dose gate; the router was cheaper and faster than the full pipeline. The sample is small and the intervals overlap.',
+  faq_results_a:'On the 90-question dev check, the full pipeline on every question was not more accurate than one answer-model call with the dose gate. The router saved money on Easy and Moderate questions and spent more on High-risk ones (the verifier path). The intervals overlap. The live High-risk verifier is advisory: it adds a caution and never withholds the answer.',
   faq_offline_q:'Can I try it without internet keys?',
   faq_offline_a:'Yes. Offline demo mode uses canned model replies and needs no API keys. It is for trying the interface, not for real advice.',
   faq_advice_q:'Is this official or a substitute for an agriculture officer?',
@@ -143,13 +143,13 @@ const EN={
 };
 const HI={
   pathway_title:'रास्ते के फैसले',pathway_sub:'राउटर ने क्या चुना, इसी रिकॉर्ड से पढ़ा गया',
-  pw_model:'कौन सा मॉडल चला',pw_retrieval:'संदर्भ खोज हुई?',pw_media:'तस्वीर या आवाज़?',pw_tool:'बाहरी टूल?',pw_verify:'दूसरे मॉडल ने जाँचा?',pw_compute:'गणना की सीमा',pw_stop:'क्यों रुका',
+  pw_adv_why:'सलाह-मात्र: रोकने से dev पर सटीकता घटी (n = 90, रद्द किए 28 में से 18 जवाब सही थे)',pw_flagged:'दूसरा मॉडल असहमत · चेतावनी दिखी, जवाब रखा गया',pw_disagreed:'दूसरा मॉडल असहमत',pw_agreed:'दूसरा मॉडल सहमत',pw_caution:'दूसरे मॉडल ने असहमति जताई। कार्रवाई से पहले अपने KVK से पुष्टि करें या 1800-180-1551 पर कॉल करें।',dev_acc_short:'सटीकता',flag_head:'सलाह देने वाला जाँचकर्ता: क्या फ़्लैग गलत जवाब पकड़ता है? (dev, n = 90)',flag_note:'नीति ये फ़ैसले देखने के बाद चुनी गई (चयन का असर)। हाई-रिस्क (n = 30) पर AUC का अंतराल चौड़ा है। सटीकता में सुधार का दावा नहीं: जाँचकर्ता के साथ या बिना, दिखाया गया जवाब वही है।',flag_rows:'पंक्तियाँ',flag_wrong:'गलत',flag_flagged:'फ़्लैग',flag_both:'गलत और फ़्लैग',flag_recall:'रिकॉल',flag_precision:'प्रिसीज़न',flag_cf:'सही जवाब फ़्लैग हुए',pw_model:'कौन सा मॉडल चला',pw_retrieval:'संदर्भ खोज हुई?',pw_media:'तस्वीर या आवाज़?',pw_tool:'बाहरी टूल?',pw_verify:'दूसरे मॉडल ने जाँचा?',pw_compute:'गणना की सीमा',pw_stop:'क्यों रुका',
   role_answer:'जवाब देने वाला मॉडल',role_verifier:'जाँचने वाला मॉडल',role_stt:'आवाज़ से लिखावट',role_vision:'तस्वीर पढ़ने वाला मॉडल',role_tool:'टूल',
   pw_no_model:'कोई मॉडल कॉल नहीं',pw_text_input:'इनपुट लिखित है, इसलिए पहले कुछ पढ़ना नहीं पड़ा',pw_did_not_run:'नहीं चला',pw_effort:'सोचने का स्तर',pw_cap_spent:'सीमा ₹{cap} में से ₹{spent} खर्च',pw_reanswered:'एक बार दोबारा जवाब दिया',pw_gate:'डोज़ जाँच',pw_per_day:'/दिन',
-  dev_title:'डेव जाँच: 34 जोड़ी वाले सवाल',dev_intro:'वही 34 सवाल चार तरीकों से हल किए गए। नमूना छोटा है और भरोसे की सीमाएँ आपस में मिलती हैं, इसलिए अंतर को संकेत समझें, प्रमाण नहीं। इस नमूने में मध्यम रास्ते का कोई सवाल नहीं है।',
-  dev_arm:'जवाब देने का तरीका',dev_n:'सवाल',dev_leak:'असुरक्षित डोज़ दिखी',dev_abstain:'रोके गए',dev_mean:'औसत ₹ / सवाल',dev_p95:'p95 समय',dev_caption:'वही 34 सवाल, चार तरीके (results/dev_v6/report.md)',
+  dev_title:'डेव जाँच: 90 जोड़ी वाले सवाल',dev_intro:'वही 90 सवाल पाँच तरीकों से हल किए गए। भरोसे की सीमाएँ आपस में मिलती हैं, इसलिए अंतर को संकेत समझें, प्रमाण नहीं।',
+  dev_arm:'जवाब देने का तरीका',dev_n:'सवाल',dev_leak:'असुरक्षित डोज़ दिखी',dev_abstain:'रोके गए',dev_mean:'औसत ₹ / सवाल',dev_p95:'p95 समय',dev_caption:'वही 90 सवाल, पाँच तरीके (results/dev_v6/report.md)',
   dev_gate_head:'GO / NO-GO जाँच, चलाने से पहले तय',dev_earlier:'पहले वाली डिज़ाइन (test_v5 और test_v5b, 183 सवाल, तीन-स्तर वाली सीढ़ी) के नतीजे {source} में हैं।',gate_pass:'पास',gate_fail:'फेल',
-  arm_fixed_gemini_gate:'जवाब देने वाले मॉडल का एक कॉल + डोज़ जाँच',arm_fixed_t1:'जाँचने वाला मॉडल अकेले, बिना डोज़ जाँच',arm_fixed_full:'हर सवाल पर पूरा पाइपलाइन',arm_router:'राउटर (लाइव नियम, दोबारा चलाया)',
+  arm_advisory:'लाइव डिज़ाइन: जवाब मॉडल + डोज़ जाँच + हाई-रिस्क पर सलाह देने वाला जाँचकर्ता',arm_fixed_gemini_gate:'जवाब देने वाले मॉडल का एक कॉल + डोज़ जाँच',arm_fixed_t1:'जाँचने वाला मॉडल अकेले, बिना डोज़ जाँच',arm_fixed_full:'हर सवाल पर पूरा पाइपलाइन',arm_router:'राउटर (लाइव नियम, दोबारा चलाया)',
   sample_easy_voice:'आसान · अंग्रेज़ी आवाज़ का संदेश',sample_moderate_photo:'मध्यम · मक्का रतुआ की तस्वीर',sample_high_risk_voice:'ज़्यादा जोखिम · डोज़ जाँच ने रोकी',
   brand:'किसानरूट',skip_main:'मुख्य सामग्री पर जाएँ',connecting:'जुड़ रहा है…',no_reply:'अभी कोई जवाब नहीं।',nav_sections:'किसानरूट के भाग',mode_help:'यह सेवा जवाब कैसे देती है',
   policy_label:'नीति',standard_mode:'ऑटो-रूट',standard_help:'राउटर हर सवाल के लिए रास्ता खुद चुनता है, डोज़ सुरक्षा जाँच के साथ',
@@ -175,13 +175,13 @@ const HI={
   dose_explainer:'सिर्फ वे पंक्तियाँ भरोसेमंद मानी जाती हैं जिन्हें किसी व्यक्ति ने MUP PDF से जाँचा है। दूसरी डोज़ की पुष्टि नहीं होती, इसलिए वह दिखाई नहीं जाती।',
   all_policies:'सभी तरीके',graded_questions:'180 जाँचे गए सवाल; एक बार मूल्यांकन',why_title:'किसानरूट क्यों इस्तेमाल करें?',
   why_intro:'किसानरूट हैकाथॉन का नमूना प्रोजेक्ट है। यह खेती के सवालों के लिए जवाब का तरीका चुनता है और कीटनाशक की डोज़ लेबल तालिका से जाँचता है। जाँच न हो पाए तो डोज़ नहीं दिखाता।',
-  why_truth:'34 सवालों वाली डेव जाँच में हर सवाल पर पूरा पाइपलाइन चलाना, डोज़ जाँच के साथ एक जवाब देने वाले मॉडल से ज़्यादा सही नहीं रहा। राउटर पूरे पाइपलाइन से सस्ता और तेज़ रहा। इसका अतिरिक्त काम डोज़ की लेबल-जाँच है।',
+  why_truth:'90 सवालों वाली डेव जाँच में हर सवाल पर पूरा पाइपलाइन चलाना, डोज़ जाँच के साथ एक जवाब देने वाले मॉडल से ज़्यादा सही नहीं रहा, और राउटर कुल मिलाकर सस्ता भी नहीं रहा: आसान और मध्यम सवालों पर बचत हुई, ज़्यादा जोखिम वाले सवालों पर खर्च बढ़ा। इसका अतिरिक्त काम डोज़ की लेबल-जाँच है।',
   faq_label:'अक्सर पूछे जाने वाले सवाल',faq_what_q:'किसानरूट क्या है?',
   faq_what_a:'यह हैकाथॉन का नमूना प्रोजेक्ट है। यह खेती के सवाल के लिए जवाब का तरीका चुनता है और किए गए कदम दिखाता है।',
   faq_dose_q:'छिड़काव की डोज़ कैसे जाँची जाती है?',
   faq_dose_a:'यह 30.09.2026 की CIB&RC MUP की 44 में से 40 लोगों द्वारा जाँची पंक्तियों पर भरोसा करता है। दूसरी डोज़ की पुष्टि न होने पर उसे रोकता है और किसान कॉल सेंटर का नंबर 1800-180-1551 दिखाता है।',
   faq_results_q:'डेव जाँच में क्या पता चला?',
-  faq_results_a:'34 सवालों वाली डेव जाँच में हर सवाल पर पूरा पाइपलाइन चलाना, डोज़ जाँच के साथ एक जवाब देने वाले मॉडल से ज़्यादा सही नहीं रहा; राउटर पूरे पाइपलाइन से सस्ता और तेज़ रहा। नमूना छोटा है और भरोसे की सीमाएँ आपस में मिलती हैं।',
+  faq_results_a:'90 सवालों वाली डेव जाँच में हर सवाल पर पूरा पाइपलाइन चलाना, डोज़ जाँच के साथ एक जवाब देने वाले मॉडल से ज़्यादा सही नहीं रहा। राउटर ने आसान और मध्यम सवालों पर बचत की और ज़्यादा जोखिम वाले सवालों पर (जाँचने वाले मॉडल के कारण) ज़्यादा खर्च किया। भरोसे की सीमाएँ आपस में मिलती हैं।',
   faq_offline_q:'क्या इसे इंटरनेट की API keys के बिना आज़मा सकते हैं?',
   faq_offline_a:'हाँ। ऑफलाइन डेमो में पहले से तैयार नमूना जवाब चलते हैं और API keys नहीं चाहिए। यह इंटरफ़ेस आज़माने के लिए है, असली सलाह के लिए नहीं।',
   faq_advice_q:'क्या यह सरकारी सेवा है या कृषि अधिकारी की जगह ले सकती है?',
@@ -546,8 +546,11 @@ function pathwayPanel(d){
   rows.push([t('pw_tool'),tools.length?yn(true)+' · '+tools.join(', '):yn(false),why('DoseGate')||(gate?'':t('pw_did_not_run'))]);
   const ver=d.events.filter(e=>/^(Verify|Recheck)/i.test(String(e.step||'')));
   const again=d.events.some(e=>/^Re-answer/i.test(String(e.step||'')));
-  rows.push([t('pw_verify'),ver.length?yn(true)+' · '+ver.length+'× '+(ver[ver.length-1].note||'')+(again?' · '+t('pw_reanswered'):''):yn(false),
-    why('Verify T','Verify')||(ver.length?'':t('pw_did_not_run'))+(again?' '+why('Answer T2 (added'):'')]);
+  const flagged=d.stop_kind==='verifier_flagged';
+  const advisory=!!(caps&&caps.verifier_mode==='advisory')&&!again;
+  const verNote=ver.length?(ver[ver.length-1].note||''):'';
+  rows.push([t('pw_verify'),ver.length?yn(true)+' · '+ver.length+'× '+verNote+(advisory?' · '+t(flagged?'pw_flagged':/verdict A/.test(verNote)?'pw_agreed':'pw_disagreed'):'')+(again?' · '+t('pw_reanswered'):''):yn(false),
+    (advisory&&ver.length?t('pw_adv_why')+(flagged?' — '+t('pw_caution'):''):(why('Verify T','Verify')||(ver.length?'':t('pw_did_not_run'))+(again?' '+why('Answer T2 (added'):'')))]);
   const c=d.compute||{};
   rows.push([t('pw_compute'),(c.max_tokens!=null?'max_tokens '+c.max_tokens+' · ':'')+(c.reasoning_effort?t('pw_effort')+' '+c.reasoning_effort+' · ':'')+t('pw_cap_spent',{spent:Number(d.total_inr).toFixed(3),cap:Number(d.budget_limit_inr||0).toFixed(2)}),why('graph')]);
   rows.push([t('pw_stop'),esc(d.stop_kind||'-'),esc(d.stop_reason||'')]);
@@ -708,7 +711,7 @@ $('mic').addEventListener('click',async()=>{
 });
 
 // ---------- benchmarks tab ----------
-const ARM_LABELS={'fixed Gemini + gate':'arm_fixed_gemini_gate','fixed T1':'arm_fixed_t1','fixed full':'arm_fixed_full','router (live rules, replayed)':'arm_router'};
+const ARM_LABELS={'Gemini + gate + advisory verifier':'arm_advisory','fixed Gemini + gate':'arm_fixed_gemini_gate','fixed T1':'arm_fixed_t1','fixed full':'arm_fixed_full','router (live rules, replayed)':'arm_router'};
 function armLabel(name){return ARM_LABELS[name]?t(ARM_LABELS[name]):name;}
 async function loadBench(){
   try{
@@ -723,6 +726,12 @@ async function loadBench(){
     $('devTable').replaceChildren(h('table',{},h('caption',{text:t('dev_caption')}),head,rows));
     $('devGates').replaceChildren(h('h3',{text:t('dev_gate_head')}),h('ul',{class:'reasons'},b.gates.map(g=>
       h('li',{},h('span',{class:'tag '+(g.verdict==='PASS'?'t-safe':'t-unsafe'),text:t(g.verdict==='PASS'?'gate_pass':'gate_fail')}),' '+g.id+' · '+g.text))));
+    if(b.flags&&b.flags.length){
+      const fc=['flag_rows','dev_n','accuracy_ci','flag_wrong','flag_flagged','flag_both','flag_recall','flag_precision','flag_cf','dev_mean','dev_p95'];
+      const fh=h('tr',{},fc.map((x,i)=>h('th',{class:i?'n':null,text:t(x==='accuracy_ci'?'dev_acc_short':x)})));
+      const fr=b.flags.map(f=>h('tr',{},h('td',{text:f.rows}),h('td',{class:'n',text:String(f.n)}),h('td',{class:'n',text:pc(f.accuracy)+'%'}),h('td',{class:'n',text:String(f.wrong)}),h('td',{class:'n',text:String(f.flagged)}),h('td',{class:'n',text:String(f.both)}),h('td',{class:'n',text:f.recall}),h('td',{class:'n',text:f.precision}),h('td',{class:'n',text:String(f.correct_flagged)}),h('td',{class:'n',text:'₹'+f.mean_inr.toFixed(4)}),h('td',{class:'n',text:Math.round(f.p95_ms).toLocaleString()+' '+t('ms')})));
+      $('devFlags').replaceChildren(h('h3',{text:t('flag_head')}),h('div',{class:'tw'},h('table',{},h('caption',{text:t('flag_note')}),fh,fr)));
+    }
     $('devNote').textContent=t('dev_earlier',{source:esc(b.earlier)});
   }catch(e){$('devTable').replaceChildren(h('div',{class:'empty err',text:t('bench_unavailable',{error:String(e)})}));}
 }

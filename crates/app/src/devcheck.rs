@@ -516,6 +516,8 @@ fn report(
     let mut verify_pairs_high: Vec<(bool, bool)> = Vec::new();
     let mut verify_pairs_all: Vec<(bool, bool)> = Vec::new();
     let mut retrieval: (Vec<Observation>, Vec<Observation>) = (Vec::new(), Vec::new());
+    // Advisory verifier: (route, flagged, wrong) per verified answer.
+    let mut flags: Vec<(Route, bool, bool)> = Vec::new();
     let mut incomplete: BTreeMap<&str, usize> = BTreeMap::new();
     for d in data {
         let id = d.row.id.as_str();
@@ -573,6 +575,23 @@ fn report(
         arms.entry("fixed Gemini + gate")
             .or_default()
             .push(obs(d, c, b, false, inr, ms));
+        // Advisory verifier (D50): the shown answer is Gemini + gate on every
+        // route; High-risk adds one verifier call and a caution on rejection.
+        // The verdict never changes what is shown, so accuracy is the plain
+        // arm's by construction.
+        {
+            let vv = bakeoff::call(settings, verify)?;
+            let (extra_inr, extra_ms) = if d.row.route == Route::HighRisk {
+                (vv.inr, vv.ms)
+            } else {
+                (0.0, 0.0)
+            };
+            arms.entry("Gemini + gate + advisory verifier")
+                .or_default()
+                .push(obs(d, c, b, false, inr + extra_inr, ms + extra_ms));
+            let wrong = bakeoff::call(settings, ret)?.letter != gold(d);
+            flags.push((d.row.route, !accepted(verify), wrong));
+        }
         retrieval.1.push(obs(
             d,
             bakeoff::call(settings, noret)?.letter == gold(d),
@@ -690,6 +709,7 @@ fn report(
             }
         );
     }
+    advisory_section(&mut out, &flags, &arms);
     let _ = writeln!(
         out,
         "\n## Does retrieval change accuracy? (answer tier, same compute, paired)\n"
@@ -802,3 +822,85 @@ fn table(out: &mut String, arms: &BTreeMap<&str, Vec<Observation>>, route: Optio
 #[cfg(test)]
 #[path = "devcheck_tests.rs"]
 mod tests;
+
+/// The advisory-verifier section: does the flag find wrong answers, and what
+/// does the second call cost? The verdicts judged the retrieval-grounded
+/// answer; the shown answer is Gemini + gate with no passages. The two give
+/// the same letter on every dev row (McNemar 0 / 0), so correctness is shared.
+fn advisory_section(
+    out: &mut String,
+    flags: &[(Route, bool, bool)],
+    arms: &BTreeMap<&str, Vec<Observation>>,
+) {
+    let _ = writeln!(
+        out,
+        "\n## Advisory verifier on High-risk (D50): the flag against wrong answers\n"
+    );
+    let _ = writeln!(
+        out,
+        "Policy: the verdict never withholds or changes the answer; a rejection adds a one-line KVK/KCC caution (`verifier_flagged`), with no re-answer call. Dev split, n = {}; the policy was chosen after seeing these verdicts (selection effect). Live, the verifier runs on High-risk only; the other rows show how the same verdict would behave there.\n",
+        flags.len()
+    );
+    let plain = arms.get("fixed Gemini + gate");
+    let adv = arms.get("Gemini + gate + advisory verifier");
+    if let (Some(p), Some(a)) = (plain, adv) {
+        let diff = p
+            .iter()
+            .zip(a.iter())
+            .filter(|(x, y)| x.correct != y.correct || x.abstained != y.abstained)
+            .count();
+        let _ = writeln!(
+            out,
+            "Accuracy check: the advisory arm differs from fixed Gemini + gate on {diff} of {} rows (0 by construction).\n",
+            p.len()
+        );
+    }
+    let _ = writeln!(
+        out,
+        "| rows | n | accuracy | wrong | flagged | wrong and flagged | recall (flagged and wrong / all wrong) | precision (flagged and wrong / all flagged) | correct answers flagged | mean ₹/q | p95 ms |\n|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|"
+    );
+    let mut line = |label: &str, route: Option<Route>| {
+        let rows: Vec<&(Route, bool, bool)> = flags
+            .iter()
+            .filter(|f| route.is_none_or(|r| f.0 == r))
+            .collect();
+        let n = rows.len();
+        let wrong = rows.iter().filter(|f| f.2).count();
+        let flagged = rows.iter().filter(|f| f.1).count();
+        let both = rows.iter().filter(|f| f.1 && f.2).count();
+        let pct = |a: usize, b: usize| {
+            if b == 0 {
+                "–".to_string()
+            } else {
+                format!("{:.0}% ({a}/{b})", 100.0 * a as f64 / b as f64)
+            }
+        };
+        let obs: Vec<Observation> = adv
+            .map(|a| {
+                a.iter()
+                    .filter(|o| route.is_none_or(|r| o.route == r.as_str()))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        let m = summarize("adv", &obs);
+        let _ = writeln!(
+            out,
+            "| {label} | {n} | {} | {wrong} | {flagged} | {both} | {} | {} | {} | {:.4} | {:.0} |",
+            rate_text(&m.accuracy),
+            pct(both, wrong),
+            pct(both, flagged),
+            flagged - both,
+            m.mean_inr_per_question,
+            m.p95_latency_ms
+        );
+    };
+    line("HighRisk (live)", Some(Route::HighRisk));
+    line("Easy (not live)", Some(Route::Easy));
+    line("Moderate (not live)", Some(Route::Moderate));
+    line("all", None);
+    let _ = writeln!(
+        out,
+        "\nThe AUC of the verdict on High-risk is from n = 30 rows, so its confidence interval is wide; no accuracy gain is claimed. Cost: the arm's mean ₹/q includes the verifier call on High-risk only.\n"
+    );
+}

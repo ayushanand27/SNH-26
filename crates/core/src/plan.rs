@@ -370,27 +370,31 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
     if !answer.is_empty() && !three && !lite && !direct {
         let a = answer.to_string();
         let k = settings.routing.retrieve_k;
+        let retrieve = |mut v: Vec<NodeKind>| {
+            if settings.routing.retrieval {
+                v.insert(0, NodeKind::Retrieve { k });
+            }
+            v
+        };
         let kinds = match est.route {
             Route::Easy => vec![
                 NodeKind::Answer { tier: a.clone() },
                 NodeKind::DoseGate,
                 NodeKind::Stop,
             ],
-            Route::Moderate => vec![
-                NodeKind::Retrieve { k },
+            Route::Moderate => retrieve(vec![
                 NodeKind::Answer { tier: a.clone() },
                 NodeKind::DoseGate,
                 NodeKind::Stop,
-            ],
-            Route::HighRisk => vec![
-                NodeKind::Retrieve { k },
+            ]),
+            Route::HighRisk => retrieve(vec![
                 NodeKind::Answer { tier: a.clone() },
                 NodeKind::Verify {
                     tier: settings.routing.verifier.trim().to_string(),
                 },
                 NodeKind::DoseGate,
                 NodeKind::Stop,
-            ],
+            ]),
         };
         // The reserve prices one re-answer on the same tier.
         return assemble(est.route, settings, &[a], kinds, 0);

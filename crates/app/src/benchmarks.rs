@@ -19,7 +19,7 @@ use kisanroute_core::dose::{DoseGate, DoseRow};
 
 use crate::executor::Ctx;
 
-/// The committed dev-check report (design D48, 34 paired rows).
+/// The committed dev-check report (design D48, 90 paired rows).
 const DEV_REPORT: &str = include_str!("../../../results/dev_v6/report.md");
 /// Repository path of [`DEV_REPORT`], shown as the table's source.
 const DEV_SOURCE: &str = "results/dev_v6/report.md";
@@ -60,6 +60,33 @@ pub struct Gate {
     pub verdict: String,
 }
 
+/// One row of the advisory-verifier table: how the flag does against wrong answers.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FlagRow {
+    /// `HighRisk (live)`, `Easy (not live)`, `Moderate (not live)` or `all`.
+    pub rows: String,
+    /// Questions.
+    pub n: u32,
+    /// Accuracy of the shown answer, percent (same as fixed Gemini + gate).
+    pub accuracy: f64,
+    /// Wrong answers.
+    pub wrong: u32,
+    /// Answers the second model flagged.
+    pub flagged: u32,
+    /// Flagged and wrong.
+    pub both: u32,
+    /// `75% (3/4)`: flagged and wrong over all wrong.
+    pub recall: String,
+    /// `27% (3/11)`: flagged and wrong over all flagged.
+    pub precision: String,
+    /// Correct answers that got a caution.
+    pub correct_flagged: u32,
+    /// Mean rupees per question including the verifier call.
+    pub mean_inr: f64,
+    /// 95th-percentile latency, ms.
+    pub p95_ms: f64,
+}
+
 /// Everything the Benchmarks tab shows.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Benchmarks {
@@ -71,6 +98,8 @@ pub struct Benchmarks {
     pub arms: Vec<Arm>,
     /// The three GO / NO-GO lines.
     pub gates: Vec<Gate>,
+    /// The advisory-verifier table (D50).
+    pub flags: Vec<FlagRow>,
     /// Where the earlier design (test_v5, test_v5b) is reported.
     pub earlier: &'static str,
 }
@@ -116,6 +145,40 @@ fn arm_row(line: &str) -> Option<Arm> {
     })
 }
 
+/// An 11-column advisory row.
+fn flag_row(line: &str) -> Option<FlagRow> {
+    let c = cells(line)?;
+    let [
+        rows,
+        n,
+        acc,
+        wrong,
+        flagged,
+        both,
+        recall,
+        precision,
+        cf,
+        mean,
+        p95,
+    ] = c.as_slice()
+    else {
+        return None;
+    };
+    Some(FlagRow {
+        rows: (*rows).to_string(),
+        n: n.parse().ok()?,
+        accuracy: acc_ci(acc)?.0,
+        wrong: wrong.parse().ok()?,
+        flagged: flagged.parse().ok()?,
+        both: both.parse().ok()?,
+        recall: (*recall).to_string(),
+        precision: (*precision).to_string(),
+        correct_flagged: cf.parse().ok()?,
+        mean_inr: num(mean)?,
+        p95_ms: num(p95)?,
+    })
+}
+
 /// Parse the dev-check report: the first table under `## Arms`, and the
 /// `- G1 ...` lines under the GO / NO-GO heading.
 pub fn parse(md: &str) -> Benchmarks {
@@ -137,6 +200,14 @@ pub fn parse(md: &str) -> Benchmarks {
             None => {}
         }
     }
+    let flags: Vec<FlagRow> = md
+        .find("## Advisory verifier")
+        .map_or("", |i| md.get(i..).unwrap_or(""))
+        .lines()
+        .skip(1)
+        .take_while(|l| !l.starts_with("## "))
+        .filter_map(flag_row)
+        .collect();
     let gates = md
         .lines()
         .filter_map(|l| {
@@ -162,6 +233,7 @@ pub fn parse(md: &str) -> Benchmarks {
         title,
         arms,
         gates,
+        flags,
         earlier: EARLIER_SOURCE,
     }
 }
@@ -258,24 +330,40 @@ mod tests {
     fn committed_dev_check_numbers_are_parsed_not_typed() {
         let b = parse(DEV_REPORT);
         assert!(b.title.starts_with("Dev check"), "{}", b.title);
-        assert_eq!(b.arms.len(), 4);
-        assert!(b.arms.iter().all(|a| a.n == 34));
+        assert_eq!(b.arms.len(), 5);
+        assert!(b.arms.iter().all(|a| a.n == 90));
         let g = arm(&b, "fixed Gemini + gate");
-        assert!((g.accuracy - 85.3).abs() < 1e-9);
-        assert!((g.ci_lo - 69.9).abs() < 1e-9 && (g.ci_hi - 93.6).abs() < 1e-9);
-        assert!((g.mean_inr - 0.0406).abs() < 1e-9);
-        assert!((g.p95_ms - 16790.0).abs() < 1e-9);
+        assert!((g.accuracy - 81.1).abs() < 1e-9);
+        assert!((g.ci_lo - 71.8).abs() < 1e-9 && (g.ci_hi - 87.9).abs() < 1e-9);
+        assert!((g.mean_inr - 0.0486).abs() < 1e-9);
+        assert!((g.p95_ms - 15470.0).abs() < 1e-9);
         let t1 = arm(&b, "fixed T1");
-        assert!((t1.accuracy - 94.1).abs() < 1e-9);
-        assert!((t1.leak - 11.8).abs() < 1e-9);
+        assert!((t1.accuracy - 77.8).abs() < 1e-9);
+        assert!((t1.leak - 5.6).abs() < 1e-9);
         let full = arm(&b, "fixed full");
-        assert!((full.accuracy - 79.4).abs() < 1e-9);
-        assert!((full.mean_inr - 0.1010).abs() < 1e-9);
-        assert!((full.p95_ms - 50419.0).abs() < 1e-9);
+        assert!((full.accuracy - 78.9).abs() < 1e-9);
+        assert!((full.mean_inr - 0.1157).abs() < 1e-9);
+        assert!((full.p95_ms - 49537.0).abs() < 1e-9);
         let r = arm(&b, "router (live rules, replayed)");
-        assert!((r.accuracy - 79.4).abs() < 1e-9);
-        assert!((r.mean_inr - 0.0743).abs() < 1e-9);
-        assert!((r.abstain - 17.6).abs() < 1e-9 && r.leak == 0.0);
+        assert!((r.accuracy - 76.7).abs() < 1e-9);
+        assert!((r.mean_inr - 0.1239).abs() < 1e-9);
+        assert!((r.abstain - 12.2).abs() < 1e-9 && r.leak == 0.0);
+        // The advisory verifier never changes the shown answer.
+        let a = arm(&b, "Gemini + gate + advisory verifier");
+        assert!((a.accuracy - g.accuracy).abs() < 1e-9);
+        assert!((a.mean_inr - 0.0653).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_advisory_flag_table_is_parsed() {
+        let b = parse(DEV_REPORT);
+        assert_eq!(b.flags.len(), 4);
+        let all = b.flags.iter().find(|f| f.rows == "all").unwrap();
+        assert_eq!((all.n, all.wrong, all.flagged, all.both), (90, 13, 28, 10));
+        assert_eq!(all.correct_flagged, 18);
+        let high = &b.flags[0];
+        assert_eq!((high.n, high.flagged, high.both), (30, 11, 3));
+        assert_eq!(high.recall, "75% (3/4)");
     }
 
     #[test]
@@ -286,9 +374,9 @@ mod tests {
             .iter()
             .map(|g| (g.id.as_str(), g.verdict.as_str()))
             .collect();
-        assert_eq!(v, [("G1", "FAIL"), ("G2", "PASS"), ("G3", "PASS")]);
+        assert_eq!(v, [("G1", "FAIL"), ("G2", "FAIL"), ("G3", "PASS")]);
         assert!(
-            b.gates[0].text.contains("79.4% vs 85.3%"),
+            b.gates[0].text.contains("78.9% vs 81.1%"),
             "{:?}",
             b.gates[0]
         );

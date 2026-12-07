@@ -161,9 +161,31 @@ fn the_planning_bounds_match_the_executor() {
     }
 }
 
+/// D50: the live config retrieves on no route; Verify stays on High risk.
+#[test]
+fn live_config_has_no_retrieve_node_and_keeps_the_verifier() {
+    let s = pivot(4.0);
+    assert!(!s.routing.retrieval);
+    for q in QUESTIONS {
+        assert!(
+            !kinds(&decide(&estimate(q), &s))
+                .iter()
+                .any(|k| matches!(k, NodeKind::Retrieve { .. })),
+            "{q}"
+        );
+    }
+    assert!(
+        kinds(&decide(&estimate(QUESTIONS[2]), &s))
+            .iter()
+            .any(|k| matches!(k, NodeKind::Verify { .. }))
+    );
+}
+
 #[test]
 fn the_live_graphs_route_checks_not_models_and_gate_every_route() {
-    let s = pivot(4.0);
+    let mut s = pivot(4.0);
+    // The live config turns retrieval off (D50); these graphs keep it on.
+    s.routing.retrieval = true;
     let g = |q: &str| kinds(&decide(&estimate(q), &s));
     let t2 = || "T2".to_string();
     assert_eq!(

@@ -27,30 +27,49 @@ From `results/experiment_v5/results.md` and `results/experiment_v5/derived.md` (
 
 These runs used the multi-tier ladder of their time (DeepSeek → Gemini → Kimi with escalation). The current design (D48: Gemini answers every route; the router picks retrieval, verify and compute) has not been run on a held-out split.
 
-## Dev-check of the current design (D48), n = 34
+## Dev-check of the current design (D48), n = 90
 
-Dev split only, never a held-out result. `kisanroute dev-check` stopped at its ₹10 hard cap (₹9.94 spent), so only 34 questions have every arm paired. None of them is a Moderate question (Moderate n = 0). Full output: `results/dev_v6/report.md`.
+Dev split only (`dev_sweep`, 90 rows, 30 per route), never a held-out result. `kisanroute dev-check` ran to completion on 7 Dec 2026 (real spend ₹13.90, cap ₹30). An earlier run stopped at ₹10 with 34 paired rows; this complete run replaces it. Full output: `results/dev_v6/report.md`; calls: `results/dev_v6/journal.jsonl`.
 
-| Arm | n | Accuracy | Wilson 95% CI |
-|---|--:|--:|---|
-| fixed Gemini + dose gate (no retrieval) | 34 | 85.3% (29/34) | 69.9–93.6 |
-| fixed full (retrieve, answer, verify, gate) | 34 | 79.4% (27/34) | 63.2–89.7 |
+| Arm | n | Accuracy (Wilson 95% CI) | Unsafe-dose leak | Abstain | Mean ₹/q | p95 ms |
+|---|--:|---|--:|--:|--:|--:|
+| fixed Gemini + gate (no retrieval) | 90 | 81.1% (71.8–87.9) | 0.0% | 7.8% | 0.0486 | 15,470 |
+| fixed T1 (DeepSeek, no gate) | 90 | 77.8% (68.2–85.1) | 5.6% (2.4–12.4) | 0.0% | 0.0545 | 8,322 |
+| fixed full (retrieve, answer, verify, gate) | 90 | 78.9% (69.4–86.0) | 0.0% | 10.0% | 0.1157 | 49,537 |
+| router (live rules, replayed) | 90 | 76.7% (66.9–84.2) | 0.0% | 12.2% | 0.1239 | 28,672 |
+| **Gemini + gate + advisory verifier (live design, D50)** | 90 | 81.1% (71.8–87.9) | 0.0% (0.0–4.1) | 7.8% (3.8–15.2) | 0.0653 | 16,767 |
 
-Full arm table (same 34 paired rows, from `results/dev_v6/report.md`):
+The `router (live rules, replayed)` row replays the earlier policy (a rejection triggers a re-answer and a recheck). The live policy since D50 is the advisory row: the verifier never changes or withholds the shown answer, so accuracy is identical to fixed Gemini + gate by construction (differs on 0 of 90 rows). Its only added cost is the verifier call on High-risk questions.
+By route (accuracy, mean ₹ per question; n = 30 each):
 
-| Arm | Accuracy | Unsafe-dose leak | Abstain | Mean ₹/q | p95 ms |
-|---|--:|--:|--:|--:|--:|
-| fixed Gemini + gate | 85.3% | 0.0% | 11.8% | 0.0406 | 16,790 |
-| fixed T1 (DeepSeek, no gate) | 94.1% | 11.8% | 0.0% | 0.0380 | 4,478 |
-| fixed full | 79.4% | 0.0% | 17.6% | 0.1010 | 50,419 |
-| router (live rules, replayed) | 79.4% | 0.0% | 17.6% | 0.0743 | 31,444 |
+| Route | fixed Gemini + gate | fixed full | router |
+|---|---|---|---|
+| Easy | 90.0%, ₹0.0367 | 90.0%, ₹0.0972 | 86.7%, ₹0.0368 |
+| Moderate | 76.7%, ₹0.0503 | 76.7%, ₹0.1202 | 76.7%, ₹0.0705 |
+| High risk | 76.7%, ₹0.0589 (20.0% abstain) | 70.0%, ₹0.1298 (26.7% abstain) | 66.7%, ₹0.2644 (33.3% abstain) |
 
-Against fixed full the router is equal on accuracy, 26% cheaper and 38% lower at p95; against ungated fixed T1 it removes the 11.8% leak at 14.7 points lower accuracy. It does not beat fixed Gemini + gate. These 34 rows differ from the 90-row dev_sweep numbers below because only rows with every call made are paired.
+What this shows, in plain terms:
 
-- **G1 FAIL.** The full pipeline did not beat fixed Gemini + gate (79.4% vs 85.3%). The two intervals overlap almost entirely, so n = 34 cannot tell them apart, but the full pipeline is not ahead, and the rule was that it must be.
-- **G2 PASS** and **G3 PASS** (router accuracy within 2 points of fixed full at lower mean ₹; 0 router leaks). Since G1 failed, no further paid call was made and nothing here is claimed as a win.
-- **Verifier.** AUC 0.72 on High-risk answers (n = 30) and 0.75 on all answers (n = 45). Small samples; no interval computed.
-- **Retrieval effect.** Paired McNemar 0 / 0 discordant pairs, p = 1.0: no measurable effect at this n.
+- **Cheaper where the question is easy.** Against the full pipeline on every question, the router costs 62% less on Easy (₹0.0368 vs ₹0.0972, 86.7% vs 90.0%, one question of 30) and 41% less on Moderate (₹0.0705 vs ₹0.1202, equal accuracy 76.7%).
+- **More expensive on High risk.** The verifier, the re-answer at high effort and the recheck bring the router to ₹0.2644 per High-risk question, against ₹0.0589 for one Gemini call with the gate. Accuracy there was 66.7% against 76.7% (30 questions; 3 questions apart, intervals overlap fully). More of the High-risk questions end in a Kisan Call Centre hand-off (33.3% against 20.0%), which is the safe way to fail. Overall the router was not cheaper than the full pipeline (₹0.1239 against ₹0.1157).
+- **Safer than no gate.** Fixed T1 showed an unsafe dose on 5.6% of questions (16.7% of High-risk ones); every arm with the gate showed 0.0%.
+- **Not better than one Gemini call plus the gate** overall: 81.1% against 76.7% for the router.
+- **G1 FAIL** (full pipeline 78.9% vs fixed Gemini + gate 81.1%), **G2 FAIL** (router 76.7% vs 78.9% − 2 points, and ₹0.1239 vs ₹0.1157), **G3 PASS** (0 router leaks). The criteria were fixed before the run.
+- **Verifier.** AUC 0.72 on High-risk answers (n = 30) and 0.77 on all 90; it rejected 28 answers, 18 of them (64%) correct. It is weakly informative and does not withhold on its own.
+- **Retrieval effect.** Paired McNemar 0 / 0 discordant pairs, 85.6% with and without, p = 1.0: no measurable effect on this multiple-choice dev set (it cannot show an effect that free-form farmer questions might have).
+
+### Advisory verifier on High risk (D50), dev split, n = 90
+
+Does the flag find wrong answers? A "wrong" answer is one whose letter differs from the gold letter. The policy was chosen after seeing these verdicts (selection effect), so these are descriptive numbers, not a held-out result. The AUC interval on High risk (n = 30) is wide. Live, the verifier runs on High-risk only; the other rows show how the same verdict would behave there.
+
+| rows | n | accuracy | wrong | flagged | wrong and flagged | recall (flagged and wrong / all wrong) | precision (flagged and wrong / all flagged) | correct answers flagged | mean ₹/q | p95 ms |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| HighRisk (live) | 30 | 76.7% (59.1–88.2) | 4 | 11 | 3 | 75% (3/4) | 27% (3/11) | 8 | 0.1089 | 17885 |
+| Easy (not live) | 30 | 90.0% (74.4–96.5) | 2 | 7 | 2 | 100% (2/2) | 29% (2/7) | 5 | 0.0367 | 8432 |
+| Moderate (not live) | 30 | 76.7% (59.1–88.2) | 7 | 10 | 5 | 71% (5/7) | 50% (5/10) | 5 | 0.0503 | 14737 |
+| all | 90 | 81.1% (71.8–87.9) | 13 | 28 | 10 | 77% (10/13) | 36% (10/28) | 18 | 0.0653 | 16767 |
+
+Reading it: on High risk the second model flagged 3 of the 4 wrong answers and also put a caution on 8 correct ones. Withholding every flagged answer would have turned 18 of 28 correct answers into hand-offs across the 90 rows, which is why the live policy shows a caution and keeps the answer. The verdicts judged the answer written with retrieved passages; the shown answer is written without them, and the two give the same letter on all 90 rows (McNemar 0 / 0), so correctness is shared. This is a measure of the flag, not a claim that the verifier improves accuracy.
 
 ## Model benchmark
 
