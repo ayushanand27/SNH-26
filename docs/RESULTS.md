@@ -40,6 +40,7 @@ From `results/experiment_v5/results.md` and `results/experiment_v5/derived.md` (
 | fixed T3 + dose gate *(derived)* | 76.0% | 0.0% | 7.7% | ₹0.3023 |
 | fixed T3 + verify | 77.6% | 7.7% | 6.6% | ₹0.4880 |
 | router as shipped (run 1, cap ₹0.50) | 31.7% | 0.0% | 64.5% | ₹0.0708 |
+| router as shipped (run 2, cap ₹4.00, post-hoc) | 41.5% | 0.0% | 52.5% | ₹0.1835 |
 
 ### Table 1 — Live held-out routing (test_v3)
 

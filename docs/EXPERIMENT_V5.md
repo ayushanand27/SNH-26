@@ -50,7 +50,20 @@ On easy questions the router did work: 85.2% at Rs 0.036 per question, against 8
 
 ## Run 2 (v5b) [post-hoc]
 
-Added after seeing run 1. Identical to run 1 except `max_inr_per_question = 4.00` (`config.v5b.velona.toml`). The fixed arms are copied from run 1 (same questions, same models), so only the router arm is re-run. Run 2 is a second look at the same 183 questions after seeing run 1, so it is not an independent confirmation. Both runs are reported; neither is dropped. Run 2 retrieves from the same corpus as run 1 (`mr-oogway/kccdata`, first 20,000 cleaned rows, `replay::corpus_without`) so the runs are comparable. Any other corpus would be for the deployed app and future runs only. Status on 7 Dec 2026: the run 2 router arm has not been executed yet; `results/experiment_v5b/replay.jsonl` is a copy of run 1's fixed-arm replay, and no run 2 numbers exist until `router.jsonl` and `results.md` are committed.
+Added after seeing run 1. Identical to run 1 except `max_inr_per_question = 4.00` (`config.v5b.velona.toml`). The fixed arms are copied from run 1 (same questions, same models), so only the router arm is re-run. Run 2 is a second look at the same 183 questions after seeing run 1, so it is not an independent confirmation. Both runs are reported; neither is dropped. Run 2 retrieves from the same corpus as run 1 (`mr-oogway/kccdata`, first 20,000 cleaned rows, `replay::corpus_without`) so the runs are comparable. Any other corpus would be for the deployed app and future runs only. The router arm was run on 7 Dec 2026 (359 calls, modeled ₹33.58). Results: [`results/experiment_v5b/results.md`](../results/experiment_v5b/results.md) and [`derived.md`](../results/experiment_v5b/derived.md).
+
+| Arm (n = 183) | Accuracy | Unsafe-dose leakage | Abstained | Mean ₹/question | p95 ms |
+|---|--:|--:|--:|--:|--:|
+| fixed T3 | 82.0% | 7.7% | 0.0% | 0.3023 | 6241 |
+| fixed T3 + dose gate *(derived)* | 76.0% | 0.0% | 7.7% | 0.3023 | 6276 |
+| router, run 1 (₹0.50 cap) | 31.7% | 0.0% | 64.5% | 0.0708 | 13268 |
+| router, run 2 (₹4.00 cap) | 41.5% | 0.0% | 52.5% | 0.1835 | 18224 |
+
+Run 2 still loses to fixed T3 on accuracy (−40.4 pp, McNemar 1 / 75, p < 0.0001) and to fixed T3 + gate. The higher cap let HighRisk reach T3 and the T2 verifier on all 61 questions, but 39 of them were then withheld for low final confidence. By route: Easy 85.2% at ₹0.036 (same as run 1), Moderate 9.8% with 88.5% abstention and 57 of 61 escalated to T2, HighRisk 29.5% with 63.9% abstention and 0% leakage against 23.0% for fixed T3.
+
+Stop reasons (router, run 2): plan complete 57, abstained on low confidence 93 (Moderate 54, HighRisk 39), verifier agreed 12, dose gate blocked 14 (10 HighRisk, 4 Moderate safety net), evidence supported 2, recheck agreed 1, empty output 3, input guard 1.
+
+Reading: the cap was not the main cause of run 1's loss. The final-confidence rule withholds answers that the verifier accepted, because the evidence score from BM25 over KCC answers is low for exam-style questions. Changing that rule now would be tuning on the test split, so it is left as found.
 
 ## Limits
 
