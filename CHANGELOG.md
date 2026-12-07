@@ -8,6 +8,8 @@ in their committed result files.
 
 ### Added
 
+- HighRisk answers on the tier with the best dev accuracy (`routing.answer_by_dev_accuracy`, `dev_accuracy` / `dev_rows` per tier, DECISIONS D47): T2 answers, T1 verifies, T3 is the escalation. Judge-signal table on dev in `docs/EVIDENCE_SIGNAL.md`.
+- `/api/capabilities` says when the calibrated second opinion is the same model as a ladder tier (it is T1 on the live ladder).
 - `routing.evidence_escalates_only` (on in `config.live.toml`): evidence support triggers escalation but can no longer withhold an answer on its own. Dev measurement in `docs/EVIDENCE_SIGNAL.md` (`scripts/evidence_signal.py`). Frozen v1 to v5b configs keep the old rule.
 - v5b router run at the ₹4 cap (`results/experiment_v5b/`, post-hoc) with stop reasons and refusal causes.
 - `just reproduce` and a CI job that re-derive the v5 and v5b tables from committed journals and run the offline smoke test. `just demo`, `just test`.

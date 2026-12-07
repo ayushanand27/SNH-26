@@ -268,6 +268,36 @@ pub fn escalation_ladder(settings: &Settings) -> Vec<String> {
     tiers.into_iter().map(|(name, _)| name.clone()).collect()
 }
 
+/// Fewest dev rows a tier needs before its `dev_accuracy` can rank it.
+/// 60 rows give a 95% interval of about ±10 points at 80% accuracy; the 15
+/// easy-only rows behind Kimi (T3) do not qualify.
+pub const MIN_DEV_ROWS_TO_RANK: u32 = 60;
+
+/// Ladder position of the tier with the highest measured dev accuracy, when
+/// `routing.answer_by_dev_accuracy` is on and at least one tier has
+/// [`MIN_DEV_ROWS_TO_RANK`] rows. Ties go to the cheaper tier.
+pub fn best_dev_rung(settings: &Settings, ladder: &[String]) -> Option<usize> {
+    if !settings.routing.answer_by_dev_accuracy {
+        return None;
+    }
+    let mut best: Option<(usize, f64)> = None;
+    for (i, name) in ladder.iter().enumerate() {
+        let Some(t) = settings.tiers.get(name) else {
+            continue;
+        };
+        let Some(acc) = t.dev_accuracy.filter(|a| a.is_finite()) else {
+            continue;
+        };
+        if t.dev_rows < MIN_DEV_ROWS_TO_RANK {
+            continue;
+        }
+        if best.is_none_or(|(_, b)| acc > b) {
+            best = Some((i, acc));
+        }
+    }
+    best.map(|(i, _)| i)
+}
+
 /// The ladder when `routing.three_tier` is on.
 pub const THREE_TIER_LADDER: [&str; 3] = ["T1", "T2", "T3"];
 
@@ -395,6 +425,26 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
             ],
             1,
         ),
+        // Measured quality (routing.answer_by_dev_accuracy): the tier with the
+        // best dev accuracy answers and the cheapest other tier checks it.
+        Route::HighRisk if ladder.len() >= 3 && best_dev_rung(settings, &ladder).is_some() => {
+            let best = best_dev_rung(settings, &ladder).unwrap_or(ladder.len() - 1);
+            let check = if best == 0 { 1 } else { 0 };
+            (
+                vec![
+                    NodeKind::Retrieve { k: RETRIEVE_K },
+                    NodeKind::Answer {
+                        tier: tier_at(best),
+                    },
+                    NodeKind::Verify {
+                        tier: tier_at(check),
+                    },
+                    NodeKind::DoseGate,
+                    NodeKind::Stop,
+                ],
+                best,
+            )
+        }
         // With three or more tiers the strongest answers and the middle one
         // checks it (a stronger model never checks a weaker one's answer).
         // With two tiers: answer on the 2nd, the cheapest checks (see `verifier_tier`).

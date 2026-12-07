@@ -102,7 +102,7 @@ What this says, plainly:
 - The router did **not** beat one call to the strongest model on accuracy. Run 1 (₹0.50 cap) starved T3; run 2 at the deployed ₹4 cap reached T3 and the verifier but still withheld 52.5% of answers, mostly on a low final-confidence score (87 answered, 87.4% right on those). Run 2 was added after run 1 and is post-hoc.
 - The **0% unsafe-dose leakage comes from the dose gate**. Fixed T3 plus the gate is also 0%.
 - The router's real gains are the hard rupee cap, the fail-closed hand-off and a cheap Easy route (about ₹0.04 against ₹0.25 per question, n = 61, inside the confidence intervals).
-- Refusals are not selective: fixed T3 was right on 78.1% of the questions the run 2 router refused. Dev data shows why: the evidence score that drove most refusals barely separates right from wrong answers ([docs/EVIDENCE_SIGNAL.md](docs/EVIDENCE_SIGNAL.md)). The live config now uses evidence only to escalate (`evidence_escalates_only`). That change has **not** been measured on a held-out split.
+- Refusals are not selective: fixed T3 was right on 78.1% of the questions the run 2 router refused. Dev data shows why: the evidence score that drove most refusals barely separates right from wrong answers ([docs/EVIDENCE_SIGNAL.md](docs/EVIDENCE_SIGNAL.md)). The live config now uses evidence only to escalate (`evidence_escalates_only`) and answers HighRisk on the tier with the best dev accuracy (Gemini, verified by DeepSeek; DECISIONS D47). These changes have **not** been measured on a held-out split.
 
 All tables, protocol and earlier runs: [docs/RESULTS.md](docs/RESULTS.md). Limits: [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 

@@ -324,15 +324,53 @@ fn three_tier_settings() -> Settings {
 }
 
 #[test]
-fn live_ladder_high_risk_is_answered_by_t3_and_checked_by_t2() {
-    // config.live.toml has T1, T2, T3 with `three_tier` off: the strongest
-    // tier answers HighRisk and the middle one checks it, never the reverse.
+fn live_ladder_high_risk_is_answered_by_t3_and_checked_by_t2_under_the_price_rule() {
+    // config.live.toml has T1, T2, T3 with `three_tier` off. Under the price
+    // rule the strongest tier answers HighRisk and the middle one checks it.
     let cfg = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config.live.toml");
-    let s = config::load(&cfg, &PathBuf::from("/nonexistent.env"), &|_| None, false).unwrap();
+    let mut s = config::load(&cfg, &PathBuf::from("/nonexistent.env"), &|_| None, false).unwrap();
     assert!(!s.routing.three_tier);
+    s.routing.answer_by_dev_accuracy = false;
     let p = plan_for(&estimate(HIGH_Q), &s);
     assert!(kinds(&p).contains(&NodeKind::Answer { tier: tier("T3") }));
     assert!(kinds(&p).contains(&NodeKind::Verify { tier: tier("T2") }));
+}
+
+#[test]
+fn live_ladder_high_risk_answers_on_the_best_measured_tier() {
+    // D47: T2 has the best dev accuracy with enough rows (0.86, 90 rows);
+    // T3's 0.93 rests on 15 rows and is not ranked. The cheapest other tier
+    // (T1) verifies, a different family from T2.
+    let cfg = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config.live.toml");
+    let s = config::load(&cfg, &PathBuf::from("/nonexistent.env"), &|_| None, false).unwrap();
+    assert!(s.routing.answer_by_dev_accuracy);
+    let ladder = escalation_ladder(&s);
+    assert_eq!(ladder, vec!["T1", "T2", "T3"]);
+    assert_eq!(best_dev_rung(&s, &ladder), Some(1));
+    let p = plan_for(&estimate(HIGH_Q), &s);
+    assert!(kinds(&p).contains(&NodeKind::Answer { tier: tier("T2") }));
+    assert!(kinds(&p).contains(&NodeKind::Verify { tier: tier("T1") }));
+    assert!(kinds(&p).contains(&NodeKind::DoseGate));
+}
+
+#[test]
+fn a_tier_with_too_few_dev_rows_is_never_ranked() {
+    let cfg = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config.live.toml");
+    let mut s = config::load(&cfg, &PathBuf::from("/nonexistent.env"), &|_| None, false).unwrap();
+    let ladder = escalation_ladder(&s);
+    // Even a perfect score on too few rows does not win.
+    if let Some(t3) = s.tiers.get_mut("T3") {
+        t3.dev_accuracy = Some(1.0);
+        t3.dev_rows = MIN_DEV_ROWS_TO_RANK - 1;
+    }
+    assert_eq!(best_dev_rung(&s, &ladder), Some(1));
+    // No tier qualifies: the price rule applies (T3 answers).
+    for t in s.tiers.values_mut() {
+        t.dev_rows = 0;
+    }
+    assert_eq!(best_dev_rung(&s, &ladder), None);
+    let p = plan_for(&estimate(HIGH_Q), &s);
+    assert!(kinds(&p).contains(&NodeKind::Answer { tier: tier("T3") }));
 }
 
 #[test]

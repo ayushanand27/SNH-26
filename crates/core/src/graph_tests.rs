@@ -132,10 +132,16 @@ fn every_composed_graph_obeys_the_hard_rules_at_every_cap() {
 #[test]
 fn the_planning_bounds_match_the_executor() {
     // Kept in the app crate's tests too; this pins the worked example.
-    let s = live(4.0);
+    let mut s = live(4.0);
+    // The worked example in the module docs is the price-ordered template.
+    s.routing.answer_by_dev_accuracy = false;
     let plan = plan_for(&estimate(QUESTIONS[2]), &s);
     let f = floor_inr(&s, &plan);
     assert!((f - 2.198).abs() < 0.01, "{f}");
+    // Live rule (D47): Gemini answers (₹0.517) and DeepSeek verifies (₹0.177).
+    let live_plan = plan_for(&estimate(QUESTIONS[2]), &live(4.0));
+    let f = floor_inr(&s, &live_plan);
+    assert!((f - 0.694).abs() < 0.01, "{f}");
 }
 
 #[test]

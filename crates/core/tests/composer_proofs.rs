@@ -45,20 +45,27 @@ fn labels(p: &Plan) -> String {
 
 #[test]
 fn t1_three_inputs_give_graphs_that_match_no_route_template() {
-    let live = load("config.live.toml", None);
+    // This proof pins the composer on the price-ordered HighRisk template
+    // (T3 answers, T2 verifies), whose ₹2.20 floor sits between the two caps.
+    let price_rule = |cap| {
+        let mut s = load("config.live.toml", cap);
+        s.routing.answer_by_dev_accuracy = false;
+        s
+    };
+    let live = price_rule(None);
     let templates: Vec<Vec<NodeKind>> = [EASY_Q, MODERATE_Q, HIGH_Q]
         .iter()
         .map(|q| kinds(&plan_for(&estimate(q), &live)))
         .collect();
 
     let mut rows: Vec<(String, f64, Plan)> = Vec::new();
-    let tight = load("config.live.toml", Some(0.5));
+    let tight = price_rule(Some(0.5));
     rows.push((
         "dose question".into(),
         0.5,
         compose(&estimate(HIGH_Q), &tight).plan,
     ));
-    let mid = load("config.live.toml", Some(2.0));
+    let mid = price_rule(Some(2.0));
     rows.push((
         "dose question".into(),
         2.0,

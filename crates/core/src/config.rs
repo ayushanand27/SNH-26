@@ -86,6 +86,15 @@ pub struct Tier {
     /// both hosts are asked for the same thing.
     #[serde(default)]
     pub send_openai_params: bool,
+    /// Share of dev MCQs this tier's model answered correctly (0 to 1), as
+    /// measured in `docs/EVIDENCE_SIGNAL.md`. Read only when
+    /// `routing.answer_by_dev_accuracy` is on.
+    #[serde(default)]
+    pub dev_accuracy: Option<f64>,
+    /// Number of dev rows behind `dev_accuracy`. A tier with fewer than
+    /// `plan::MIN_DEV_ROWS_TO_RANK` rows is not ranked.
+    #[serde(default)]
+    pub dev_rows: u32,
 }
 
 /// Voice and photo input. Both default to **off**: a voice note or photo
@@ -230,6 +239,13 @@ pub struct Routing {
     /// `docs/EVIDENCE_SIGNAL.md`). Frozen runs v1 to v5b used the old rule.
     #[serde(default)]
     pub evidence_escalates_only: bool,
+    /// Answer HighRisk on the tier with the highest measured dev accuracy
+    /// (off by default; the live product turns it on), not on the most
+    /// expensive tier. The cheapest other tier verifies, and a rejected answer
+    /// still escalates up the price ladder. Tiers with too few dev rows are not
+    /// ranked; if none qualifies, the price rule applies. See DECISIONS D47.
+    #[serde(default)]
+    pub answer_by_dev_accuracy: bool,
 }
 
 /// The hard spending limit for one question.

@@ -1,4 +1,4 @@
-# Evidence signal and estimator, measured on dev (7 Dec 2026)
+# Evidence, judge signals, tier choice and estimator, measured on dev (7 Dec 2026)
 
 Both checks use only dev data (`data/splits/dev_sweep.jsonl`, `data/splits/dev_v2.jsonl`) and the answers already stored in `results/replay_dev_sweep.jsonl` and `results/replay_dev_v2.jsonl`. No model was called and no test split was read. Reproduce with `python scripts/evidence_signal.py` (needs `data/raw/kcc_raw.jsonl` to rebuild the passage text; the script is a line-by-line port of `crates/core/src/evidence.rs` and `bm25::tokenize`).
 
@@ -32,7 +32,33 @@ Frozen runs v1 to v5b used the old rule; their configs leave the flag off, so th
 
 The effect on accuracy has not been measured on a held-out split yet.
 
-## 3. What the estimator's routes mean
+## 3. Judge signals on dev (verifier, recheck, agreement)
+
+Decision rule, fixed before looking: a signal with dev AUC below 0.65 may only escalate or be logged; it may not withhold an answer.
+
+| Signal | Live-ladder dev data? | n | AUC | Correct among the answers it would withhold | Rule |
+|---|---|--:|--:|--:|---|
+| (a) HighRisk verifier verdict (T2 judging the HighRisk answer) | No. Dev replays only hold the Groq `verify` role (gpt-oss-20b), not this pair | – | – | – | Unchanged |
+| (b) Moderate recheck verdict (T1 judging an escalated answer) | No | – | – | – | Unchanged |
+| (c) T1/T3 agreement (DeepSeek vs Kimi) | Only 15 easy rows | 15 | 0.96 | 1 of 2 | Unchanged; too few rows |
+| (c′) T1/T2 agreement (DeepSeek vs Gemini), Gemini answer shown | Yes | 90 | 0.68 | 8 of 14 (57%) | Informational |
+| (c′) T1/T2 agreement, DeepSeek answer shown | Yes | 90 | 0.82 | 1 of 14 (7%) | Informational |
+
+No live-ladder dev data exists for (a) and (b), so their rules stay as they were. Cross-family agreement (c′) is the strongest signal measured here, which supports keeping a second model in the loop for HighRisk. Measuring (a) and (b) needs paid calls: about 90 Gemini verifier calls plus 90 DeepSeek rechecks on dev_sweep, roughly ₹10 modeled.
+
+## 4. Which tier answers HighRisk (DECISIONS D47)
+
+Dev accuracy per tier (`dev_accuracy`, `dev_rows` in `config.live.toml`):
+
+| Tier | Model | dev_sweep accuracy | Rows | Ranked? |
+|---|---|--:|--:|---|
+| T1 | DeepSeek v4.1 Flash | 78% | 90 | Yes |
+| T2 | Gemini 3.8 Flash | 86% | 90 | Yes |
+| T3 | Kimi K3.1 Pro | 93% | 15 (easy only) | No: fewer than 60 rows (`MIN_DEV_ROWS_TO_RANK`) |
+
+On HighRisk rows alone (30 each): Gemini 87%, DeepSeek 73%. With `routing.answer_by_dev_accuracy = true`, HighRisk is answered by T2 and verified by T1 (a different family); a rejected answer still escalates to T3. Under the old price rule Kimi answered at a worst case of ₹1.85 per call; Gemini's worst case is ₹0.52, so the HighRisk floor drops from ₹2.20 to ₹0.69. Not yet measured on a held-out split.
+
+## 5. What the estimator's routes mean
 
 Accuracy of each model by estimator route on dev (MCQ letter correct):
 

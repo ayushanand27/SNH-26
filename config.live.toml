@@ -62,6 +62,8 @@ price_out_per_1m_usd = 1.2
 requests_per_min = 60
 tokens_per_min = 200000
 requests_per_day = 100000
+dev_accuracy = 0.78   # dev_sweep, DeepSeek v4.1 Flash (docs/EVIDENCE_SIGNAL.md)
+dev_rows = 90
 
 [tiers.T2]
 provider = "openai"
@@ -74,6 +76,8 @@ price_out_per_1m_usd = 3.0
 requests_per_min = 60
 tokens_per_min = 200000
 requests_per_day = 100000
+dev_accuracy = 0.86   # dev_sweep, Gemini 3.8 Flash (docs/EVIDENCE_SIGNAL.md)
+dev_rows = 90
 
 [tiers.T3]
 provider = "openai"
@@ -86,6 +90,8 @@ price_out_per_1m_usd = 10.0
 requests_per_min = 60
 tokens_per_min = 200000
 requests_per_day = 100000
+dev_accuracy = 0.93   # dev_sweep easy rows only; too few to rank (docs/EVIDENCE_SIGNAL.md)
+dev_rows = 15
 
 # DeepSeek as T3 (opt-in). To use it, replace the [tiers.T3] block above with
 # this one and put DEEPSEEK_API_KEY in .env. Leave it commented while a frozen
@@ -128,7 +134,12 @@ requests_per_day = 100000
 # tokens_per_min = 8000
 # requests_per_day = 1000
 
-# Second opinion from another model family, NOT on the escalation ladder:
+# Second opinion for the opt-in `calibrated` policy. On THIS ladder it is NOT
+# independent: it is the same model as T1 (deepseek-v4.1-flash), and
+# GET /api/capabilities says so. It was independent of the Groq reference
+# ladder (gpt-oss) the calibrated cells were fitted on. The default `shipped`
+# policy never calls it.
+# Original note: second opinion NOT on the escalation ladder:
 # the live app never routes to it. `replay --extra DS` records its independent
 # answer (role `answer_ds`) so `bakeoff` can score the vote3 / tiebreak /
 # T3=DS / calibrated policies. Velona gateway, model deepseek-v4.1-flash at
@@ -194,3 +205,6 @@ graph_fallback = true
 # second model, the dose gate, the output guard or the budget can withhold an
 # answer. Dev evidence: docs/EVIDENCE_SIGNAL.md.
 evidence_escalates_only = true
+# HighRisk answers on the tier with the best dev accuracy (T2 today), the
+# cheapest other tier verifies, a rejected answer escalates to T3. DECISIONS D47.
+answer_by_dev_accuracy = true
