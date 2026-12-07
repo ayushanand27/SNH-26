@@ -32,6 +32,24 @@ jobs:
       - name: Run checks
         run: just check
 
+  reproduce:
+    name: Reproduce committed results (offline)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      # Re-derive the v5 and v5b tables from the committed journals and fail
+      # if they differ from the committed files. No network, keys or raw data.
+      - name: Re-derive experiment tables
+        run: |
+          python3 scripts/derived_analysis.py results/experiment_v5 --out results/experiment_v5/derived.md
+          python3 scripts/derived_analysis.py results/experiment_v5b --out results/experiment_v5b/derived.md
+          git diff --exit-code -- results/experiment_v5/derived.md results/experiment_v5b/derived.md
+      - name: Offline end-to-end smoke test
+        run: cargo run -p kisanroute -- --offline smoke
+
   rustdoc:
     runs-on: ubuntu-latest
     env:

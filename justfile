@@ -9,6 +9,22 @@ check:
     cargo audit
     cargo deny check
 
+# Offline demo: three questions through the router and a fixed pipeline (mock answers).
+demo:
+    cargo run -p kisanroute -- --offline demo
+
+# Tests only.
+test:
+    cargo test --workspace
+
+# Re-derive the committed v5 / v5b result tables from their journals (no network,
+# no keys, no raw data), then run the offline smoke test. Fails if a table drifts.
+reproduce:
+    python scripts/derived_analysis.py results/experiment_v5 --out results/experiment_v5/derived.md
+    python scripts/derived_analysis.py results/experiment_v5b --out results/experiment_v5b/derived.md
+    git diff --exit-code -- results/experiment_v5/derived.md results/experiment_v5b/derived.md
+    cargo run -p kisanroute -- --offline smoke
+
 # Run mutation testing on the dose gate modules only.
 mutants:
     cargo mutants --file "crates/core/src/dose*.rs"
