@@ -25,7 +25,7 @@ What this project does not show, where it can fail, and what others already do. 
 - **Service limits.** The live config caps ₹4.00 per question and ₹150 per day; 4 asks run at once (`server::MAX_IN_FLIGHT`), one replica. At the daily cap the server answers 503 "service limit reached". Load numbers: `results/load/`, [LOAD_TEST.md](LOAD_TEST.md).
 - **Rupee figures are modelled.** The ledger multiplies tokens by list prices in the config (read 1 Dec 2026, ₹92.35 per $). The real bill is the gateway dashboard. `config.toml` keeps the frozen reference prices for offline tests and the frozen v1 to v4 replays.
 - **Kimi (T3) is configured but unused live.** It stays for the frozen experiments and `just reproduce`; it is validated on 15 dev rows only.
-- **Keys.** Keys were pasted into chats and logs during development. Every key is rotated after submission; deploy steps use a new key from a secret ([AZURE.md](AZURE.md)).
+- **Keys.** Keys were pasted into chats and logs during development. The exposed Velona key must be replaced before the redeploy; the steps use a new key stored as a secret ([DEPLOY.md](DEPLOY.md)). The public URL still runs an earlier build.
 
 ## Failure modes of KisanRoute itself
 

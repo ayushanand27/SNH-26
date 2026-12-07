@@ -37,7 +37,7 @@ Start with the root [README](../README.md). Everything below is grouped by the q
 | Doc | Read it for |
 |-----|-------------|
 | [CLI.md](CLI.md) | Every command and flag |
-| [AZURE.md](AZURE.md) | Docker and Azure Container Apps |
+| [DEPLOY.md](DEPLOY.md) | Docker and Azure Container Apps; redeploy with a new key |
 
 ## Project and submission
 

@@ -34,10 +34,20 @@ pub struct Capabilities {
     pub image: Status,
     /// Policy used when a request names none.
     pub default_policy: LivePolicy,
-    /// The routed Groq ladder.
+    /// The routed pipeline (`shipped` policy).
     pub shipped: Status,
     /// The cross-family calibrated vote.
     pub calibrated: Status,
+    /// Per-question ₹ cap checked before every model call (`[budget]`).
+    pub budget_inr_per_question: f64,
+    /// Daily ₹ cap for the whole server (`[budget]`).
+    pub budget_inr_per_day: f64,
+    /// What retrieval searches: the KCC corpus or the label table rows.
+    pub corpus: String,
+    /// Model that answers every route, when `routing.answer_tier` is set.
+    pub answer_model: Option<String>,
+    /// Model that verifies High-risk answers, when one is configured.
+    pub verifier_model: Option<String>,
 }
 
 impl Capabilities {
@@ -119,11 +129,33 @@ impl Ctx {
             }
         };
         let live_mode = if mock { "mock" } else { "live" };
+        let model_of = |tier: &str| self.settings.tiers.get(tier).map(|t| t.model.clone());
+        let routing = &self.settings.routing;
+        let single = !routing.answer_tier.trim().is_empty();
+        let answer_model = if single {
+            model_of(&routing.answer_tier)
+        } else {
+            None
+        };
+        let verifier_model = if single {
+            model_of(&routing.verifier)
+        } else {
+            None
+        };
         let shipped = Status {
             available: true,
             mode: live_mode,
-            model: None,
-            detail: "routed ladder (escalation T1 → T2 → T3, then KCC) with the dose gate".into(),
+            model: answer_model.clone(),
+            detail: if single {
+                format!(
+                    "{} answers every route; the router picks retrieval, a {} verify on High risk and the compute budget; dose gate on every route",
+                    answer_model.as_deref().unwrap_or("?"),
+                    verifier_model.as_deref().unwrap_or("no")
+                )
+            } else {
+                "routed ladder (escalation through the configured tiers, then KCC) with the dose gate"
+                    .into()
+            },
         };
         let calibrated = match &self.calibrated {
             Ok(l) => {
@@ -161,6 +193,11 @@ impl Ctx {
             default_policy: self.settings.policy.default,
             shipped,
             calibrated,
+            budget_inr_per_question: self.settings.budget.max_inr_per_question,
+            budget_inr_per_day: self.settings.budget.max_inr_per_day,
+            corpus: self.corpus.clone(),
+            answer_model,
+            verifier_model,
         }
     }
 }

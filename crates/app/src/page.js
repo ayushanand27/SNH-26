@@ -68,7 +68,7 @@ const EN={
   faq_advice_q:'Is this official or a substitute for an agriculture officer?',
   faq_advice_a:'No. This is a hackathon prototype, not an official government service and not a substitute for an agriculture officer. Follow the product label and ask a qualified local expert.',
   footer_note:'Information only, not agronomy advice. Hackathon prototype, not an official government service.',
-  demo_mode:'Demo mode, no internet needed',demo_short:'demo',live:'live',live_groq:'Live with Groq',live_groq_deepseek:'Live with Groq and DeepSeek',
+  demo_mode:'Demo mode, no internet needed',demo_short:'demo',live:'live',live_models:'Live: {value}',corpus:'Retrieval: {value}',
   unavailable:'Unavailable',cap:'Limit: {value}',policy_shipped:'Auto-route',policy_calibrated:'Force dual-check (override)',
   preset_simple:'Simple Crop Care',preset_local:'Local Farm Advice',preset_safe:'Safe Spray Dose',
   preset_overdose:'Overdose Block Demo',preset_banned:'Banned Chemical Demo',preset_hinglish:'Hinglish Question',
@@ -169,7 +169,7 @@ const HI={
   faq_advice_q:'क्या यह सरकारी सेवा है या कृषि अधिकारी की जगह ले सकती है?',
   faq_advice_a:'नहीं। यह हैकाथॉन का नमूना प्रोजेक्ट है, सरकारी सेवा नहीं और कृषि अधिकारी का विकल्प भी नहीं। उत्पाद का लेबल मानें और स्थानीय योग्य विशेषज्ञ से पूछें।',
   footer_note:'यह जानकारी है, कृषि सलाह नहीं। हैकाथॉन का नमूना प्रोजेक्ट; सरकारी सेवा नहीं।',
-  demo_mode:'डेमो मोड, इंटरनेट की ज़रूरत नहीं',demo_short:'डेमो',live:'लाइव',live_groq:'Groq से लाइव',live_groq_deepseek:'Groq और DeepSeek से लाइव',
+  demo_mode:'डेमो मोड, इंटरनेट की ज़रूरत नहीं',demo_short:'डेमो',live:'लाइव',live_models:'लाइव: {value}',corpus:'खोज: {value}',
   unavailable:'उपलब्ध नहीं',cap:'सीमा: {value}',policy_shipped:'ऑटो-रूट',policy_calibrated:'दोहरी जाँच ज़बरदस्ती (ओवरराइड)',
   preset_simple:'फसल की आसान देखभाल',preset_local:'स्थानीय खेती की सलाह',preset_safe:'सुरक्षित छिड़काव डोज़',
   preset_overdose:'ज़्यादा डोज़ रोकने का डेमो',preset_banned:'प्रतिबंधित रसायन का डेमो',preset_hinglish:'हिंग्लिश सवाल',
@@ -298,10 +298,13 @@ function setMode(c){
   const pill=$('mode'),txt=$('modeText');
   const shipped=c.shipped||{},cal=c.calibrated||{};
   pill.classList.remove('live','mock');
-  if(shipped.mode==='live'){pill.classList.add('live');txt.textContent=cal.available&&cal.mode==='live'?t('live_groq_deepseek'):t('live_groq');}
+  const models=[c.answer_model,c.verifier_model&&('verify '+c.verifier_model)].filter(Boolean).join(' + ')||'routed ladder';
+  if(shipped.mode==='live'){pill.classList.add('live');txt.textContent=t('live_models',{value:models});}
   else if(shipped.mode==='mock'){pill.classList.add('mock');txt.textContent=t('demo_mode');}
   else txt.textContent=t('unavailable');
   pill.title=esc(shipped.detail);
+  if(c.corpus)$('corpusText').textContent=t('corpus',{value:c.corpus});
+  if(c.budget_inr_per_question!=null)$('cap').textContent='₹'+Number(c.budget_inr_per_question).toFixed(2)+'/q';
 }
 function setMedia(btn,state,st){
   const on=!!(st&&st.available&&(st.mode==='live'||st.mode==='mock'));

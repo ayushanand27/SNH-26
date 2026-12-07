@@ -852,3 +852,39 @@ async fn benchmarks_and_dose_evidence_are_served() {
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
     assert!(r.contains("\"in_use\""));
 }
+
+// The page reads the ₹ cap, the corpus and the answering models from here, so
+// they must come from the loaded config, not from text baked into the page.
+#[tokio::test]
+async fn capabilities_report_the_configured_cap_corpus_and_models() {
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut ctx = offline_ctx_owned();
+    ctx.settings = config::load(
+        &repo.join("config.live.toml"),
+        &PathBuf::from("/nonexistent.env"),
+        &|_| None,
+        false,
+    )
+    .unwrap();
+    ctx.corpus = "label table (40 rows)".into();
+    let Json(c) = capabilities(State(Arc::new(ctx))).await;
+    let live = &c;
+    assert!((live.budget_inr_per_question - 4.0).abs() < 1e-9);
+    assert!((live.budget_inr_per_day - 150.0).abs() < 1e-9);
+    assert_eq!(live.corpus, "label table (40 rows)");
+    assert_eq!(
+        live.answer_model.as_deref(),
+        Some("google/gemini-3.8-flash")
+    );
+    assert_eq!(
+        live.verifier_model.as_deref(),
+        Some("deepseek/deepseek-v4.1-flash")
+    );
+    assert!(live.shipped.detail.contains("answers every route"));
+
+    // The reference ladder has no single answer tier.
+    let Json(r) = capabilities(State(offline_ctx())).await;
+    assert_eq!(r.answer_model, None);
+    assert_eq!(r.verifier_model, None);
+    assert!((r.budget_inr_per_question - 0.50).abs() < 1e-9);
+}

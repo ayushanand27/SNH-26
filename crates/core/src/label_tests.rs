@@ -99,3 +99,23 @@ fn an_unchecked_row_is_never_printed_even_from_an_unfiltered_gate() {
         assert!(label_answer(&raw, q, HELP).is_none(), "{q}");
     }
 }
+
+// The live helpline text opens with "No dose given." for withheld answers; a
+// label answer gives a dose, so that sentence must not follow it.
+#[test]
+fn a_label_answer_does_not_say_no_dose_was_given() {
+    let help = "No dose given. Please call the Kisan Call Centre at 1800-180-1551.";
+    let a = label_answer(
+        &gate(),
+        "imidacloprid dose for cotton aphids per acre",
+        help,
+    )
+    .unwrap();
+    assert!(!a.text.contains("No dose given"), "{}", a.text);
+    assert!(a.text.contains("1800-180-1551"));
+    assert_eq!(
+        contact_line("  Call 1800-180-1551. "),
+        "Call 1800-180-1551."
+    );
+    assert_eq!(contact_line("No dose given."), "");
+}

@@ -147,9 +147,21 @@ fn narrow<'a>(rows: &[&'a DoseRow], question_lower: &str) -> Vec<&'a DoseRow> {
     if hit.is_empty() { rows.to_vec() } else { hit }
 }
 
+/// The configured helpline text without a leading "No dose given." sentence.
+/// That sentence is right after a dose was withheld and wrong after a label
+/// answer, which does give a dose.
+pub fn contact_line(helpline: &str) -> &str {
+    let h = helpline.trim();
+    match h.get(..14) {
+        Some(head) if head.eq_ignore_ascii_case("no dose given.") => h[14..].trim_start(),
+        _ => h,
+    }
+}
+
 /// Answer `question` from the verified label table, or `None` to let the
 /// routed path run. `gate` must be the verified-only gate.
 pub fn label_answer(gate: &DoseGate, question: &str, helpline: &str) -> Option<LabelAnswer> {
+    let helpline = contact_line(helpline);
     let q = question.to_lowercase();
     let chemicals = gate.chemicals_named(question);
     let [chemical] = chemicals.as_slice() else {
