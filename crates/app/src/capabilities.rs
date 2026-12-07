@@ -66,7 +66,7 @@ impl Ctx {
                 available: true,
                 mode: "live",
                 model: Some(WHISPER_MODEL.into()),
-                detail: "Groq Whisper with GROQ_API_KEY (not yet tested live from the cloud build)"
+                detail: "Groq Whisper with GROQ_API_KEY (run live once, results/live_voice.json)"
                     .into(),
             },
             Some(SpeechToText::Mock(_)) => Status {
@@ -91,8 +91,7 @@ impl Ctx {
                 available: true,
                 mode: "live",
                 model: Some(model.clone()),
-                detail: "vision model with its key (not yet tested live from the cloud build)"
-                    .into(),
+                detail: "vision model with its key (run live once, results/live_photo.json)".into(),
             },
             Some(Vision::Mock { model, .. }) => Status {
                 available: true,
@@ -124,20 +123,31 @@ impl Ctx {
             available: true,
             mode: live_mode,
             model: None,
-            detail: "routed ladder T1 → T3 → KCC with the dose gate".into(),
+            detail: "routed ladder (escalation T1 → T2 → T3, then KCC) with the dose gate".into(),
         };
         let calibrated = match &self.calibrated {
-            Ok(l) => Status {
-                available: true,
-                mode: live_mode,
-                model: Some(l.ds_model.clone()),
-                detail: format!(
-                    "T1 ‖ T3 vote, {} second opinion, cells fitted on {}; {}",
-                    l.ds_tier,
-                    l.cells.fitted_on,
-                    crate::executor::live_calibrated::COST_NOTE
-                ),
-            },
+            Ok(l) => {
+                let shared = tiers_sharing_model(&self.settings, &l.ds_model);
+                let independence = if shared.is_empty() {
+                    "second opinion is a model no tier uses".to_string()
+                } else {
+                    format!(
+                        "NOT independent: the second opinion is the same model as {}",
+                        shared.join(", ")
+                    )
+                };
+                Status {
+                    available: true,
+                    mode: live_mode,
+                    model: Some(l.ds_model.clone()),
+                    detail: format!(
+                        "T1 ‖ T3 vote, {} second opinion, cells fitted on {}; {independence}; {}",
+                        l.ds_tier,
+                        l.cells.fitted_on,
+                        crate::executor::live_calibrated::COST_NOTE
+                    ),
+                }
+            }
             Err(why) => Status {
                 available: false,
                 mode: "off",
@@ -154,3 +164,18 @@ impl Ctx {
         }
     }
 }
+
+/// Ladder tiers that run `model`. A second opinion from one of them is not an
+/// independent check of that tier's answer.
+pub fn tiers_sharing_model(settings: &kisanroute_core::Settings, model: &str) -> Vec<String> {
+    settings
+        .tiers
+        .iter()
+        .filter(|(_, t)| t.model == model)
+        .map(|(name, _)| name.clone())
+        .collect()
+}
+
+#[cfg(test)]
+#[path = "capabilities_tests.rs"]
+mod tests;
