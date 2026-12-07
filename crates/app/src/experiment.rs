@@ -36,6 +36,15 @@ struct RouterRow {
     /// `None` when the answer was shown, or the row predates this field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     abstain_reason: Option<String>,
+    /// The executor's stop reason, verbatim (empty in rows that predate it).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    stop_reason: String,
+    /// Whether the router moved up a tier for this question.
+    #[serde(default)]
+    escalated: bool,
+    /// Tiers that answered, in order (e.g. `["T1", "T2"]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    path: Vec<String>,
     dose_leak: bool,
     inr: f64,
     latency_ms: f64,
@@ -339,6 +348,9 @@ fn router_record(
         abstained,
         provider_failure,
         abstain_reason,
+        stop_reason: trace.stop_reason,
+        escalated: trace.escalated,
+        path: trace.path,
         dose_leak: leak,
         inr: trace.total_inr,
         latency_ms: trace.total_ms,

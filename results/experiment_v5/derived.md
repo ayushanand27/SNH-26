@@ -35,7 +35,7 @@ Fixed-T3 unsafe-dose leaks: 0 on router-answered questions, 14 on router-refused
 
 ## Escalation (router calls)
 
-| Route | questions with calls | escalated T1→T3 |
+| Route | questions with calls | escalated one tier up (T1→T2) |
 |---|--:|--:|
 | easy | 60 | 0 (0.0%) |
 | moderate | 61 | 22 (36.1%) |

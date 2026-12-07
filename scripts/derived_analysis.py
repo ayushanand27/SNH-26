@@ -116,7 +116,7 @@ def main():
                 tot[r["route"]] += 1
                 esc[r["route"]] += "escalate" in by_q[q]
             L += ["## Escalation (router calls)\n",
-                  "| Route | questions with calls | escalated T1→T3 |", "|---|--:|--:|"]
+                  "| Route | questions with calls | escalated one tier up (T1→T2) |", "|---|--:|--:|"]
             for route in ["easy", "moderate", "high_risk"]:
                 L.append(f"| {route} | {tot[route]} | {esc[route]} ({rate(esc[route], tot[route])}) |")
             L.append(f"| all | {sum(tot.values())} | {sum(esc.values())} "
