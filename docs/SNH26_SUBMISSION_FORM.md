@@ -1,6 +1,6 @@
 # SNH'26 submission form
 
-Fields of the submission form at https://snh.hiringspectov.com/submission/. **Deadline: 6 December 2026.**
+Fields of the submission form at https://snh.hiringspectov.com/submission/. **Deadline: 8 December 2026 (extended).**
 
 | Field | Notes |
 |-------|-------|
@@ -32,17 +32,17 @@ Ready-to-paste text, written only from what is in the repo. Test-split numbers a
 
 ### Proposed Solution
 
-> KisanRoute is a Rust inference router for farmer questions. A rule-based complexity estimator labels each question Easy, Moderate or HighRisk; any pesticide, chemical or dose mention (including Hindi and romanised names) forces HighRisk. Each route has a fixed, tested model/tool graph: Easy is one call to a small model (T1, gpt-oss-20b); Moderate retrieves Kisan Call Centre answers with BM25, answers with T1 and runs a code-only evidence check that escalates to the larger model (T3, gpt-oss-120b) when the answer is not supported by the passages; HighRisk retrieves, answers with T3, has T1 verify the answer, retries T3 once with the verifier's objection, and then passes the answer through a dose gate. The dose gate converts units (per acre, per tank, per litre) and checks every dose against a label table built from the CIB&RC list of registered pesticide uses; any dose that is out of range or cannot be read is removed and the farmer is referred to the Kisan Call Centre (1800-180-1551). Escalation can never override the gate. Final confidence is the minimum of the model, evidence and dose-gate signals, and every model call is logged with tokens, latency and cost in rupees against a ₹0.50 per-question budget. An alias normaliser maps brand, Hinglish, Devanagari and misspelt pesticide names to the active ingredient before routing, and every trace records what the question needs (vision, audio, retrieval, tool, verifier, budget, steps); photo and voice inputs are sent to the Kisan Call Centre with zero model calls because no vision or speech model is configured. An offline bakeoff scores fixed and routed pipelines on the same recorded model replies, and a tuner searches routing cutoffs and Platt-calibrated escalation and abstain thresholds on the dev split only. Honest result on the frozen 200-question test split, scored once: no routed policy beats the best fixed pipeline on cost and accuracy together. One large-model call is the most accurate (61.4%) but 38.6% of its answers are wrong. The tuned router matches the fixed safe pipeline's wrong rate (19.8%) with 1.9 points more right answers, at 37% higher cost. The shipped router's cost difference from one large-model call is not significant (paired bootstrap cost ratio 0.966, 95% CI 0.915 to 1.016) and it is 8.9 points less accurate. On a 12-question live check KisanRoute showed none of the 5 doses that a single-call pipeline let through.
+> KisanRoute is a Rust inference router for farmer questions. A rule-based complexity estimator labels each question Easy, Moderate or HighRisk; any pesticide, chemical or dose mention (including Hindi and romanised names) forces HighRisk. Each route has a fixed, tested model/tool graph. Gemini 3.8 Flash answers every route; the router decides what surrounds it: Easy is one low-compute answer; Moderate retrieves Kisan Call Centre style passages with BM25 first; HighRisk retrieves, answers, and has DeepSeek v4.1 Flash verify the answer, with one re-answer at higher compute if it objects. A question naming one pesticide is answered from the verified CIB&RC label table with no model call. A unit-aware dose gate checks every answer on every route and removes any dose it cannot verify, handing the farmer to the Kisan Call Centre (1800-180-1551). Every node records tokens, milliseconds, rupees, compute budget and a typed stop reason, under a per-question rupee cap. Voice (Whisper) and photo input are read into text and routed the same way. Held-out result for this design: <TO FILL AFTER V6>. Earlier design on test_v5 (n = 183): 0.0% unsafe-dose leakage but lower accuracy than a single strong model; see docs/RESULTS.md.
 
 ### Technologies Used
 
-> Rust (tokio, axum, clap), Groq API (openai/gpt-oss-20b, openai/gpt-oss-120b), DeepSeek via the Velona OpenAI-compatible gateway (optional client), BM25 retrieval (implemented in the repo), local Ollama as a fallback, BhashaBench-Krishi and Kisan Call Centre Q&A datasets (Hugging Face), routing and cascade ideas credited from RouteLLM, FrugalGPT and AutoMix and Platt scaling for calibration (no code copied), CIB&RC Major Uses of Pesticides list, GitHub Actions CI, cargo-nextest, cargo-audit, cargo-deny, cargo-mutants, Python (dataset download script only).
+> Rust (tokio, axum, clap); Velona OpenAI-compatible gateway serving Gemini 3.8 Flash (answers) and DeepSeek v4.1 Flash (verifier); Groq Whisper (voice) and a vision model (photo); BM25 retrieval and the dose gate implemented in the repo; Azure Container Apps; BhashaBench-Krishi and Kisan Call Centre Q&A datasets (Hugging Face); CIB&RC pesticide label list; routing and cascade ideas credited from RouteLLM, FrugalGPT and AutoMix (no code copied). AI coding assistants were used during development.
 
 **PPT:** `<GOOGLE_DRIVE_LINK>`
 **GitHub / Source Code Repository Link:** `<REPO_URL>`
 **Demo Video:** `<VIDEO_LINK>`
 
-Before pasting: numbers above are from `results/bakeoff_test_v1.md` and `results/tuned_test_v1.md`; recheck them. DeepSeek was not used for any submitted result.
+Before pasting: fill every `<TO FILL AFTER V6>` from a committed result file, or delete the sentence. Do not paste a number that is not in `results/`.
 
 ## Pre-submit checklist
 
