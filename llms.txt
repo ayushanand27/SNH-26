@@ -1,0 +1,21 @@
+# KisanRoute
+
+> Rust inference router for Indian farmer questions (SpectoV SNH'26, problem SNH-AI-02 NeuroRoute). It estimates risk, composes a model/tool graph under a rupee cap, runs three LLM tiers, checks confidence, escalates or hands off to the Kisan Call Centre, and gates every pesticide dose against a human-checked label table.
+
+## Start here
+- [README.md](README.md): what it does, results, quick start
+- [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md): every requirement mapped to code, tests and evidence
+- [docs/RESULTS.md](docs/RESULTS.md): protocol and all committed results
+- [docs/LIMITATIONS.md](docs/LIMITATIONS.md): what is not shown
+
+## Code
+- [crates/core/src/estimator.rs](crates/core/src/estimator.rs): complexity estimator
+- [crates/core/src/graph.rs](crates/core/src/graph.rs): graph composer with hard rules
+- [crates/core/src/plan.rs](crates/core/src/plan.rs): route templates, ladder, budget
+- [crates/core/src/dose.rs](crates/core/src/dose.rs): dose gate
+- [crates/app/src/executor.rs](crates/app/src/executor.rs): DAG executor, rupee ledger, escalation
+- [crates/llm/src/](crates/llm/src/): model clients, Whisper, vision, mock
+
+## Run
+- `cargo run -p kisanroute -- --offline ask "..."` (no key)
+- `cargo run -p kisanroute -- --config config.live.toml ask "..."` (needs an OpenAI-compatible key, see [docs/PROVIDERS.md](docs/PROVIDERS.md))

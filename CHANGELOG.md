@@ -8,6 +8,8 @@ in their committed result files.
 
 ### Added
 
+- Root README rewritten as a short front page. The long sections moved unchanged to `docs/REPRODUCE.md`, `docs/RESULTS.md`, `docs/MODELS.md`, `docs/LIMITATIONS.md` and `docs/THIRD_PARTY.md`. Added `llms.txt`.
+- Live voice and photo traces: `results/live_voice.json`, `results/live_photo.json` (7 Dec 2026).
 - Three-model Velona ladder for the deployed build (`config.live.toml`): T1 deepseek-v4.1-flash, T2 gemini-3.8-flash, T3 kimi-k3.1-pro. HighRisk is answered by T3 and checked by T2, then the dose gate. `config.toml` stays the frozen Groq reference for tests and v1 to v4 replays.
 - Graph composer (`crates/core/src/graph.rs`): picks a legal node graph per question and rupee cap from a closed node set. Hard rules are enforced in code: one Stop, last; DoseGate on every HighRisk or dose question; the verifier is never the answering tier; the graph is a DAG. If no graph fits the cap, the cheapest is kept and the call-level budget check hands off to the Kisan Call Centre. The trace stores a reason for every node kept or pruned. No LLM planner. At the deployed cap of Rs 4 it reproduces the route templates (test-enforced); it differs only under tighter caps (`graph_fallback`, on in `config.live.toml`).
 - Any OpenAI-compatible gateway can replace Velona: `config.custom.example.toml` and `docs/PROVIDERS.md`.

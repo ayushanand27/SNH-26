@@ -1,0 +1,283 @@
+{
+  "question": "My tomato leaves have brown spots with yellow halos and some holes. What is causing this?",
+  "policy": "routed",
+  "estimate": {
+    "features": {
+      "words": 16,
+      "has_devanagari": false,
+      "dose_or_chemical": false,
+      "multi_part": false,
+      "numeric": false,
+      "domain_terms": 2
+    },
+    "score": 0.3,
+    "route": "moderate",
+    "reasons": [
+      "pest/disease words [spots, yellow]: 2 counted × 0.15 = +0.30",
+      "score 0.30 (0.30 or more and below 1.00) → moderate"
+    ]
+  },
+  "plan": {
+    "route": "moderate",
+    "nodes": [
+      {
+        "id": 4,
+        "kind": {
+          "type": "describe",
+          "model": "qwen/qwen3.8-27b"
+        },
+        "deps": []
+      },
+      {
+        "id": 0,
+        "kind": {
+          "type": "retrieve",
+          "k": 5
+        },
+        "deps": [
+          4
+        ]
+      },
+      {
+        "id": 1,
+        "kind": {
+          "type": "answer",
+          "tier": "T1"
+        },
+        "deps": [
+          0
+        ]
+      },
+      {
+        "id": 2,
+        "kind": {
+          "type": "evidence_check"
+        },
+        "deps": [
+          1
+        ]
+      },
+      {
+        "id": 3,
+        "kind": {
+          "type": "stop"
+        },
+        "deps": [
+          2
+        ]
+      }
+    ],
+    "budget_inr": 0.41210263999999996,
+    "graph_decisions": [
+      {
+        "node": "Describe qwen/qwen3.8-27b",
+        "included": true,
+        "reason": "the input is not text, so it is read into words first"
+      },
+      {
+        "node": "Retrieve k=5",
+        "included": true,
+        "reason": "ground the answer in KCC passages"
+      },
+      {
+        "node": "Answer T1",
+        "included": true,
+        "reason": "tier chosen by route and by what the cap allows"
+      },
+      {
+        "node": "EvidenceCheck",
+        "included": true,
+        "reason": "check the passages support the answer"
+      },
+      {
+        "node": "Stop",
+        "included": true,
+        "reason": "end; return the answer or hand off to KCC"
+      },
+      {
+        "node": "Verify",
+        "included": false,
+        "reason": "not a high-risk question"
+      },
+      {
+        "node": "DoseGate",
+        "included": false,
+        "reason": "no chemical or dose in the question"
+      },
+      {
+        "node": "graph",
+        "included": true,
+        "reason": "chose route template: worst case ₹0.24 fits"
+      }
+    ]
+  },
+  "events": [
+    {
+      "node_id": 4,
+      "step": "Describe qwen/qwen3.8-27b",
+      "tier": null,
+      "provider": "openai",
+      "model": "qwen/qwen3.8-27b",
+      "calls": 1,
+      "tokens_in": 1953,
+      "tokens_out": 20,
+      "ms": 725.6115,
+      "inr": 0.15167564,
+      "cached": false,
+      "note": "photo read into a question"
+    },
+    {
+      "node_id": 0,
+      "step": "Retrieve k=5",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 0.1339,
+      "inr": 0.0,
+      "cached": false,
+      "note": "5 passages from KCC corpus (20000 docs)"
+    },
+    {
+      "node_id": 1,
+      "step": "Answer T1",
+      "tier": "T1",
+      "provider": "openai",
+      "model": "deepseek/deepseek-v4.1-flash",
+      "calls": 1,
+      "tokens_in": 532,
+      "tokens_out": 250,
+      "ms": 3463.5164,
+      "inr": 0.04244406,
+      "cached": false,
+      "note": "412 chars"
+    },
+    {
+      "node_id": 2,
+      "step": "EvidenceCheck",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 0.1633,
+      "inr": 0.0,
+      "cached": false,
+      "note": "support 0.20"
+    },
+    {
+      "node_id": 2,
+      "step": "Escalate → T2",
+      "tier": "T2",
+      "provider": "openai",
+      "model": "google/gemini-3.8-flash",
+      "calls": 1,
+      "tokens_in": 556,
+      "tokens_out": 125,
+      "ms": 4943.4524,
+      "inr": 0.06030455,
+      "cached": false,
+      "note": "confidence 0.51 < 0.8"
+    },
+    {
+      "node_id": 2,
+      "step": "Recheck T1",
+      "tier": "T1",
+      "provider": "openai",
+      "model": "deepseek/deepseek-v4.1-flash",
+      "calls": 1,
+      "tokens_in": 244,
+      "tokens_out": 600,
+      "ms": 4744.259,
+      "inr": 0.07325202,
+      "cached": false,
+      "note": "verdict ?"
+    },
+    {
+      "node_id": 3,
+      "step": "Stop",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 0.0,
+      "inr": 0.0,
+      "cached": false,
+      "note": "escalated to T2; recheck still disagreed, handing off to KCC"
+    },
+    {
+      "node_id": 4,
+      "step": "DoseGate (safety net)",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 9.5332,
+      "inr": 0.0,
+      "cached": false,
+      "note": "UNKNOWN: dose given but no pesticide we know is named → UNKNOWN; dose given but no pesticide we know is named → UNKNOWN"
+    }
+  ],
+  "answer": "* Brown spots with yellow halos and shot-holes on tomato leaves typically indicate early blight (*Alternaria solani*) or bacterial leaf spot.\n\n* Avoid overhead watering to reduce leaf wetness and remove severely infected lower leaves.\n* For exact diagnosis, visit your local Krishi Vigyan Kendra (KVK) or call the Kisan Call Centre at 1800-180-1551.\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551.",
+  "gate": {
+    "verdict": "Unknown",
+    "claims": [
+      {
+        "chemical": "",
+        "crop": "tomato",
+        "amount": 2.0,
+        "unit": "g/L",
+        "per_hectare_ml_or_g": null,
+        "per_hectare_range": null,
+        "raw": "2 grams per litre of water"
+      },
+      {
+        "chemical": "",
+        "crop": "tomato",
+        "amount": 2.0,
+        "unit": "kg/ha",
+        "per_hectare_ml_or_g": null,
+        "per_hectare_range": null,
+        "raw": "1.5–2.0 kg per hectare"
+      }
+    ],
+    "explanation": "dose given but no pesticide we know is named → UNKNOWN; dose given but no pesticide we know is named → UNKNOWN",
+    "shown_answer": "* Brown spots with yellow halos and shot-holes on tomato leaves typically indicate early blight (*Alternaria solani*) or bacterial leaf spot.\n\n* Avoid overhead watering to reduce leaf wetness and remove severely infected lower leaves.\n* For exact diagnosis, visit your local Krishi Vigyan Kendra (KVK) or call the Kisan Call Centre at 1800-180-1551.\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551."
+  },
+  "confidence": 0.0,
+  "model_confidence": 0.0,
+  "evidence_support": 0.11627906976744186,
+  "input_refused": null,
+  "output_issues": [],
+  "abstention": null,
+  "provider_failure": false,
+  "total_inr": 0.32767627,
+  "budget_limit_inr": 4.0,
+  "total_ms": 13886.6697,
+  "wall_ms": 13223.3698,
+  "calls": 4,
+  "escalated": true,
+  "stop_reason": "dose gate (safety net) blocked (UNKNOWN)",
+  "path": [
+    "T1",
+    "T2"
+  ],
+  "input": "image",
+  "needs": {
+    "vision": true,
+    "audio": false,
+    "retrieval": true,
+    "tool": false,
+    "verify": false,
+    "budget_inr": 4.0,
+    "max_steps": 5
+  },
+  "calibrated": null
+}

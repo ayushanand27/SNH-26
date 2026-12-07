@@ -32,7 +32,7 @@ struct RouterRow {
     abstained: bool,
     #[serde(default)]
     provider_failure: bool,
-    /// Which rule produced the abstention (`snake_case` [`AbstainReason`]), or
+    /// Which rule produced the abstention (`snake_case` `AbstainReason`), or
     /// `None` when the answer was shown, or the row predates this field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     abstain_reason: Option<String>,

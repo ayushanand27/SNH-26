@@ -143,7 +143,7 @@ Worked example from `config.toml`:
 
 Ladder: **T1 → T3 → T2**.
 
-Why the names look out of order: T2 was planned as the middle tier, but Groq prices it above T3. We escalate by measured price, not by name. T2 is kept as a different-family second opinion (Qwen, not gpt-oss), useful for verification. Whether to keep it is an open decision (see `docs/PLAN.md`).
+Why the names look out of order: T2 was planned as the middle tier, but Groq prices it above T3. We escalate by measured price, not by name. T2 is kept as a different-family second opinion (Qwen, not gpt-oss), useful for verification. Whether to keep it is an open decision (see `docs/DECISIONS.md`).
 
 Note: summing the two prices treats input and output as equally weighted. A real question may use more output tokens than input. If a tie or near-tie ever appears, the order should be checked with real token counts from the call log.
 
@@ -398,7 +398,7 @@ The top-k hits by total score go into the answer prompt.
 
 ## 15. Token-budget check for the evaluation run
 
-Used in `docs/PLAN.md` to decide free tier versus a paid plan.
+Used early in the project to decide free tier versus a paid plan (the plan file has since been removed; see `docs/REMOVED.md`).
 
 Free tier per model (from `config.toml` and research notes): 30 requests/min, 8,000 tokens/min, 1,000 requests/day, 200,000 tokens/day.
 

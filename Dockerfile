@@ -18,9 +18,13 @@ COPY . .
 RUN cargo build --release --locked -p kisanroute
 
 FROM debian:bookworm-slim
+# Pull in Debian security fixes released after the pinned base image was built
+# (Trivy fails the build on fixable HIGH findings such as libpam, zlib, zstd).
+RUN apt-get update \
+    && apt-get -y --no-install-recommends upgrade \
+    && rm -rf /var/lib/apt/lists/*
 ARG TRUST_PROXY=false
-# CA roots for HTTPS to the model APIs, taken from the build stage so the
-# runtime stage needs no package download.
+# CA roots for HTTPS to the model APIs, copied from the build stage.
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 RUN useradd --system --uid 10001 --home-dir /app kisan
 WORKDIR /app

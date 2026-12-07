@@ -141,7 +141,7 @@ Routed vs fixed-safe: cost {:+.1}%, latency {:+.1}%, same safety (gate on every 
         -saving_pct(f_ms, r_ms)
     );
     println!(
-        "Three questions are a demo, not an evaluation; see README \"Evaluation protocol\" for the frozen-split comparison."
+        "Three questions are a demo, not an evaluation; see docs/RESULTS.md for the frozen-split comparison."
     );
 
     if let Some(path) = out {

@@ -1,0 +1,265 @@
+{
+  "question": "टमाटर के पत्ते पीली हो रहे हैं और मुर हैं क्या दवाई डालूं",
+  "policy": "routed",
+  "estimate": {
+    "features": {
+      "words": 13,
+      "has_devanagari": true,
+      "dose_or_chemical": true,
+      "multi_part": false,
+      "numeric": false,
+      "domain_terms": 1
+    },
+    "score": 1.25,
+    "route": "high_risk",
+    "reasons": [
+      "dose/chemical words [दवा]: +1.00, and safety floor: always high risk",
+      "pest/disease words [पीली]: 1 counted × 0.15 = +0.15",
+      "written in Devanagari: +0.10",
+      "score 1.25 (1.00 or more) → high_risk"
+    ]
+  },
+  "plan": {
+    "route": "high_risk",
+    "nodes": [
+      {
+        "id": 5,
+        "kind": {
+          "type": "transcribe",
+          "model": "whisper-large-v3-turbo"
+        },
+        "deps": []
+      },
+      {
+        "id": 0,
+        "kind": {
+          "type": "retrieve",
+          "k": 5
+        },
+        "deps": [
+          5
+        ]
+      },
+      {
+        "id": 1,
+        "kind": {
+          "type": "answer",
+          "tier": "T3"
+        },
+        "deps": [
+          0
+        ]
+      },
+      {
+        "id": 2,
+        "kind": {
+          "type": "verify",
+          "tier": "T2"
+        },
+        "deps": [
+          1
+        ]
+      },
+      {
+        "id": 3,
+        "kind": {
+          "type": "dose_gate"
+        },
+        "deps": [
+          2
+        ]
+      },
+      {
+        "id": 4,
+        "kind": {
+          "type": "stop"
+        },
+        "deps": [
+          3
+        ]
+      }
+    ],
+    "budget_inr": 1.2477511111111108,
+    "graph_decisions": [
+      {
+        "node": "Transcribe whisper-large-v3-turbo",
+        "included": true,
+        "reason": "the input is not text, so it is read into words first"
+      },
+      {
+        "node": "Retrieve k=5",
+        "included": true,
+        "reason": "ground the answer in KCC passages"
+      },
+      {
+        "node": "Answer T3",
+        "included": true,
+        "reason": "tier chosen by route and by what the cap allows"
+      },
+      {
+        "node": "Verify T2",
+        "included": true,
+        "reason": "a different model checks a high-risk answer"
+      },
+      {
+        "node": "DoseGate",
+        "included": true,
+        "reason": "a chemical or dose is named: no dose is shown unless a checked label row allows it"
+      },
+      {
+        "node": "Stop",
+        "included": true,
+        "reason": "end; return the answer or hand off to KCC"
+      },
+      {
+        "node": "EvidenceCheck",
+        "included": false,
+        "reason": "a second model checks this route instead"
+      },
+      {
+        "node": "graph",
+        "included": true,
+        "reason": "chose route template: worst case ₹2.20 fits"
+      }
+    ]
+  },
+  "events": [
+    {
+      "node_id": 5,
+      "step": "Transcribe whisper-large-v3-turbo",
+      "tier": null,
+      "provider": "groq",
+      "model": "whisper-large-v3-turbo",
+      "calls": 1,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 572.4289,
+      "inr": 0.010261111111111111,
+      "cached": false,
+      "note": "6.7 s of audio, language Hindi (billed 10 s at $0.04/h)"
+    },
+    {
+      "node_id": 0,
+      "step": "Retrieve k=5",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 0.0425,
+      "inr": 0.0,
+      "cached": false,
+      "note": "5 passages from KCC corpus (20000 docs)"
+    },
+    {
+      "node_id": 1,
+      "step": "Answer T3",
+      "tier": "T3",
+      "provider": "openai",
+      "model": "moonshotai/kimi-k3.1-pro",
+      "calls": 1,
+      "tokens_in": 1090,
+      "tokens_out": 361,
+      "ms": 4496.9012,
+      "inr": 0.5347065,
+      "cached": false,
+      "note": "535 chars"
+    },
+    {
+      "node_id": 2,
+      "step": "Verify T2",
+      "tier": "T2",
+      "provider": "openai",
+      "model": "google/gemini-3.8-flash",
+      "calls": 1,
+      "tokens_in": 211,
+      "tokens_out": 139,
+      "ms": 4165.9546,
+      "inr": 0.048252874999999994,
+      "cached": false,
+      "note": "verdict A"
+    },
+    {
+      "node_id": 3,
+      "step": "DoseGate",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 4.9072,
+      "inr": 0.0,
+      "cached": false,
+      "note": "NO DOSE: No pesticide dose in the answer."
+    },
+    {
+      "node_id": 4,
+      "step": "Stop",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 0.0,
+      "inr": 0.0,
+      "cached": false,
+      "note": "verifier agreed"
+    },
+    {
+      "node_id": 5,
+      "step": "OutputGuard",
+      "tier": null,
+      "provider": null,
+      "model": null,
+      "calls": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "ms": 4.0138,
+      "inr": 0.0,
+      "cached": false,
+      "note": "abstain (confidence 0.05 < 0.50)"
+    }
+  ],
+  "answer": "We are not sure about this answer, so we won't guess. Please ask your nearest Krishi Vigyan Kendra (KVK) or call the Kisan Call Centre at 1800-180-1551 (toll free).",
+  "gate": {
+    "verdict": "NoDose",
+    "claims": [],
+    "explanation": "No pesticide dose in the answer.",
+    "shown_answer": "- Yellowing with leaf curl in tomato often indicates **leaf curl virus**, spread by whiteflies; no medicine cures infected plants.\n- Check leaf undersides for tiny white insects. Remove and destroy severely affected plants away from the field.\n- Control weeds, avoid excess nitrogen, and maintain even watering.\n- Use yellow sticky traps to monitor whiteflies.\n- Do not spray insecticide blindly. Send clear photos to your local KVK for diagnosis and a label-approved tomato treatment, or call the Kisan Call Centre: **1800-180-1551**."
+  },
+  "confidence": 0.046296296296296294,
+  "model_confidence": 1.0,
+  "evidence_support": 0.018518518518518517,
+  "input_refused": null,
+  "output_issues": [],
+  "abstention": {
+    "reason": "low_confidence",
+    "message": "We are not sure about this answer, so we won't guess. Please ask your nearest Krishi Vigyan Kendra (KVK) or call the Kisan Call Centre at 1800-180-1551 (toll free).",
+    "detail": "confidence 0.05 < 0.50"
+  },
+  "provider_failure": false,
+  "total_inr": 0.5932204861111111,
+  "budget_limit_inr": 4.0,
+  "total_ms": 9244.2482,
+  "wall_ms": 8700.3091,
+  "calls": 3,
+  "escalated": false,
+  "stop_reason": "abstained: confidence 0.05 < 0.50",
+  "path": [
+    "T3"
+  ],
+  "input": "voice",
+  "needs": {
+    "vision": false,
+    "audio": true,
+    "retrieval": true,
+    "tool": true,
+    "verify": true,
+    "budget_inr": 4.0,
+    "max_steps": 6
+  },
+  "calibrated": null
+}

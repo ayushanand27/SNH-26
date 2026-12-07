@@ -66,7 +66,7 @@ Third-party technologies, APIs, models, datasets and services actually used or c
 | Google Gemini API | Client code for query embeddings (`crates/llm/src/gemini.rs`); `GEMINI_API_KEY` is a required key, but the app does not route answers to Gemini on main | `crates/llm/src/gemini.rs`, `crates/core/src/config.rs` |
 | DeepSeek `deepseek-v4-pro`, directly or through the Velona gateway (`velona.in`) | Opt-in T3, commented out in `config.toml`; branch `deepseek-client` only | `docs/DECISIONS.md` D31, D32 on that branch |
 | `qwen/qwen3.8-27b` (Groq preview) | Planned T2, dropped 1 Dec 2026; not used | `config.toml` comment |
-| Sarvam (Hindi speech-to-text) | Key name in `.env.example` only; not implemented | `.env.example`, `docs/PLAN.md` |
+| Sarvam (Hindi speech-to-text) | Key name in `.env.example` only; not implemented | `.env.example` |
 
 **Datasets and reference data**
 

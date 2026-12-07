@@ -37,7 +37,7 @@ Start with the root [README](../README.md). Everything below is grouped by the q
 | Doc | Read it for |
 |-----|-------------|
 | [CLI.md](CLI.md) | Every command and flag |
-| [DEPLOY.md](DEPLOY.md), [AZURE.md](AZURE.md) | Docker and Azure Container Apps |
+| [AZURE.md](AZURE.md) | Docker and Azure Container Apps |
 
 ## Project and submission
 
@@ -45,8 +45,10 @@ Start with the root [README](../README.md). Everything below is grouped by the q
 |-----|-------------|
 | [DECISIONS.md](DECISIONS.md) | Design decisions and the alternatives rejected |
 | [CODING_STANDARDS.md](CODING_STANDARDS.md) | Rules the code follows |
-| [PLAN.md](PLAN.md) | Build plan and cut list |
-| [DEMO_SCRIPT.md](DEMO_SCRIPT.md), [SUBMISSION.md](SUBMISSION.md) | Demo shot list and submission checklist |
+| [REPRODUCE.md](REPRODUCE.md), [RESULTS.md](RESULTS.md), [MODELS.md](MODELS.md) | Run it, every committed result, routes and prices |
+| [LIMITATIONS.md](LIMITATIONS.md), [THIRD_PARTY.md](THIRD_PARTY.md) | What is not shown; outside models, data and papers |
+| [REMOVED.md](REMOVED.md) | Files removed as stale, and what each held |
+| [DEMO_SCRIPT.md](DEMO_SCRIPT.md), [SNH26_SUBMISSION_FORM.md](SNH26_SUBMISSION_FORM.md) | Demo shot list and submission form |
 | [SNH26_RULES.md](SNH26_RULES.md), [SNH26_PPT_FORMAT.md](SNH26_PPT_FORMAT.md), [SNH26_PPT_OUTLINE.md](SNH26_PPT_OUTLINE.md), [SNH26_SUBMISSION_FORM.md](SNH26_SUBMISSION_FORM.md) | Hackathon rules and templates |
 | [FARMER_INTERVIEW.md](FARMER_INTERVIEW.md) | Interview guide for farmers |
 | [notes/](notes/) | Research and standards notes |
