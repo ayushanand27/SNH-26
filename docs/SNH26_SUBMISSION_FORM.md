@@ -36,7 +36,7 @@ Ready-to-paste text, written only from what is in the repo. Test-split numbers a
 
 ### Technologies Used
 
-> Rust (tokio, axum, clap); Velona OpenAI-compatible gateway serving Gemini 3.8 Flash (answers) and DeepSeek v4.1 Flash (verifier); Groq Whisper (voice) and a vision model (photo); BM25 retrieval and the dose gate implemented in the repo; Azure Container Apps; BhashaBench-Krishi and Kisan Call Centre Q&A datasets (Hugging Face); CIB&RC pesticide label list; routing and cascade ideas credited from RouteLLM, FrugalGPT and AutoMix (no code copied). AI coding assistants were used during development. Every model tried, with calls and cost: docs/MODELS_TRIED.md in the repository (a billing log of exploration, not an accuracy table).
+> Rust (tokio, axum, clap); Velona OpenAI-compatible gateway serving Gemini 3.8 Flash (answers) and DeepSeek v4.1 Flash (verifier); Groq Whisper (voice) and Gemini 3.8 Flash (photo); BM25 retrieval and the dose gate implemented in the repo; Azure Container Apps; BhashaBench-Krishi and Kisan Call Centre Q&A datasets (Hugging Face); CIB&RC pesticide label list; routing and cascade ideas credited from RouteLLM, FrugalGPT and AutoMix (no code copied). AI coding assistants were used during development. Every model tried, with calls and cost: docs/MODELS_TRIED.md in the repository (a billing log of exploration, not an accuracy table).
 
 **PPT:** `<GOOGLE_DRIVE_LINK>`
 **GitHub / Source Code Repository Link:** `<REPO_URL>`

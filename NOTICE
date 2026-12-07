@@ -40,7 +40,9 @@ Data and models
   gateway: the live answer and verifier models. Moonshot Kimi
   (moonshotai/kimi-k3.1-pro) through Velona: frozen experiments only.
 - Groq Whisper (whisper-large-v3-turbo) for voice transcription and a
-  Groq-hosted vision model (qwen/qwen3.8-27b) for leaf photos.
+  Groq-hosted vision model (qwen/qwen3.8-27b), replaced for photos by Gemini
+  3.8 Flash through Velona. Evaluation photos from PlantDoc and Wikimedia
+  (sources and licences in data/eval/media_photos.jsonl).
 - openai/gpt-oss-20b and openai/gpt-oss-120b (Apache-2.0 open weights),
   served by Groq: frozen reference config and the v1 to v4 replays.
 - Ollama, as an optional local fallback.

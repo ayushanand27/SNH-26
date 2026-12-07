@@ -42,7 +42,7 @@ Add `--json` for the full trace (route, plan, per-node ₹ and ms, compute, stop
 |---|---|---|
 | Which model runs | Gemini answers; DeepSeek verifies High risk; label lookup skips models | `config.live.toml` `[routing] answer_tier`, `verifier`; `plan.rs` |
 | Whether retrieval is needed | Moderate and High risk retrieve; Easy does not | `plan.rs`; `crates/core/src/bm25.rs` |
-| Whether vision or audio is needed | Photo goes through the configured vision model, voice through Whisper, then the text is routed; recorded in `Needs` | `executor.rs` `run_image`, `run_audio`; `results/live_photo.json`, `results/live_voice.json` (earlier build) |
+| Whether vision or audio is needed | Photo goes through the configured vision model, voice through Whisper, then the text is routed; recorded in `Needs` | `executor.rs` `run_image`, `run_audio`. Measured on 12 notes and 12 photos in [MEDIA_EVAL.md](MEDIA_EVAL.md): Transcribe node in 12/12 graphs, Describe node in 12/12; photo top-1 disease match 4/12 |
 | Whether an external tool is invoked | Dose gate on every route; BM25 retrieval; label table lookup | `crates/core/src/dose.rs`, `crates/core/src/label.rs` |
 | Whether another model verifies | High risk only | `plan.rs`, `executor.rs` |
 | How much compute | Per-route `max_tokens` and `reasoning_effort`, recorded in the trace; per-question ₹ cap checked before every call | `config.live.toml` `[compute]`, `[budget]`; `crates/core/src/budget.rs` |
@@ -54,10 +54,10 @@ Add `--json` for the full trace (route, plan, per-node ₹ and ms, compute, stop
 |---|---|---|
 | At least 3 components or models | Gemini 3.8 Flash, DeepSeek v4.1 Flash, BM25 retriever, dose gate, label lookup, Whisper, vision model | done |
 | Dynamic routing | Route and graph chosen per question (commands above) | done |
-| Confidence estimation | Verifier verdict, gate verdict and final confidence in every trace | partial (see above) |
+| Confidence estimation | Verifier verdict, gate verdict and final confidence in every trace | done, measured on dev: verifier AUC 0.72 (High risk, n = 30), 0.75 (all, n = 45); dose gate on every route (`results/dev_v6/report.md`) |
 | Cost and latency tracking | Tokens, ms and ₹ per node in every trace; p50/p95 latency and mean/p95 ₹ per arm in experiment reports | done |
 | Automatic escalation | Re-answer on verifier rejection; KCC hand-off on a blocked dose | done |
-| Measurable improvement over a fixed pipeline | The earlier router lost to fixed T3 on test_v5 ([RESULTS.md](RESULTS.md)). The current design is measured on dev first; no held-out claim yet ([LIMITATIONS.md](LIMITATIONS.md)) | open |
+| Measurable improvement over a fixed pipeline | partial (dev only, n = 34 paired rows, ₹10 cap, no Moderate rows). Against the fixed full pipeline (retrieve, answer, verify, gate) the router has equal accuracy, 79.4% (27/34), at ₹0.0743 against ₹0.1010 per question (26% cheaper) and p95 latency 31.4 s against 50.4 s (38% lower). Against ungated fixed T1 the router leaks 0.0% unsafe doses against 11.8%. It is **not** better than fixed Gemini + gate (85.3%, ₹0.0406; G1 FAIL), and fixed T1 had the highest raw accuracy, 94.1%, because it has no gate. No held-out run. Source: `results/dev_v6/report.md`; [RESULTS.md](RESULTS.md) | partial |
 
 ## 4. Judging criteria
 

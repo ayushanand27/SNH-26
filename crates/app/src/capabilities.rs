@@ -76,8 +76,7 @@ impl Ctx {
                 available: true,
                 mode: "live",
                 model: Some(WHISPER_MODEL.into()),
-                detail: "Groq Whisper with GROQ_API_KEY (run live once, results/live_voice.json)"
-                    .into(),
+                detail: "Groq Whisper with GROQ_API_KEY (12 live notes, docs/MEDIA_EVAL.md)".into(),
             },
             Some(SpeechToText::Mock(_)) => Status {
                 available: true,
@@ -101,7 +100,8 @@ impl Ctx {
                 available: true,
                 mode: "live",
                 model: Some(model.clone()),
-                detail: "vision model with its key (run live once, results/live_photo.json)".into(),
+                detail: "vision model with its key (12 live photos on Gemini 3.8 Flash, docs/MEDIA_EVAL.md)"
+                    .into(),
             },
             Some(Vision::Mock { model, .. }) => Status {
                 available: true,

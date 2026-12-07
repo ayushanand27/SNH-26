@@ -2,7 +2,7 @@
 # Gemini 3.8 Flash (T2) answers every route; DeepSeek v4.1 Flash (T1) verifies HighRisk (D48).
 # Kimi K3.1 Pro (T3) stays configured for frozen runs and is not used live. All through Velona.
 # `config.toml` stays the frozen Groq reference that the offline tests and the v1-v4 replays use.
-# Set VELONA_API_KEY (tiers) and GROQ_API_KEY (photo and voice).
+# Set VELONA_API_KEY (tiers and photo) and GROQ_API_KEY (voice only).
 # Tier prices are USD per 1M tokens as charged by Velona (read 1-3 Dec 2026);
 # media prices are Groq's. Rate limits are per model. Recheck before a big run.
 seed = 42
@@ -180,20 +180,23 @@ second_opinion = "DS"
 voice = true
 image = true
 
-# The vision model that reads a farmer's photo into words. Qwen3.8-27B takes
-# image input on Groq, so photos use GROQ_API_KEY.
-# Prices are from Groq's /models listing (6 Dec 2026): $0.80 in / $4.00 out
-# per 1M tokens. Run live once on 7 Dec 2026 (results/live_photo.json).
+# The vision model that reads a farmer's photo into words: Gemini 3.8 Flash
+# through Velona, with the same VELONA_API_KEY as the tiers. Not Groq: its free
+# tier allows 7,000 input tokens a minute (about 3 photos a minute), and in the
+# Groq run results/media_eval/photo_3.json to photo_12.json all failed with
+# HTTP 429 and ended in a KCC hand-off. Voice stays on Groq Whisper.
+# Prices are the tier prices above ($0.5 in / $3.0 out per 1M tokens).
+# Results with this model: results/media_eval/velona_photo_*.json, docs/MEDIA_EVAL.md.
 [vision]
 provider = "openai"
-model = "qwen/qwen3.8-27b"
-base_url = "https://api.groq.com/openai/v1"
-api_key_env = "GROQ_API_KEY"
-price_in_per_1m_usd = 0.80
-price_out_per_1m_usd = 4.00
-requests_per_min = 10
-tokens_per_min = 8000
-requests_per_day = 250
+model = "google/gemini-3.8-flash"
+base_url = "https://velona.in/v1"
+api_key_env = "VELONA_API_KEY"
+price_in_per_1m_usd = 0.5
+price_out_per_1m_usd = 3.0
+requests_per_min = 60
+tokens_per_min = 200000
+requests_per_day = 100000
 
 # Tier 0: answer exact label questions from the verified dose table with no model call.
 # On for the deployed server. Forced off inside `experiment`, so experiment results never include it.

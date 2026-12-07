@@ -25,7 +25,7 @@ The Velona key used during development was pasted into chats and logs. Create a 
    Remove-Variable velona, groq
    ```
 
-   `GROQ_API_KEY` is used for voice (Whisper) and photos (vision model) only. Without it both hand off to the Kisan Call Centre.
+   `GROQ_API_KEY` is used for voice (Whisper) only. Photos are read by Gemini 3.8 Flash through Velona with `VELONA_API_KEY` (the Groq free tier rate-limited photos, see [MEDIA_EVAL.md](MEDIA_EVAL.md)). Without a key, that input hands off to the Kisan Call Centre.
 
 3. Point the app at the new image and the secrets (creates a new revision, so the new secret takes effect):
 

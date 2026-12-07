@@ -26,7 +26,7 @@ Follows the slide order in [SNH26_PPT_FORMAT.md](SNH26_PPT_FORMAT.md). Every num
 
 | Item | Answer |
 |---|---|
-| Models used | `google/gemini-3.8-flash` (answers), `deepseek/deepseek-v4.1-flash` (verifier); Whisper `whisper-large-v3-turbo` (voice); vision model `qwen/qwen3.8-27b` (photo) |
+| Models used | `google/gemini-3.8-flash` (answers), `deepseek/deepseek-v4.1-flash` (verifier); Whisper `whisper-large-v3-turbo` (voice); Gemini 3.8 Flash as the photo reader |
 | Model provider | Velona gateway (OpenAI-compatible); Groq for voice and photo |
 | Datasets | BhashaBench-Krishi (MCQ evaluation), Kisan Call Centre Q&A (retrieval in experiments), CIB&RC Major Uses of Pesticides (dose table) |
 | Fine-tuning, training, GPU | None. Hosted APIs; the router runs on a laptop CPU |
@@ -43,5 +43,5 @@ Token use and latency per route: not measured for the current design.
 
 ## Related work and disclosure (last slide)
 - Ideas credited, no code copied: RouteLLM, FrugalGPT, AutoMix, Hybrid LLM, HybridFlow. See [NOTICE](../NOTICE) and [THIRD_PARTY.md](THIRD_PARTY.md).
-- Services and data: Velona (Gemini, DeepSeek), Groq (Whisper, vision), Hugging Face (dataset hosting), BhashaBench-Krishi, KCC data, CIB&RC list, Azure Container Apps.
+- Services and data: Velona (Gemini, DeepSeek), Groq (Whisper), Hugging Face (dataset hosting), BhashaBench-Krishi, KCC data, CIB&RC list, Azure Container Apps.
 - AI coding assistants were used during development; the author can explain every part of the implementation.

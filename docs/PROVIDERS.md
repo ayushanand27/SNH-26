@@ -30,7 +30,7 @@ KisanRoute is not tied to Velona. Each tier talks to any OpenAI-compatible
 
 ## Optional parts
 
-- `[vision]` (photo) and `[media]` (voice): separate keys (`GROQ_API_KEY` in the template).
+- `[vision]` (photo) and `[media]` (voice): separate keys. In `config.live.toml` photos use `google/gemini-3.8-flash` through Velona (`VELONA_API_KEY`) and voice uses Groq Whisper (`GROQ_API_KEY`).
   Point them at any provider with a vision model / Whisper endpoint, or leave the keys unset;
   the app then falls back to the Kisan Call Centre message.
 - `[second_opinion.DS]`: uses its own env var; unset means that tier is skipped, fail-closed.

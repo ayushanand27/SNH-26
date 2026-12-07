@@ -18,6 +18,7 @@ Start with the root [README](../README.md). Everything below is grouped by the q
 | [CALCULATIONS.md](CALCULATIONS.md) | Every formula with a worked example (cost, confidence, ECE, bootstrap) |
 | [DOSE_GATE.md](DOSE_GATE.md), [DOSE_EVIDENCE.md](DOSE_EVIDENCE.md) | The safety gate and the label evidence behind its table |
 | [GUARDRAILS.md](GUARDRAILS.md) | Input and output guards |
+| [MEDIA_EVAL.md](MEDIA_EVAL.md) | Twelve voice notes and twelve photos through the live build |
 | [THREE_TIER.md](THREE_TIER.md), [LIVE_POLICIES.md](LIVE_POLICIES.md) | Optional policies (three-tier, calibrated), voice and photo input |
 
 ## Evidence

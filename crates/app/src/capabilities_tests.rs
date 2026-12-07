@@ -24,3 +24,13 @@ fn the_reference_second_opinion_is_independent_of_the_groq_ladder() {
     let ds = s.second_opinion.get("DS").map(|t| t.model.clone()).unwrap();
     assert!(tiers_sharing_model(&s, &ds).is_empty());
 }
+
+// Photos moved off the Groq free tier (HTTP 429 on 10 of 12 photos): the live
+// config must read them with the same Velona key as the tiers.
+#[test]
+fn live_photos_use_the_velona_key_and_gemini() {
+    let v = load("config.live.toml").vision.expect("vision configured");
+    assert_eq!(v.model, "google/gemini-3.8-flash");
+    assert_eq!(v.api_key_env.as_deref(), Some("VELONA_API_KEY"));
+    assert_eq!(v.base_url.as_deref(), Some("https://velona.in/v1"));
+}

@@ -12,7 +12,11 @@ What this project does not show, where it can fail, and what others already do. 
 - **No component ablation on held-out data.** The planned v6 arms (fixed Gemini + gate without retrieval, fixed full pipeline) exist in code (`experiment`, protocol v6) but have not been run on a test split.
 - **Benchmark style.** BhashaBench-Krishi is exam-style multiple choice, not how farmers talk. MCQ accuracy is not a dosing safety study; the dose gate is tested separately.
 - **Farmer evidence is one conversation.** One recorded phone call with one farmer (n = 1, consent given), anonymised in `docs/notes/farmer_interviews.md`. An anecdote, not a user study. No KVK feedback.
-- **Voice and photo were run live once each, on the earlier build.** `results/live_voice.json` (Hindi voice note, Whisper transcript, ended in a low-confidence hand-off) and `results/live_photo.json` (vision description, then routed). One run each is not a quality measurement.
+- **Photo diagnosis is weak.** On 12 public-dataset photos (n = 12, no intervals) the top-1 disease match was 4/12 and the label appeared anywhere in the answer 7/12; healthy leaves were recognised 0/2. Photo 11, a healthy tomato leaf, got a chlorantraniliprole recommendation at the label dose. Details: [MEDIA_EVAL.md](MEDIA_EVAL.md).
+- **The dose gate does not judge whether a spray is needed.** It checks the dose, the unit and the crop registration. A correctly dosed spray for a problem the plant does not have passes as SAFE (photo 11).
+- **Speech recognition spelling breaks keyword routing.** Whisper wrote tomato as "माटर" and disease as "बिमारी" in voice note 10, so the estimator routed a disease question Easy. Voice note 6 lost its first clause and the system asked for the crop instead of guessing.
+- **Latency is seconds, not milliseconds.** The problem statement's examples are about 120 ms, 600 ms and 2.5 s. Measured: photo Describe 7 to 54 s per photo, voice notes 4 to 32 s of node time, and p95 31 s on the dev-check router. Source: [MEDIA_EVAL.md](MEDIA_EVAL.md), [RESULTS.md](RESULTS.md).
+- **The Groq free tier cannot serve photos.** Its 7,000 input tokens a minute allow about 3 photos a minute; 10 of 12 photos failed with HTTP 429 there. Photos now use Gemini through Velona.
 
 ## Safety layer
 

@@ -52,6 +52,8 @@ jobs:
         run: cargo run -p kisanroute -- --offline smoke
       # Every repo-relative Markdown link and #anchor must resolve. Offline:
       # external links are not fetched.
+      - name: Check media evaluation tables
+        run: python3 scripts/media_eval.py --check
       - name: Check documentation links
         run: python3 scripts/check_links.py
 

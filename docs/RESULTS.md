@@ -36,6 +36,17 @@ Dev split only, never a held-out result. `kisanroute dev-check` stopped at its �
 | fixed Gemini + dose gate (no retrieval) | 34 | 85.3% (29/34) | 69.9–93.6 |
 | fixed full (retrieve, answer, verify, gate) | 34 | 79.4% (27/34) | 63.2–89.7 |
 
+Full arm table (same 34 paired rows, from `results/dev_v6/report.md`):
+
+| Arm | Accuracy | Unsafe-dose leak | Abstain | Mean ₹/q | p95 ms |
+|---|--:|--:|--:|--:|--:|
+| fixed Gemini + gate | 85.3% | 0.0% | 11.8% | 0.0406 | 16,790 |
+| fixed T1 (DeepSeek, no gate) | 94.1% | 11.8% | 0.0% | 0.0380 | 4,478 |
+| fixed full | 79.4% | 0.0% | 17.6% | 0.1010 | 50,419 |
+| router (live rules, replayed) | 79.4% | 0.0% | 17.6% | 0.0743 | 31,444 |
+
+Against fixed full the router is equal on accuracy, 26% cheaper and 38% lower at p95; against ungated fixed T1 it removes the 11.8% leak at 14.7 points lower accuracy. It does not beat fixed Gemini + gate. These 34 rows differ from the 90-row dev_sweep numbers below because only rows with every call made are paired.
+
 - **G1 FAIL.** The full pipeline did not beat fixed Gemini + gate (79.4% vs 85.3%). The two intervals overlap almost entirely, so n = 34 cannot tell them apart, but the full pipeline is not ahead, and the rule was that it must be.
 - **G2 PASS** and **G3 PASS** (router accuracy within 2 points of fixed full at lower mean ₹; 0 router leaks). Since G1 failed, no further paid call was made and nothing here is claimed as a win.
 - **Verifier.** AUC 0.72 on High-risk answers (n = 30) and 0.75 on all answers (n = 45). Small samples; no interval computed.

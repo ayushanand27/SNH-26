@@ -70,19 +70,21 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), routes and prices: [docs/
 
 ## Problem statement checklist
 
-| Required by the problem statement | Where | Status |
+One line per requirement of SNH-AI-02, with its evidence.
+
+| Requirement | Status | Evidence |
 |---|---|---|
-| Complexity estimator | `crates/core/src/estimator.rs` | Done |
-| Model/tool graph generation | `crates/core/src/graph.rs`, `plan.rs` | Done: route templates checked by a composer, no LLM planner |
-| Execution | `crates/app/src/executor.rs` | Done |
-| Confidence estimation | `executor.rs`, `safety.rs` | Partial: second-model verifier on High risk, dose gate on every route. The verifier's ability to tell right from wrong is measured on dev only (`dev-check`); until then its rejection is logged, not used to withhold. The earlier evidence score was dropped because on dev it barely separated right from wrong (AUC 0.46 to 0.67, [docs/EVIDENCE_SIGNAL.md](docs/EVIDENCE_SIGNAL.md)) |
-| Automatic escalation and termination | `executor.rs`, `stop.rs`, `guard.rs` | Done: re-answer on rejection, KCC hand-off; a typed stop kind per question |
-| Model, retrieval, vision/audio, tool, verifier, budget, stop decisions | graph decisions in every trace | Done |
-| At least 3 models/components | Gemini, DeepSeek, BM25 retrieval, dose gate, label lookup, Whisper, vision model | Done |
-| Cost and latency tracking | `crates/core/src/cost.rs` | Done |
-| Voice and photo input | `crates/llm/src/whisper.rs`, `vision.rs` | Run live once each on 7 Dec 2026 (see [Live checks](#live-checks)) |
-| External tools | BM25 retrieval, dose gate, label lookup | Deterministic local tools; no external API tool. Retrieval uses the first 20,000 cleaned KCC answers when `data/raw/kcc_raw.jsonl` is present (local runs and experiments). The public demo container has no KCC corpus (its source has no stated licence, see [docs/LIMITATIONS.md](docs/LIMITATIONS.md)), so there BM25 runs over the dose label table instead; the trace note says which |
-| Measurable improvement over a fixed pipeline | [docs/RESULTS.md](docs/RESULTS.md) | **Not shown.** The earlier router lost on accuracy; the current design has no held-out run yet |
+| Complexity estimator | Done | `crates/core/src/estimator.rs`; [REQUIREMENTS.md](docs/REQUIREMENTS.md) |
+| Model/tool graph generation | Done: route templates checked by a composer, no LLM planner | `crates/core/src/graph.rs`, `plan.rs` |
+| Execution | Done | `crates/app/src/executor.rs` |
+| Confidence estimation | Done, measured on dev: verifier AUC 0.72 (High risk, n = 30), 0.75 (n = 45); dose gate on every route | `results/dev_v6/report.md` |
+| Automatic escalation and termination | Done: re-answer on rejection, KCC hand-off, typed stop kind per question | `executor.rs`, `stop.rs`; [REQUIREMENTS.md](docs/REQUIREMENTS.md) |
+| Which model, retrieval, tool, verifier, budget, stop | Done: decisions recorded in every trace | [REQUIREMENTS.md](docs/REQUIREMENTS.md#2-decisions-per-input) |
+| Vision and audio | Done and measured on 12 voice notes and 12 photos (n = 12 each): transcribed 12/12; photo top-1 disease match 4/12, healthy leaves recognised 0/2 | [docs/MEDIA_EVAL.md](docs/MEDIA_EVAL.md) |
+| At least 3 models/components | Done: Gemini, DeepSeek, BM25 retrieval, dose gate, label lookup, Whisper, vision model | `config.live.toml` |
+| Cost and latency tracking | Done: tokens, ms and ₹ per node; latency is seconds, not the statement's example milliseconds | `crates/core/src/cost.rs`; [RESULTS.md](docs/RESULTS.md) |
+| External tools | Done: BM25 retrieval, dose gate, label lookup (local, no external API). The public demo has no KCC corpus (its source has no stated licence), so retrieval runs over the label table there | [LIMITATIONS.md](docs/LIMITATIONS.md) |
+| Measurable improvement over a fixed pipeline | **Partial (dev only, n = 34).** Versus the fixed full pipeline: equal accuracy 79.4% (27/34), ₹0.0743 vs ₹0.1010 per question (26% cheaper), p95 latency 31.4 s vs 50.4 s (38% lower). Versus ungated fixed T1: 0.0% vs 11.8% unsafe-dose leak. **Not better than fixed Gemini + gate** (85.3%, ₹0.0406; G1 FAIL). No held-out run of this design | `results/dev_v6/report.md`; [RESULTS.md](docs/RESULTS.md) |
 
 Every row mapped to code, tests and evidence: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
 
@@ -110,11 +112,11 @@ All tables, protocol and earlier runs: [docs/RESULTS.md](docs/RESULTS.md). Limit
 
 ## Live checks
 
-Run on 7 Dec 2026 with `config.live.toml` as it was then (the earlier ladder design); traces are committed.
+First single runs on 7 Dec 2026 with `config.live.toml` as it was then (the earlier ladder design); traces are committed.
 
 | Input | Result | Trace |
 |---|---|---|
-| Hindi voice note, 6.7 s | Whisper transcribed it in 0.6 s, routed HighRisk, T3 answered, T2 verified, dose gate found no dose, then the evidence score was too low and the system handed off to the Kisan Call Centre (recorded before `evidence_escalates_only`). ₹0.59, 9.2 s | [`results/live_voice.json`](results/live_voice.json) |
+| Hindi voice note, 6.7 s (earlier build; 12 notes in [MEDIA_EVAL.md](docs/MEDIA_EVAL.md)) | Whisper transcribed it in 0.6 s, routed HighRisk, T3 answered, T2 verified, dose gate found no dose, then the evidence score was too low and the system handed off to the Kisan Call Centre (recorded before `evidence_escalates_only`). ₹0.59, 9.2 s | [`results/live_voice.json`](results/live_voice.json) |
 | Tomato leaf photo | Vision model described it, T1 answered, confidence was low so it escalated to T2, the dose gate blocked an unlabelled dose and kept the diagnosis. ₹0.33, 13.9 s | [`results/live_photo.json`](results/live_photo.json) |
 
 The voice run showed the weakness that led to `evidence_escalates_only`: retrieval found little support for a Hindi-script question, so a verified answer was withheld.

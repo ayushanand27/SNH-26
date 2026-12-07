@@ -27,3 +27,10 @@ leaf.png
 *.bak
 results/calls_v4_lite.bak
 results/router_v4_lite.bak
+
+# Local media for results/media_eval (licences in data/eval/media_photos.jsonl; sha256 recorded there)
+data/eval/*.jpg
+data/eval/*.mp3
+/1.jpg
+/2.jpg
+/3.mpeg
