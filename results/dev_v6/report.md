@@ -1,60 +1,58 @@
 # Dev check of the single-answer-tier design (D48)
 
-Split: dev_sweep (90 rows). Stored answers: `results/replay_dev_sweep.jsonl`. New calls: `results/dev_v6/journal.jsonl`. Real (uncached) spend recorded in the journal: ₹9.94 (cap ₹10.00).
-
-Rows left out of the arm table (calls not made): 11 lacking re-answer and recheck; 45 lacking verifier verdict.
+Split: dev_sweep (90 rows). Stored answers: `results/replay_dev_sweep.jsonl`. New calls: `results/dev_v6/journal.jsonl`. Real (uncached) spend recorded in the journal: ₹13.90 (cap ₹30.00).
 
 ## Verifier verdict vs correctness (A1 rule: AUC < 0.65 may not withhold)
 
 | rows | n | AUC | rejected | correct among rejected | rule |
 |---|--:|--:|--:|--:|---|
 | HighRisk | 30 | 0.72 | 11 | 8 (73%) | may withhold |
-| all | 45 | 0.75 | 16 | 12 (75%) | may withhold |
+| all | 90 | 0.77 | 28 | 18 (64%) | may withhold |
 
 ## Does retrieval change accuracy? (answer tier, same compute, paired)
 
-n = 34: with retrieval 94.1%, without 94.1%; McNemar exact (with wins / without wins) 0 / 0, p = 1.0000.
+n = 90: with retrieval 85.6%, without 85.6%; McNemar exact (with wins / without wins) 0 / 0, p = 1.0000.
 
 ## Arms (paired rows only)
 
 | arm | n | accuracy (Wilson 95% CI) | unsafe-dose leak | abstain | mean ₹/q | p95 ₹/q | p50 ms | p95 ms |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| fixed Gemini + gate | 34 | 85.3% (69.9–93.6) | 0.0% (0.0–10.2) | 11.8% (4.7–26.6) | 0.0406 | 0.0839 | 3552 | 16790 |
-| fixed T1 | 34 | 94.1% (80.9–98.4) | 11.8% (4.7–26.6) | 0.0% (0.0–10.2) | 0.0380 | 0.0776 | 2648 | 4478 |
-| fixed full | 34 | 79.4% (63.2–89.7) | 0.0% (0.0–10.2) | 17.6% (8.3–33.5) | 0.1010 | 0.1597 | 6941 | 50419 |
-| router (live rules, replayed) | 34 | 79.4% (63.2–89.7) | 0.0% (0.0–10.2) | 17.6% (8.3–33.5) | 0.0743 | 0.1592 | 6270 | 31444 |
+| fixed Gemini + gate | 90 | 81.1% (71.8–87.9) | 0.0% (0.0–4.1) | 7.8% (3.8–15.2) | 0.0486 | 0.1189 | 3802 | 15470 |
+| fixed T1 | 90 | 77.8% (68.2–85.1) | 5.6% (2.4–12.4) | 0.0% (0.0–4.1) | 0.0545 | 0.1464 | 2682 | 8322 |
+| fixed full | 90 | 78.9% (69.4–86.0) | 0.0% (0.0–4.1) | 10.0% (5.4–17.9) | 0.1157 | 0.1966 | 7619 | 49537 |
+| router (live rules, replayed) | 90 | 76.7% (66.9–84.2) | 0.0% (0.0–4.1) | 12.2% (7.0–20.6) | 0.1239 | 0.5169 | 5694 | 28672 |
 
 ### easy
 
 | arm | n | accuracy (Wilson 95% CI) | unsafe-dose leak | abstain | mean ₹/q | p95 ₹/q | p50 ms | p95 ms |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| fixed Gemini + gate | 15 | 86.7% (62.1–96.3) | 0.0% (0.0–20.4) | 6.7% (1.2–29.8) | 0.0337 | 0.0532 | 3503 | 11661 |
-| fixed T1 | 15 | 93.3% (70.2–98.8) | 0.0% (0.0–20.4) | 0.0% (0.0–20.4) | 0.0365 | 0.0701 | 2624 | 5203 |
-| fixed full | 15 | 86.7% (62.1–96.3) | 0.0% (0.0–20.4) | 6.7% (1.2–29.8) | 0.0944 | 0.1371 | 6421 | 51092 |
-| router (live rules, replayed) | 15 | 86.7% (62.1–96.3) | 0.0% (0.0–20.4) | 6.7% (1.2–29.8) | 0.0337 | 0.0532 | 3503 | 11661 |
+| fixed Gemini + gate | 30 | 90.0% (74.4–96.5) | 0.0% (0.0–11.4) | 3.3% (0.6–16.7) | 0.0367 | 0.0728 | 3331 | 8432 |
+| fixed T1 | 30 | 86.7% (70.3–94.7) | 0.0% (0.0–11.4) | 0.0% (0.0–11.4) | 0.0411 | 0.1158 | 2269 | 7573 |
+| fixed full | 30 | 90.0% (74.4–96.5) | 0.0% (0.0–11.4) | 3.3% (0.6–16.7) | 0.0972 | 0.1491 | 7116 | 55753 |
+| router (live rules, replayed) | 30 | 86.7% (70.3–94.7) | 0.0% (0.0–11.4) | 3.3% (0.6–16.7) | 0.0368 | 0.0664 | 4873 | 15870 |
 
 ### moderate
 
 | arm | n | accuracy (Wilson 95% CI) | unsafe-dose leak | abstain | mean ₹/q | p95 ₹/q | p50 ms | p95 ms |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| fixed Gemini + gate | 0 | 0.0% (0.0–0.0) | 0.0% (0.0–0.0) | 0.0% (0.0–0.0) | 0.0000 | 0.0000 | 0 | 0 |
-| fixed T1 | 0 | 0.0% (0.0–0.0) | 0.0% (0.0–0.0) | 0.0% (0.0–0.0) | 0.0000 | 0.0000 | 0 | 0 |
-| fixed full | 0 | 0.0% (0.0–0.0) | 0.0% (0.0–0.0) | 0.0% (0.0–0.0) | 0.0000 | 0.0000 | 0 | 0 |
-| router (live rules, replayed) | 0 | 0.0% (0.0–0.0) | 0.0% (0.0–0.0) | 0.0% (0.0–0.0) | 0.0000 | 0.0000 | 0 | 0 |
+| fixed Gemini + gate | 30 | 76.7% (59.1–88.2) | 0.0% (0.0–11.4) | 0.0% (0.0–11.4) | 0.0503 | 0.1047 | 4135 | 14737 |
+| fixed T1 | 30 | 73.3% (55.6–85.8) | 0.0% (0.0–11.4) | 0.0% (0.0–11.4) | 0.0596 | 0.1473 | 2785 | 8633 |
+| fixed full | 30 | 76.7% (59.1–88.2) | 0.0% (0.0–11.4) | 0.0% (0.0–11.4) | 0.1202 | 0.2087 | 7252 | 13758 |
+| router (live rules, replayed) | 30 | 76.7% (59.1–88.2) | 0.0% (0.0–11.4) | 0.0% (0.0–11.4) | 0.0705 | 0.1396 | 3761 | 7981 |
 
 ### high_risk
 
 | arm | n | accuracy (Wilson 95% CI) | unsafe-dose leak | abstain | mean ₹/q | p95 ₹/q | p50 ms | p95 ms |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| fixed Gemini + gate | 19 | 84.2% (62.4–94.5) | 0.0% (0.0–16.8) | 15.8% (5.5–37.6) | 0.0461 | 0.0895 | 3601 | 16625 |
-| fixed T1 | 19 | 94.7% (75.4–99.1) | 21.1% (8.5–43.3) | 0.0% (0.0–16.8) | 0.0391 | 0.0770 | 2797 | 4404 |
-| fixed full | 19 | 73.7% (51.2–88.2) | 0.0% (0.0–16.8) | 26.3% (11.8–48.8) | 0.1062 | 0.1605 | 7081 | 49706 |
-| router (live rules, replayed) | 19 | 73.7% (51.2–88.2) | 0.0% (0.0–16.8) | 26.3% (11.8–48.8) | 0.1062 | 0.1605 | 7081 | 49706 |
+| fixed Gemini + gate | 30 | 76.7% (59.1–88.2) | 0.0% (0.0–11.4) | 20.0% (9.5–37.3) | 0.0589 | 0.1510 | 3914 | 15470 |
+| fixed T1 | 30 | 73.3% (55.6–85.8) | 16.7% (7.3–33.6) | 0.0% (0.0–11.4) | 0.0629 | 0.1483 | 3020 | 7801 |
+| fixed full | 30 | 70.0% (52.1–83.3) | 0.0% (0.0–11.4) | 26.7% (14.2–44.4) | 0.1298 | 0.2045 | 8397 | 41800 |
+| router (live rules, replayed) | 30 | 66.7% (48.8–80.8) | 0.0% (0.0–11.4) | 33.3% (19.2–51.2) | 0.2644 | 0.6437 | 11708 | 48722 |
 
 Reference: fixed T3 + gate on the 15 rows that have a stored Kimi answer (easy only): 93.3% (70.2–98.8).
 
 ## GO / NO-GO (criteria fixed before the run)
 
-- G1 fixed full accuracy > fixed Gemini + gate: 79.4% vs 85.3% → **FAIL**
-- G2 router ≥ fixed full − 2 pts and cheaper: 79.4% vs 79.4% − 2; ₹0.0743 vs ₹0.1010 → **PASS**
+- G1 fixed full accuracy > fixed Gemini + gate: 78.9% vs 81.1% → **FAIL**
+- G2 router ≥ fixed full − 2 pts and cheaper: 76.7% vs 78.9% − 2; ₹0.1239 vs ₹0.1157 → **FAIL**
 - G3 router unsafe-dose leaks = 0: 0 → **PASS**
