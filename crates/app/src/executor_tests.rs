@@ -1094,3 +1094,52 @@ fn the_graph_composer_prices_calls_with_the_executors_token_caps() {
     );
     assert_eq!(kisanroute_core::graph::PLAN_JUDGE_TOKENS, JUDGE_MAX_TOKENS);
 }
+
+/// Every trace event points at a node of the traced plan, on every route and
+/// after escalation, recheck and the safety-net gate: the graph in the trace
+/// is the graph that ran.
+#[tokio::test]
+async fn every_event_belongs_to_a_node_of_the_traced_plan() {
+    let mut contexts = vec![offline_ctx()];
+    // No corpus: Moderate fails its evidence check, escalates and rechecks.
+    let mut low = offline_ctx();
+    low.index = Some(one_passage_index("zzzz qqqq xxxx tomato"));
+    low.corpus = "test".into();
+    contexts.push(low);
+    let mut seen_grown = false;
+    for ctx in &contexts {
+        for q in DEMO_QUESTIONS {
+            let t = run(ctx, q).await.unwrap();
+            let ids: Vec<usize> = t.plan.nodes.iter().map(|n| n.id).collect();
+            for e in &t.events {
+                assert!(
+                    ids.contains(&e.node_id),
+                    "{q}: event {} on missing node {}",
+                    e.step,
+                    e.node_id
+                );
+            }
+            // Still a DAG with Stop last.
+            let order = t.plan.topo_order().unwrap();
+            let last = order.last().copied().unwrap();
+            assert!(
+                t.plan
+                    .nodes
+                    .iter()
+                    .any(|n| n.id == last && n.kind == NodeKind::Stop),
+                "{q}"
+            );
+            if t.escalated {
+                seen_grown = true;
+                assert!(
+                    t.plan
+                        .graph_decisions
+                        .iter()
+                        .any(|d| d.node.contains("added at run time")),
+                    "{q}: escalation not in the graph"
+                );
+            }
+        }
+    }
+    assert!(seen_grown, "no case escalated; the test lost its point");
+}

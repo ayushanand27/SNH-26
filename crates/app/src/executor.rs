@@ -80,7 +80,7 @@ use kisanroute_core::guard::{
 };
 use kisanroute_core::needs::{InputKind, Needs};
 use kisanroute_core::plan::{
-    ESCALATION_RESERVE_CALLS, NodeKind, Plan, escalation_ladder, plan_for,
+    ESCALATION_RESERVE_CALLS, GraphDecision, NodeKind, Plan, escalation_ladder, plan_for,
 };
 use kisanroute_core::safety::{evidence_confidence, final_confidence};
 use kisanroute_llm::vision::{ImageClip, Vision, is_unreadable};
@@ -452,6 +452,13 @@ struct Totals {
     events: Vec<TraceEvent>,
     /// Hard per-question INR cap, checked before each call.
     budget: QuestionBudget,
+    /// Nodes the run added to the plan (escalation, recheck, safety-net
+    /// gate), so the traced graph is the graph that ran.
+    grown: Vec<kisanroute_core::plan::Node>,
+    /// Why each grown node was added.
+    grown_why: Vec<GraphDecision>,
+    /// Next free node id; 0 until set from the plan.
+    next_id: usize,
 }
 
 impl Totals {
@@ -460,8 +467,65 @@ impl Totals {
         Self {
             events: Vec::new(),
             budget: QuestionBudget::new(settings.budget.max_inr_per_question),
+            grown: Vec::new(),
+            grown_why: Vec::new(),
+            next_id: 0,
         }
     }
+
+    /// Start numbering grown nodes after the plan's highest id.
+    fn ids_after(&mut self, plan: &Plan) {
+        if self.next_id == 0 {
+            self.next_id = plan.nodes.iter().map(|n| n.id + 1).max().unwrap_or(0);
+        }
+    }
+
+    /// Add a node that the plan did not have, depending on `dep`, and return
+    /// its id. Events for the step it runs use this id.
+    fn grow(&mut self, kind: NodeKind, dep: usize, why: String) -> usize {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.grown_why.push(GraphDecision {
+            node: format!("{} (added at run time)", kind.label()),
+            included: true,
+            reason: why,
+        });
+        self.grown.push(kisanroute_core::plan::Node {
+            id,
+            kind,
+            deps: vec![dep],
+        });
+        id
+    }
+
+    /// The plan with every grown node appended. Stop also waits on each grown
+    /// node that nothing else depends on, so Stop stays last in topo order.
+    fn attach(&mut self, mut plan: Plan) -> Plan {
+        if self.grown.is_empty() {
+            return plan;
+        }
+        let grown = std::mem::take(&mut self.grown);
+        let leaves: Vec<usize> = grown
+            .iter()
+            .filter(|n| !grown.iter().any(|m| m.deps.contains(&n.id)))
+            .map(|n| n.id)
+            .collect();
+        if let Some(stop) = plan.nodes.iter_mut().find(|n| n.kind == NodeKind::Stop) {
+            stop.deps.extend(leaves);
+        }
+        plan.nodes.extend(grown);
+        plan.graph_decisions.append(&mut self.grown_why);
+        plan
+    }
+}
+
+/// Id of the plan's Stop node (the last node if there is none).
+fn stop_id(plan: &Plan) -> usize {
+    plan.nodes
+        .iter()
+        .find(|n| n.kind == NodeKind::Stop)
+        .or_else(|| plan.nodes.last())
+        .map_or(0, |n| n.id)
 }
 
 impl Totals {
@@ -1146,6 +1210,7 @@ async fn run_plan_from(
     let order = plan.topo_order()?;
 
     let mut t = Totals::new(&ctx.settings);
+    t.ids_after(&plan);
     for e in pre {
         t.budget.charge(e.inr);
         t.events.push(e);
@@ -1390,6 +1455,7 @@ async fn run_plan_from(
     if let Err(e) = walked {
         let why = e.downcast::<BudgetExceeded>()?;
         t.push_budget_stop(at_node, &why);
+        let plan = t.attach(plan);
         let mut trace = finish(
             question,
             policy.to_string(),
@@ -1468,6 +1534,8 @@ fn finalize(
         mut stop_reason,
         path,
     } = w;
+    t.ids_after(&plan);
+    let stop = stop_id(&plan);
     // Safety net: an Easy or Moderate answer can still volunteer a pesticide
     // dose (a leaf-curl answer may suggest a spray). The gate checks every
     // answer that has a dose or names a chemical, whatever the route, so a
@@ -1490,8 +1558,24 @@ fn finalize(
             confidence = Some(0.0);
         }
         gate_outcome = Some(out);
-        let last = plan.nodes.len().saturating_sub(1);
-        t.push_tool(last, "DoseGate (safety net)".into(), elapsed_ms(s), note);
+        // The step before Stop that produced the answer it checks.
+        let anchor = t.grown.last().map_or_else(
+            || {
+                plan.nodes
+                    .iter()
+                    .find(|n| n.id == stop)
+                    .and_then(|n| n.deps.iter().max().copied())
+                    .unwrap_or(stop)
+            },
+            |n| n.id,
+        );
+        let gate_id = t.grow(
+            NodeKind::DoseGate,
+            anchor,
+            "safety net: the answer names a chemical or a dose on a route without a DoseGate"
+                .into(),
+        );
+        t.push_tool(gate_id, "DoseGate (safety net)".into(), elapsed_ms(s), note);
     }
 
     // Final confidence: the weakest of judge, evidence and gate. With
@@ -1542,10 +1626,10 @@ fn finalize(
                 }
             }
         };
-        let last = plan.nodes.len().saturating_sub(1);
-        t.push_tool(last, "OutputGuard".into(), elapsed_ms(s), note);
+        t.push_tool(stop, "OutputGuard".into(), elapsed_ms(s), note);
     }
 
+    let plan = t.attach(plan);
     let mut trace = finish(
         question,
         policy.to_string(),
@@ -1633,8 +1717,17 @@ async fn escalate(
     } else {
         format!("Escalate → {next}")
     };
-    t.push_call(
+    let esc_id = t.grow(
+        NodeKind::Answer { tier: next.clone() },
         node_id,
+        if same {
+            format!("confidence {conf:.2} < {threshold} at the top of the ladder: retry with the objection")
+        } else {
+            format!("confidence {conf:.2} < {threshold}: escalate one tier up")
+        },
+    );
+    t.push_call(
+        esc_id,
         step,
         &next,
         &c,
@@ -1664,8 +1757,15 @@ async fn escalate(
         .await?;
     let letter = parse_letter(&r.content);
     let new_conf = if letter == Some('A') { 1.0 } else { 0.0 };
+    let recheck_id = t.grow(
+        NodeKind::Verify {
+            tier: check_tier.to_string(),
+        },
+        esc_id,
+        "an escalated answer is rechecked by another tier before it is shown".into(),
+    );
     t.push_call(
-        node_id,
+        recheck_id,
         format!("Recheck {check_tier}"),
         check_tier,
         &r,
