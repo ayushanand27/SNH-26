@@ -234,6 +234,7 @@ fn config_cutoffs_move_the_route_and_its_reason() {
     let cut = Cutoffs {
         easy_below_points: 0,
         high_risk_at_points: 100,
+        ..Cutoffs::default()
     };
     let e = estimate_with("When to sow wheat?", cut);
     assert_eq!(e.route, Route::Moderate);
@@ -246,9 +247,86 @@ fn config_cutoffs_move_the_route_and_its_reason() {
     let high = Cutoffs {
         easy_below_points: 30,
         high_risk_at_points: 10_000,
+        ..Cutoffs::default()
     };
     assert_eq!(
         estimate_with("How much imidacloprid per acre for cotton?", high).route,
         Route::HighRisk
     );
+}
+
+fn fuzzy() -> Cutoffs {
+    Cutoffs {
+        fuzzy_devanagari: true,
+        ..Cutoffs::default()
+    }
+}
+
+fn toks(s: &str) -> Vec<String> {
+    s.split_whitespace().map(str::to_string).collect()
+}
+
+#[test]
+fn fuzzy_devanagari_matches_asr_spellings() {
+    use crate::estimator::fuzzy_devanagari_match as m;
+    assert!(m(&toks("माटर"), "मटर"));
+    assert!(m(&toks("बिमारी"), "बीमारी"));
+    assert!(m(&toks("भसल"), "फसल"));
+    assert!(m(&toks("लक्षन"), "लक्षण"));
+    // A suffix on the token still matches.
+    assert!(m(&toks("बिमारियां"), "बीमारी"));
+    // Unrelated words do not.
+    assert!(!m(&toks("गेहूँ"), "मटर"));
+    assert!(!m(&toks("पानी"), "बीमारी"));
+}
+
+#[test]
+fn fuzzy_devanagari_one_edit_needs_five_letters() {
+    use crate::estimator::fuzzy_devanagari_match as m;
+    // "रोग" is 3 letters: spelling folds are allowed, an extra edit is not.
+    assert!(m(&toks("रोग"), "रोग"));
+    assert!(!m(&toks("रोक"), "रोग"));
+    // "फफूंद" is 5 letters once folded: one wrong letter still matches.
+    assert!(m(&toks("फफुंदी"), "फफूंद"));
+    assert!(m(&toks("फफंद"), "फफूंद"));
+}
+
+#[test]
+fn fuzzy_flag_moves_a_misspelt_disease_word_only_when_on() {
+    let q = "मेरी फसल में बिमारी लग गई है";
+    let off = estimate_with(q, Cutoffs::default());
+    let on = estimate_with(q, fuzzy());
+    assert_eq!(off.features.domain_terms, 0);
+    assert_eq!(on.features.domain_terms, 1);
+    assert!(on.score > off.score);
+    // The correct spelling scores the same with the flag on or off.
+    let right = "मेरी फसल में बीमारी लग गई है";
+    assert_eq!(
+        estimate_with(right, Cutoffs::default()),
+        estimate_with(right, fuzzy())
+    );
+}
+
+#[test]
+fn flag_off_matches_every_stored_split_route() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/splits");
+    let mut rows = 0;
+    for f in std::fs::read_dir(dir).unwrap() {
+        let p = f.unwrap().path();
+        if p.extension().and_then(|e| e.to_str()) != Some("jsonl") {
+            continue;
+        }
+        for line in std::fs::read_to_string(&p).unwrap().lines() {
+            let v: serde_json::Value = serde_json::from_str(line).unwrap();
+            let (q, stored) = (
+                v["question"].as_str().unwrap(),
+                v["route"].as_str().unwrap(),
+            );
+            let e = estimate_with(q, Cutoffs::default());
+            assert_eq!(e, estimate(q));
+            assert_eq!(e.route.as_str(), stored, "{} in {}", v["id"], p.display());
+            rows += 1;
+        }
+    }
+    assert!(rows > 500, "only {rows} rows read");
 }

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#EADFCB">
 <title data-i18n="brand">KisanRoute</title>
@@ -273,6 +274,20 @@
   .bgrid { display: grid; grid-template-columns: minmax(0,1.6fr) minmax(0,1fr); gap: 1rem; align-items: start; }
   .chart svg { display: block; width: 100%; height: auto; }
   .stats { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1px; background: var(--line); }
+  .caps-line { max-width: 76rem; margin: .4rem auto 0; padding: 0 1rem; color: var(--muted); font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
+  .caps-line b { color: var(--ink); font-weight: 600; }
+  table.pathway { width: 100%; border-collapse: collapse; }
+  table.pathway th { text-align: left; font-weight: 600; width: 28%; vertical-align: top; padding: .5rem .6rem; border-top: 1px solid var(--line); }
+  table.pathway td { vertical-align: top; padding: .5rem .6rem; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+  table.pathway td.val { width: 32%; font-weight: 600; }
+  table.pathway td.why { color: var(--muted); }
+  .sample-bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .75rem; }
+  .sample-bar button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  @media (max-width: 640px) {
+    table.pathway, table.pathway tbody, table.pathway tr, table.pathway th, table.pathway td { display: block; width: auto !important; }
+    table.pathway tr { padding: .4rem 0; border-top: 1px solid var(--line); }
+    table.pathway th, table.pathway td { border-top: 0; padding: .1rem .2rem; }
+  }
   .legend { display: flex; gap: .75rem; flex-wrap: wrap; padding: 0 1rem 1rem; color: var(--muted); font-size: .875rem; }
   .legend i { display: inline-block; width: .625rem; height: .625rem; margin-right: .35rem; border: 1px solid var(--clay-200); border-radius: 50%; vertical-align: .025rem; }
   .tech-drawer .pb { padding-top: .5rem; }
@@ -355,6 +370,7 @@
     <button type="button" class="btn" id="clearToken" data-i18n="forget">Forget</button>
   </div>
 </header>
+<div class="caps-line" id="capsLine" aria-live="polite"></div>
 <main class="shell" id="main">
   <section class="hero" aria-labelledby="heroTitle">
     <div class="hero-copy">
@@ -414,33 +430,25 @@
     </div>
     <details class="panel audit-drawer tech-drawer" id="techDrawer">
       <summary data-i18n="technical_drawer">Technical Audit &amp; Trace</summary>
-      <div class="pb muted" title="Fixed T3" data-i18n="fixed_definition" data-i18n-title="fixed_definition_tooltip">The comparison uses one call to a large model, without retrieval, a second opinion or a dose check.</div>
+      <div class="pb muted" data-i18n="fixed_definition">The comparison uses one call to a large model, without retrieval, a second opinion or a dose check.</div>
       <h3 data-i18n="needs_matrix">Needs matrix (this session)</h3><div class="tw" id="needs"><div class="empty" data-i18n="run_first">Run a question first.</div></div>
       <div id="executionSteps"></div>
       <h3 data-i18n="raw_trace">Raw JSON trace (last reply)</h3>      <pre class="json" id="raw" data-i18n="no_reply">No reply yet.</pre>
     </details>
   </section>
   <section id="viewBench" role="tabpanel" aria-labelledby="tabBench" hidden>
-    <div class="bgrid">
-      <div class="panel chart">
-        <div class="ph"><h2 data-i18n="chart_title">Cost vs accuracy, test_v2</h2><span class="sub" id="benchSrc"></span></div>
-        <div class="pb" id="pareto"><div class="empty" data-i18n="loading">Loading…</div></div>
-        <div class="legend" id="legend"></div>
-      </div>
-      <div class="stack">
-        <div class="panel">
-          <div class="ph"><h2 data-i18n="dual_check">Force dual-check (override)</h2></div>
-          <div class="stats" id="calStats"></div>
-          <div class="pb muted" id="calNote"></div>
-        </div>
-        <div class="panel">
-          <div class="ph"><h2 data-i18n="dose_evidence">CIB&amp;RC dose evidence</h2><span class="sub" id="doseCount"></span></div>
-          <div class="pb muted" data-i18n="dose_explainer">Only rows a person checked against the MUP PDF are trusted. A dose for any other row is unknown and is not shown.</div>
-          <div class="tw" id="doseTable"></div>
-        </div>
-      </div>
+    <div class="panel">
+      <div class="ph"><h2 data-i18n="dev_title">Dev check, 34 paired questions</h2><span class="sub" id="benchSrc"></span></div>
+      <div class="pb muted" data-i18n="dev_intro">The same 34 questions answered four ways. Small sample: the intervals overlap, so read the differences as hints, not proof. The Moderate route has no questions in this sample.</div>
+      <div class="tw" id="devTable"><div class="empty" data-i18n="loading">Loading…</div></div>
+      <div class="pb" id="devGates"></div>
+      <div class="pb muted" id="devNote"></div>
     </div>
-    <div class="panel" style="margin-top:1rem"><div class="ph"><h2 data-i18n="all_policies">All policies</h2><span class="sub" data-i18n="graded_questions">180 graded questions, scored once</span></div><div class="tw" id="benchTable"></div></div>
+    <div class="panel" style="margin-top:1rem">
+      <div class="ph"><h2 data-i18n="dose_evidence">CIB&amp;RC dose evidence</h2><span class="sub" id="doseCount"></span></div>
+      <div class="pb muted" data-i18n="dose_explainer">Only rows a person checked against the MUP PDF are trusted. A dose for any other row is unknown and is not shown.</div>
+      <div class="tw" id="doseTable"></div>
+    </div>
   </section>
   <button type="button" class="why-link" id="whyBtn" aria-expanded="false" aria-controls="whyPanel" data-i18n="why_title">Why use KisanRoute?</button>
   <section class="why-panel" id="whyPanel" hidden aria-labelledby="whyHeading">

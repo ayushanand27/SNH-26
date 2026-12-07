@@ -224,6 +224,7 @@ pub struct WhisperClient {
     api_key: SecretString,
     base_url: String,
     model: String,
+    prompt: Option<String>,
 }
 
 impl WhisperClient {
@@ -258,7 +259,16 @@ impl WhisperClient {
             api_key,
             base_url,
             model: WHISPER_MODEL.to_string(),
+            prompt: None,
         })
+    }
+
+    /// Send `prompt` (a vocabulary list) with every request. `None` or an
+    /// empty string sends nothing.
+    #[must_use]
+    pub fn with_prompt(mut self, prompt: Option<String>) -> Self {
+        self.prompt = prompt.filter(|p| !p.trim().is_empty());
+        self
     }
 
     /// The model this client asks for.
@@ -275,7 +285,7 @@ impl WhisperClient {
     pub async fn transcribe(&self, clip: &AudioClip) -> Result<Transcription, LlmError> {
         let url = format!("{}/audio/transcriptions", self.base_url);
         let boundary = boundary_for(clip.bytes());
-        let body = multipart_body(&boundary, &self.model, clip);
+        let body = multipart_body(&boundary, &self.model, self.prompt.as_deref(), clip);
         let start = Instant::now();
         // bearer_auth marks the header as sensitive, so reqwest won't print it.
         let resp = self
@@ -328,7 +338,12 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
 }
 
 /// The `multipart/form-data` body for one transcription request.
-pub(crate) fn multipart_body(boundary: &str, model: &str, clip: &AudioClip) -> Vec<u8> {
+pub(crate) fn multipart_body(
+    boundary: &str,
+    model: &str,
+    prompt: Option<&str>,
+    clip: &AudioClip,
+) -> Vec<u8> {
     let mut out = Vec::with_capacity(clip.bytes().len() + 512);
     let mut field = |name: &str, value: &str| {
         out.extend_from_slice(
@@ -341,6 +356,9 @@ pub(crate) fn multipart_body(boundary: &str, model: &str, clip: &AudioClip) -> V
     field("model", model);
     field("response_format", "verbose_json");
     field("temperature", "0");
+    if let Some(p) = prompt {
+        field("prompt", p);
+    }
     let fmt = clip.format();
     out.extend_from_slice(
         format!(

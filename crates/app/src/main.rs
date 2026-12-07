@@ -1442,7 +1442,7 @@ fn build_ctx(
             .map(WhisperClient::new)
             .transpose()
             .context("building the Whisper client")?
-            .map(SpeechToText::Groq),
+            .map(|c| SpeechToText::Groq(c.with_prompt(settings.media.whisper_prompt.clone()))),
         Mode::OllamaOnly => None,
     };
     // Photos: the [vision] model live (its own key), the mock offline, none

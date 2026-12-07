@@ -22,6 +22,10 @@ SpectoV National Hackathon SNH'26, AI track, problem **SNH-AI-02 NeuroRoute**. T
 
 ## Demo
 
+![Dashboard: a High-risk voice note recorded live on 7 Dec 2026, with the pathway decisions panel and the dose gate blocking the dose](docs/assets/dashboard_desktop_high_risk.png)
+
+The screenshot is the dashboard (`kisanroute --config config.live.toml --offline serve`) showing a trace recorded live on 7 Dec 2026; phone-width and other views are in [docs/assets](docs/assets/).
+
 The demo video is not recorded yet. Shot list: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md). The public URL runs an earlier build until it is redeployed ([docs/DEPLOY.md](docs/DEPLOY.md)). Run the three graphs offline with the commands in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md#how-kisanroute-answers-it).
 
 ## Why this exists
@@ -80,7 +84,7 @@ One line per requirement of SNH-AI-02, with its evidence.
 | Confidence estimation | Done, measured on dev: verifier AUC 0.72 (High risk, n = 30), 0.75 (n = 45); dose gate on every route | `results/dev_v6/report.md` |
 | Automatic escalation and termination | Done: re-answer on rejection, KCC hand-off, typed stop kind per question | `executor.rs`, `stop.rs`; [REQUIREMENTS.md](docs/REQUIREMENTS.md) |
 | Which model, retrieval, tool, verifier, budget, stop | Done: decisions recorded in every trace | [REQUIREMENTS.md](docs/REQUIREMENTS.md#2-decisions-per-input) |
-| Vision and audio | Done and measured on 12 voice notes and 12 photos (n = 12 each): transcribed 12/12; photo top-1 disease match 4/12, healthy leaves recognised 0/2 | [docs/MEDIA_EVAL.md](docs/MEDIA_EVAL.md) |
+| Vision and audio | Done and measured on 12 voice notes and 12 photos (n = 12 each): transcribed 12/12; photo top-1 disease match 4/12, healthy leaves recognised 0/2. Input-robustness changes (D49) are reported as before/after on the same inputs, not a held-out test: the offline spelling fix re-routes 1 of 12 stored transcripts (Easy to Moderate) and changes 0 of 90 dev_sweep rows; the Whisper-prompt and vision-prompt after runs are in the same file if present. Self-adjusting inputs are not claimed | [docs/MEDIA_EVAL.md](docs/MEDIA_EVAL.md#before--after) |
 | At least 3 models/components | Done: Gemini, DeepSeek, BM25 retrieval, dose gate, label lookup, Whisper, vision model | `config.live.toml` |
 | Cost and latency tracking | Done: tokens, ms and ₹ per node; latency is seconds, not the statement's example milliseconds | `crates/core/src/cost.rs`; [RESULTS.md](docs/RESULTS.md) |
 | External tools | Done: BM25 retrieval, dose gate, label lookup (local, no external API). The public demo has no KCC corpus (its source has no stated licence), so retrieval runs over the label table there | [LIMITATIONS.md](docs/LIMITATIONS.md) |
@@ -116,8 +120,8 @@ First single runs on 7 Dec 2026 with `config.live.toml` as it was then (the earl
 
 | Input | Result | Trace |
 |---|---|---|
-| Hindi voice note, 6.7 s (earlier build; 12 notes in [MEDIA_EVAL.md](docs/MEDIA_EVAL.md)) | Whisper transcribed it in 0.6 s, routed HighRisk, T3 answered, T2 verified, dose gate found no dose, then the evidence score was too low and the system handed off to the Kisan Call Centre (recorded before `evidence_escalates_only`). ₹0.59, 9.2 s | [`results/live_voice.json`](results/live_voice.json) |
-| Tomato leaf photo | Vision model described it, T1 answered, confidence was low so it escalated to T2, the dose gate blocked an unlabelled dose and kept the diagnosis. ₹0.33, 13.9 s | [`results/live_photo.json`](results/live_photo.json) |
+| Hindi voice note, 6.7 s (earlier ladder build; the deployed build's 12 notes are in [MEDIA_EVAL.md](docs/MEDIA_EVAL.md)) | Whisper transcribed it in 0.6 s, routed HighRisk, the large tier answered, a second model verified, dose gate found no dose, then the evidence score was too low and the system handed off to the Kisan Call Centre (recorded before `evidence_escalates_only`). ₹0.59, 9.2 s | [`results/live_voice.json`](results/live_voice.json) |
+| Tomato leaf photo (earlier ladder build; 12 photos in [MEDIA_EVAL.md](docs/MEDIA_EVAL.md)) | Vision model described it, the cheap tier answered, confidence was low so it escalated, the dose gate blocked an unlabelled dose and kept the diagnosis. ₹0.33, 13.9 s | [`results/live_photo.json`](results/live_photo.json) |
 
 The voice run showed the weakness that led to `evidence_escalates_only`: retrieval found little support for a Hindi-script question, so a verified answer was withheld.
 

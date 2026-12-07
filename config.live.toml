@@ -170,8 +170,8 @@ default = "shipped"
 calibrated_cells = "data/calibrated_cells_dev_v2.json"
 second_opinion = "DS"
 
-# Voice notes (Groq Whisper) and photos (the [vision] model below) both use
-# GROQ_API_KEY; the tiers use VELONA_API_KEY. Each is used only when its key is
+# Voice notes use Groq Whisper (GROQ_API_KEY); photos use the [vision] model
+# below and the tiers use VELONA_API_KEY. Each is used only when its key is
 # set; without the key, or with `--ollama`, a voice note or photo fails
 # closed to KCC with zero model calls. `--offline` uses deterministic mocks
 # (marked `mock` in the trace and in GET /api/capabilities), never the network.
@@ -179,6 +179,17 @@ second_opinion = "DS"
 [media]
 voice = true
 image = true
+# Whisper `prompt` (D49): a general farm vocabulary, written from general
+# knowledge of Hindi and Hinglish farming speech, NOT from the 12 recorded
+# test notes. It biases the transcript toward the right spelling of crops,
+# pests, diseases, inputs and units. Whisper reads only the last 224 tokens of
+# a prompt, so the most general words come last.
+whisper_prompt = """खेती, फसल, खरीफ, रबी, बुवाई, बुआई, सिंचाई, खाद, उर्वरक, यूरिया, डीएपी, बीज, \
+गेहूँ, धान, मक्का, बाजरा, सरसों, चना, मटर, अरहर, मूंग, सोयाबीन, कपास, गन्ना, आलू, टमाटर, \
+बैंगन, मिर्च, प्याज, भिंडी, मूँगफली, \
+बीमारी, रोग, कीट, कीटनाशक, फफूंदनाशक, दवा, छिड़काव, स्प्रे, मात्रा, खुराक, \
+तना छेदक, सुंडी, इल्ली, सफेद मक्खी, माहू, दीमक, झुलसा, पत्ती मोड़क, पीला रतुआ, धब्बे, \
+प्रति एकड़, प्रति हेक्टेयर, लीटर, मिली लीटर, ग्राम, किलो, पंप, टैंक, खेत, मिट्टी, पत्ते"""
 
 # The vision model that reads a farmer's photo into words: Gemini 3.8 Flash
 # through Velona, with the same VELONA_API_KEY as the tiers. Not Groq: its free
@@ -246,3 +257,8 @@ reasoning_effort = "high"
 [estimator]
 easy_below_points = 30
 high_risk_at_points = 100
+# D49: fold Devanagari spelling variants (nukta, chandrabindu, long/short
+# vowels, ख/ष/श) and allow one edit on words of 5+ letters before matching, so
+# speech-to-text misspellings still count. false in config.toml and every
+# frozen config, so their routes are unchanged.
+fuzzy_devanagari = true

@@ -3,6 +3,15 @@
 //! This is the second box of the NeuroRoute pipeline
 //! (Input → Estimator → **Model/Tool Graph Generation** → Execution → …).
 //!
+//! # The live design (D48)
+//! With `routing.answer_tier` set (`config.live.toml`) every route answers on
+//! that one tier. The templates below then differ only in what surrounds the
+//! answer: Easy has no retrieval, Moderate adds retrieval, HighRisk adds
+//! retrieval and a verifier on another model; the dose gate is on every route
+//! and the per-route `[compute]` sets `max_tokens` and effort. The tables and
+//! the T1 → T3 ladder text further down describe the **legacy / frozen-config
+//! path** that the frozen experiment results were produced with.
+//!
 //! # Why fixed templates, not a graph written by an LLM
 //! Letting a planner model write a free-form graph for every question sounds
 //! more flexible, but HybridFlow (Dec 2025) reports that 22–24% of planner-made
@@ -72,7 +81,7 @@
 //! HighRisk = Answer T3 (0.030476) + Verify T1 (0.015238) = 0.045714 + retry T3 0.030476 + recheck T1 0.015238 = ₹0.091427
 //! ```
 //!
-//! T2 (`qwen/qwen3.8-27b`, ₹0.192088 per call) was dropped from `config.toml`
+//! (Legacy `config.toml` figures.) T2 (`qwen/qwen3.8-27b`, ₹0.192088 per call) was dropped from `config.toml`
 //! on 1 Dec 2026, so HighRisk now costs about a fifth of its old ₹0.414652 plan.
 //!
 //! These are planning estimates. The real spend is measured per call in

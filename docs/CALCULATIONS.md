@@ -7,7 +7,7 @@ Rules for this file:
 - Where a module's constants are not final yet, the section says "see <file>" and gives the formula only.
 - Some examples need token counts or accuracies we have not measured yet. Those are marked **illustrative**. They show the arithmetic. They are not results.
 
-Numbers used from `config.toml`:
+Numbers used from the frozen default `config.toml` (the legacy ladder, not the deployed Gemini + DeepSeek design in `config.live.toml`, whose prices are in [MODELS.md](MODELS.md)):
 
 | Tier | Model | USD per 1M input | USD per 1M output | price_in + price_out |
 |------|-------|-----------------:|------------------:|---------------------:|

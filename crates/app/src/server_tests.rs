@@ -509,6 +509,11 @@ async fn sample_endpoint_serves_the_recorded_trace() {
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
     assert!(r.to_ascii_lowercase().contains("application/json"));
     assert!(r.contains("\"escalated\""), "{r}");
+    // Three traces recorded on 7 Dec 2026: Easy voice, Moderate photo, High-risk voice.
+    for id in ["easy_voice", "moderate_photo", "high_risk_voice"] {
+        assert!(r.contains(id), "{id} missing");
+    }
+    assert!(r.contains("2026-12-07"));
 }
 
 #[tokio::test]
@@ -846,8 +851,9 @@ fn workbench_has_no_inline_handlers_html_injection_or_cdn() {
 async fn benchmarks_and_dose_evidence_are_served() {
     let r = http(1, get_req("/api/benchmarks")).await;
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
-    assert!(r.contains("\"calibrated_ece\":0.036"));
-    assert!(r.contains("results/bakeoff_test_v2.md"));
+    assert!(r.contains("results/dev_v6/report.md"));
+    assert!(r.contains("\"accuracy\":85.3"), "{r}");
+    assert!(r.contains("\"verdict\":\"FAIL\""), "{r}");
     let r = http(1, get_req("/api/dose-evidence")).await;
     assert!(r.starts_with("HTTP/1.1 200"), "{r}");
     assert!(r.contains("\"in_use\""));

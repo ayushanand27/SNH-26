@@ -61,7 +61,7 @@ fn cost_bills_at_least_ten_seconds() {
 #[test]
 fn multipart_body_has_every_field_and_the_audio() {
     let c = clip(b"RIFFaudio");
-    let body = multipart_body("BND", WHISPER_MODEL, &c);
+    let body = multipart_body("BND", WHISPER_MODEL, None, &c);
     let s = String::from_utf8_lossy(&body);
     assert!(s.contains("name=\"model\"\r\n\r\nwhisper-large-v3-turbo\r\n"));
     assert!(s.contains("name=\"response_format\"\r\n\r\nverbose_json\r\n"));
@@ -100,4 +100,15 @@ fn failing_mock_fails() {
 fn whisper_base_url_must_be_http() {
     let err = WhisperClient::with_base_url(SecretString::from("k"), "ftp://x".into()).unwrap_err();
     assert!(matches!(err, LlmError::InvalidConfig(_)));
+}
+
+#[test]
+fn multipart_body_carries_the_prompt_only_when_set() {
+    let c = clip(b"RIFFaudio");
+    let with = String::from_utf8_lossy(&multipart_body("BND", WHISPER_MODEL, Some("फसल, मटर"), &c))
+        .into_owned();
+    assert!(with.contains("name=\"prompt\"\r\n\r\nफसल, मटर\r\n"));
+    let without =
+        String::from_utf8_lossy(&multipart_body("BND", WHISPER_MODEL, None, &c)).into_owned();
+    assert!(!without.contains("name=\"prompt\""));
 }

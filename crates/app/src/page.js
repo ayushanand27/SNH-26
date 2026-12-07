@@ -33,9 +33,18 @@ const store={get(k){try{return sessionStorage.getItem(k);}catch(_){return null;}
 
 // ---------- language and display ----------
 const EN={
+  pathway_title:'Pathway decisions',pathway_sub:'what the router chose, read from this trace',
+  pw_model:'Which model ran',pw_retrieval:'Retrieval?',pw_media:'Vision or audio?',pw_tool:'External tool?',pw_verify:'Second model verified?',pw_compute:'Compute budget',pw_stop:'Why it stopped',
+  role_answer:'answer model',role_verifier:'verifier',role_stt:'speech-to-text',role_vision:'vision',role_tool:'tool',
+  pw_no_model:'no model call',pw_text_input:'the input is text, so nothing is read first',pw_did_not_run:'did not run',pw_effort:'effort',pw_cap_spent:'₹{spent} spent of ₹{cap} cap',pw_reanswered:'re-answered once',pw_gate:'dose gate',pw_per_day:'/day',
+  dev_title:'Dev check, 34 paired questions',dev_intro:'The same 34 questions answered four ways. The sample is small and the intervals overlap, so read the differences as hints, not proof. The Moderate route has no questions in this sample.',
+  dev_arm:'way of answering',dev_n:'n',dev_leak:'unsafe-dose leak',dev_abstain:'withheld',dev_mean:'mean ₹ / question',dev_p95:'p95 time',dev_caption:'The same 34 questions, four ways (results/dev_v6/report.md)',
+  dev_gate_head:'GO / NO-GO checks, fixed before the run',dev_earlier:'The earlier design (test_v5 and test_v5b, 183 questions, three-tier ladder) is reported in {source}.',gate_pass:'PASS',gate_fail:'FAIL',
+  arm_fixed_gemini_gate:'one answer-model call + dose gate',arm_fixed_t1:'verifier model alone, no dose gate',arm_fixed_full:'full pipeline on every question',arm_router:'router (live rules, replayed)',
+  sample_easy_voice:'Easy · English voice note',sample_moderate_photo:'Moderate · maize rust photo',sample_high_risk_voice:'High risk · dose blocked by the gate',
   brand:'KisanRoute',skip_main:'Skip to main content',connecting:'Connecting…',no_reply:'No reply yet.',nav_sections:'KisanRoute sections',mode_help:'How this service answers',
   policy_label:'Policy',standard_mode:'Auto-route',standard_help:'The router picks the route for each question, with a dose safety check',
-  dual_check:'Force dual-check (override)',dual_help:'Override: always adds a second-family opinion and abstains below a per-route threshold; costs about 4 times more',avg_ms:'Avg server time',escalations:'Escalations',route_mix:'Routes: simple / local / higher risk',sample_banner:'Recorded example from the live deployment, 6 Dec 2026 (not a new call). Ask your own question below.',sample_caption:'Recorded example: what each question type needs',
+  dual_check:'Force dual-check (override)',dual_help:'Override: always adds a second-family opinion and abstains below a per-route threshold; costs about 4 times more',avg_ms:'Avg server time',escalations:'Escalations',route_mix:'Routes: simple / local / higher risk',sample_banner:'Recorded live on 7 Dec 2026 (not a new call): {value}. Ask your own question below.',sample_caption:'Recorded example: what each question type needs',
   text_size:'Text size',smaller_text:'Smaller text',default_text:'Default text size',larger_text:'Larger text',
   switch_language:'Switch language',language_help:'Switch between English and Hindi',lang_toggle:'हिन्दी',
   auth_required:'This service needs an API token.',token_placeholder:'Bearer token (kept in this tab only)',token_label:'API token',
@@ -56,13 +65,13 @@ const EN={
   dose_explainer:'Only rows a person checked against the MUP PDF are trusted. A dose for any other row is unknown and is not shown.',
   all_policies:'All policies',graded_questions:'180 graded questions, scored once',why_title:'Why use KisanRoute?',
   why_intro:'KisanRoute is a hackathon prototype that routes farm questions and checks pesticide doses against a label table. It explains what it checked, and when it cannot check a dose it withholds it.',
-  why_truth:'On test_v2, KisanRoute’s live routing did not perform better than one large-model call on accuracy or cost. Its added feature is the label-based dose check.',
+  why_truth:'On the 34-question dev check, running the full pipeline on every question was not more accurate than one answer-model call with the dose gate. The router was cheaper and faster than the full pipeline. Its added feature is the label-based dose check.',
   faq_label:'Frequently asked questions',faq_what_q:'What is KisanRoute?',
   faq_what_a:'It is a hackathon prototype that routes farm questions through a selected response path and shows the steps taken.',
   faq_dose_q:'How does the spray dose check work?',
   faq_dose_a:'It trusts only 40 of 44 rows human-verified from the CIB&RC MUP dated 30.09.2026. Other doses are withheld as unknown, and the Kisan Call Centre helpline 1800-180-1551 is shown.',
-  faq_results_q:'What did test_v2 show?',
-  faq_results_a:'On the 180-question test_v2 set, KisanRoute’s live routing did not perform better than one large-model call on accuracy or cost. It adds a dose check; the test does not measure dosing safety.',
+  faq_results_q:'What did the dev check show?',
+  faq_results_a:'On the 34-question dev check, the full pipeline on every question was not more accurate than one answer-model call with the dose gate; the router was cheaper and faster than the full pipeline. The sample is small and the intervals overlap.',
   faq_offline_q:'Can I try it without internet keys?',
   faq_offline_a:'Yes. Offline demo mode uses canned model replies and needs no API keys. It is for trying the interface, not for real advice.',
   faq_advice_q:'Is this official or a substitute for an agriculture officer?',
@@ -77,7 +86,7 @@ const EN={
   voice_input:'(voice note)',photo_input:'(leaf photo)',media_input:'(media)',parsed_from:'parsed from {source}',
   input_output:'input + output',tool:'tool',cached:'cached',request_error:'Request failed (status {status})',
   simple_route:'Simple route',retrieve:'Find local guidance',answer:'Prepare an answer',verify:'Second opinion',
-  self_check:'Answer review',dose_check:'Dose check',stop:'Finish',cheap_model:'low-cost model',strong_model:'large model',
+  self_check:'Answer review',dose_check:'Dose check',stop:'Finish',
   unknown_step:'Step',route:'route',rules_cost:'rules, ₹0',not_run:'not run',tokens_short:'tokens',retry:'retry',blocked:'BLOCKED',
   execution_chart_title:'Steps used to answer',execution_chart_desc:'The diagram shows which response steps ran, their duration, token count and cost.',
   route_easy:'simple',route_moderate:'needs local detail',route_high_risk:'higher risk',
@@ -128,14 +137,23 @@ const EN={
   bench_unavailable:'Benchmarks unavailable: {error}',no_policy_table:'No policy table found in {source}',
   accuracy_ci:'accuracy (95% CI)',question:'question',input:'input',route_label:'route',needs_caption:'Question needs recorded in this session',
   budget:'budget ₹',max_steps:'max steps',steps_table:'Execution steps',step_col:'step',
-  tier_col:'model type',model_col:'model',tokens_in_out:'tokens in/out',ms:'ms',note:'note',
+  tier_col:'role',model_col:'model',tokens_in_out:'tokens in/out',ms:'ms',note:'note',
   cost_accuracy_tooltip:'Pareto front',router_tooltip:'router',ece_tooltip:'ECE',gate_tooltip:'gate',
-  tier_tooltip:'T1 / T3',kcc_tooltip:'KCC',pareto_tooltip:'Pareto',fixed_definition_tooltip:'Fixed T3',
+  kcc_tooltip:'KCC',pareto_tooltip:'Pareto',
 };
 const HI={
+  pathway_title:'रास्ते के फैसले',pathway_sub:'राउटर ने क्या चुना, इसी रिकॉर्ड से पढ़ा गया',
+  pw_model:'कौन सा मॉडल चला',pw_retrieval:'संदर्भ खोज हुई?',pw_media:'तस्वीर या आवाज़?',pw_tool:'बाहरी टूल?',pw_verify:'दूसरे मॉडल ने जाँचा?',pw_compute:'गणना की सीमा',pw_stop:'क्यों रुका',
+  role_answer:'जवाब देने वाला मॉडल',role_verifier:'जाँचने वाला मॉडल',role_stt:'आवाज़ से लिखावट',role_vision:'तस्वीर पढ़ने वाला मॉडल',role_tool:'टूल',
+  pw_no_model:'कोई मॉडल कॉल नहीं',pw_text_input:'इनपुट लिखित है, इसलिए पहले कुछ पढ़ना नहीं पड़ा',pw_did_not_run:'नहीं चला',pw_effort:'सोचने का स्तर',pw_cap_spent:'सीमा ₹{cap} में से ₹{spent} खर्च',pw_reanswered:'एक बार दोबारा जवाब दिया',pw_gate:'डोज़ जाँच',pw_per_day:'/दिन',
+  dev_title:'डेव जाँच: 34 जोड़ी वाले सवाल',dev_intro:'वही 34 सवाल चार तरीकों से हल किए गए। नमूना छोटा है और भरोसे की सीमाएँ आपस में मिलती हैं, इसलिए अंतर को संकेत समझें, प्रमाण नहीं। इस नमूने में मध्यम रास्ते का कोई सवाल नहीं है।',
+  dev_arm:'जवाब देने का तरीका',dev_n:'सवाल',dev_leak:'असुरक्षित डोज़ दिखी',dev_abstain:'रोके गए',dev_mean:'औसत ₹ / सवाल',dev_p95:'p95 समय',dev_caption:'वही 34 सवाल, चार तरीके (results/dev_v6/report.md)',
+  dev_gate_head:'GO / NO-GO जाँच, चलाने से पहले तय',dev_earlier:'पहले वाली डिज़ाइन (test_v5 और test_v5b, 183 सवाल, तीन-स्तर वाली सीढ़ी) के नतीजे {source} में हैं।',gate_pass:'पास',gate_fail:'फेल',
+  arm_fixed_gemini_gate:'जवाब देने वाले मॉडल का एक कॉल + डोज़ जाँच',arm_fixed_t1:'जाँचने वाला मॉडल अकेले, बिना डोज़ जाँच',arm_fixed_full:'हर सवाल पर पूरा पाइपलाइन',arm_router:'राउटर (लाइव नियम, दोबारा चलाया)',
+  sample_easy_voice:'आसान · अंग्रेज़ी आवाज़ का संदेश',sample_moderate_photo:'मध्यम · मक्का रतुआ की तस्वीर',sample_high_risk_voice:'ज़्यादा जोखिम · डोज़ जाँच ने रोकी',
   brand:'किसानरूट',skip_main:'मुख्य सामग्री पर जाएँ',connecting:'जुड़ रहा है…',no_reply:'अभी कोई जवाब नहीं।',nav_sections:'किसानरूट के भाग',mode_help:'यह सेवा जवाब कैसे देती है',
   policy_label:'नीति',standard_mode:'ऑटो-रूट',standard_help:'राउटर हर सवाल के लिए रास्ता खुद चुनता है, डोज़ सुरक्षा जाँच के साथ',
-  dual_check:'दोहरी जाँच ज़बरदस्ती (ओवरराइड)',dual_help:'ओवरराइड: हमेशा दूसरे मॉडल परिवार की राय जोड़ता है और सीमा से कम भरोसे पर जवाब रोकता है; खर्च लगभग 4 गुना',avg_ms:'औसत सर्वर समय',escalations:'ऊपर के मॉडल को भेजे गए',route_mix:'रास्ते: सरल / स्थानीय / जोखिम वाले',sample_banner:'यह 6 दिसंबर 2026 को लाइव सेवा से रिकॉर्ड किया हुआ उदाहरण है (नया कॉल नहीं)। नीचे अपना सवाल पूछें।',sample_caption:'रिकॉर्ड किया हुआ उदाहरण: हर तरह के सवाल को क्या चाहिए',
+  dual_check:'दोहरी जाँच ज़बरदस्ती (ओवरराइड)',dual_help:'ओवरराइड: हमेशा दूसरे मॉडल परिवार की राय जोड़ता है और सीमा से कम भरोसे पर जवाब रोकता है; खर्च लगभग 4 गुना',avg_ms:'औसत सर्वर समय',escalations:'ऊपर के मॉडल को भेजे गए',route_mix:'रास्ते: सरल / स्थानीय / जोखिम वाले',sample_banner:'7 दिसंबर 2026 को लाइव रिकॉर्ड किया गया (नया कॉल नहीं): {value}। नीचे अपना सवाल पूछें।',sample_caption:'रिकॉर्ड किया हुआ उदाहरण: हर तरह के सवाल को क्या चाहिए',
   text_size:'अक्षर का आकार',smaller_text:'छोटे अक्षर',default_text:'सामान्य अक्षर आकार',larger_text:'बड़े अक्षर',
   switch_language:'भाषा बदलें',language_help:'अंग्रेज़ी और हिंदी में बदलें',lang_toggle:'English',
   auth_required:'इस सेवा के लिए API टोकन चाहिए।',token_placeholder:'Bearer टोकन (केवल इसी टैब में रहेगा)',token_label:'API टोकन',
@@ -157,13 +175,13 @@ const HI={
   dose_explainer:'सिर्फ वे पंक्तियाँ भरोसेमंद मानी जाती हैं जिन्हें किसी व्यक्ति ने MUP PDF से जाँचा है। दूसरी डोज़ की पुष्टि नहीं होती, इसलिए वह दिखाई नहीं जाती।',
   all_policies:'सभी तरीके',graded_questions:'180 जाँचे गए सवाल; एक बार मूल्यांकन',why_title:'किसानरूट क्यों इस्तेमाल करें?',
   why_intro:'किसानरूट हैकाथॉन का नमूना प्रोजेक्ट है। यह खेती के सवालों के लिए जवाब का तरीका चुनता है और कीटनाशक की डोज़ लेबल तालिका से जाँचता है। जाँच न हो पाए तो डोज़ नहीं दिखाता।',
-  why_truth:'test_v2 में किसानरूट का लाइव तरीका एक बड़े मॉडल के जवाब से न सही जवाबों में बेहतर रहा, न खर्च में। इसका अतिरिक्त काम डोज़ की लेबल-जाँच है।',
+  why_truth:'34 सवालों वाली डेव जाँच में हर सवाल पर पूरा पाइपलाइन चलाना, डोज़ जाँच के साथ एक जवाब देने वाले मॉडल से ज़्यादा सही नहीं रहा। राउटर पूरे पाइपलाइन से सस्ता और तेज़ रहा। इसका अतिरिक्त काम डोज़ की लेबल-जाँच है।',
   faq_label:'अक्सर पूछे जाने वाले सवाल',faq_what_q:'किसानरूट क्या है?',
   faq_what_a:'यह हैकाथॉन का नमूना प्रोजेक्ट है। यह खेती के सवाल के लिए जवाब का तरीका चुनता है और किए गए कदम दिखाता है।',
   faq_dose_q:'छिड़काव की डोज़ कैसे जाँची जाती है?',
   faq_dose_a:'यह 30.09.2026 की CIB&RC MUP की 44 में से 40 लोगों द्वारा जाँची पंक्तियों पर भरोसा करता है। दूसरी डोज़ की पुष्टि न होने पर उसे रोकता है और किसान कॉल सेंटर का नंबर 1800-180-1551 दिखाता है।',
-  faq_results_q:'test_v2 में क्या पता चला?',
-  faq_results_a:'180 सवालों वाले test_v2 में किसानरूट का लाइव तरीका एक बड़े मॉडल के जवाब से न सही जवाबों में बेहतर रहा, न खर्च में। इसमें डोज़ जाँच है; यह परीक्षण डोज़ की सुरक्षा नहीं मापता।',
+  faq_results_q:'डेव जाँच में क्या पता चला?',
+  faq_results_a:'34 सवालों वाली डेव जाँच में हर सवाल पर पूरा पाइपलाइन चलाना, डोज़ जाँच के साथ एक जवाब देने वाले मॉडल से ज़्यादा सही नहीं रहा; राउटर पूरे पाइपलाइन से सस्ता और तेज़ रहा। नमूना छोटा है और भरोसे की सीमाएँ आपस में मिलती हैं।',
   faq_offline_q:'क्या इसे इंटरनेट की API keys के बिना आज़मा सकते हैं?',
   faq_offline_a:'हाँ। ऑफलाइन डेमो में पहले से तैयार नमूना जवाब चलते हैं और API keys नहीं चाहिए। यह इंटरफ़ेस आज़माने के लिए है, असली सलाह के लिए नहीं।',
   faq_advice_q:'क्या यह सरकारी सेवा है या कृषि अधिकारी की जगह ले सकती है?',
@@ -178,7 +196,7 @@ const HI={
   voice_input:'(आवाज़ का संदेश)',photo_input:'(पत्ती की तस्वीर)',media_input:'(मीडिया)',parsed_from:'इस स्रोत से पढ़ा: {source}',
   input_output:'इनपुट + आउटपुट',tool:'साधन',cached:'कैश से',request_error:'अनुरोध विफल (स्थिति {status})',
   simple_route:'आसान तरीका',retrieve:'स्थानीय जानकारी खोजें',answer:'जवाब तैयार करें',verify:'दूसरी राय',
-  self_check:'जवाब की दोबारा जाँच',dose_check:'डोज़ जाँच',stop:'समाप्त',cheap_model:'कम खर्च वाला मॉडल',strong_model:'बड़ा मॉडल',
+  self_check:'जवाब की दोबारा जाँच',dose_check:'डोज़ जाँच',stop:'समाप्त',
   unknown_step:'कदम',route:'तरीका',rules_cost:'नियम, ₹0',not_run:'नहीं चला',tokens_short:'टोकन',retry:'दोबारा',blocked:'रोकी गई',
   execution_chart_title:'जवाब देने में लगे कदम',execution_chart_desc:'चित्र में चले हुए कदम, उनका समय, टोकन और खर्च दिखता है।',
   route_easy:'आसान',route_moderate:'स्थानीय जानकारी चाहिए',route_high_risk:'ज़्यादा जोखिम',
@@ -229,10 +247,9 @@ const HI={
   bench_unavailable:'माप के नतीजे उपलब्ध नहीं: {error}',no_policy_table:'{source} में तरीके की तालिका नहीं मिली',
   accuracy_ci:'सही जवाब (95% CI)',question:'सवाल',input:'इनपुट',route_label:'तरीका',needs_caption:'इस सत्र में दर्ज सवालों की ज़रूरतें',
   budget:'सीमा ₹',max_steps:'अधिकतम कदम',steps_table:'किए गए कदम',step_col:'कदम',
-  tier_col:'मॉडल का प्रकार',model_col:'मॉडल',tokens_in_out:'टोकन अंदर/बाहर',ms:'मिलीसेकंड',note:'टिप्पणी',
+  tier_col:'भूमिका',model_col:'मॉडल',tokens_in_out:'टोकन अंदर/बाहर',ms:'मिलीसेकंड',note:'टिप्पणी',
   cost_accuracy_tooltip:'खर्च-सही जवाब की सीमा',router_tooltip:'जवाब चुनने का तरीका',ece_tooltip:'भरोसे के अनुमान की त्रुटि',
-  gate_tooltip:'डोज़ जाँच',tier_tooltip:'मॉडल का स्तर',kcc_tooltip:'KCC',pareto_tooltip:'खर्च और सही जवाबों का बेहतर संतुलन',
-  fixed_definition_tooltip:'Fixed T3'
+  gate_tooltip:'डोज़ जाँच',kcc_tooltip:'KCC',pareto_tooltip:'खर्च और सही जवाबों का बेहतर संतुलन'
 };
 let language=store.get('kr_lang')==='hi'?'hi':'en';
 let dagData=null,dagW=0,activeWatch=null,activeKey=null;
@@ -303,8 +320,20 @@ function setMode(c){
   else if(shipped.mode==='mock'){pill.classList.add('mock');txt.textContent=t('demo_mode');}
   else txt.textContent=t('unavailable');
   pill.title=esc(shipped.detail);
+  setCapsLine(c);
   if(c.corpus)$('corpusText').textContent=t('corpus',{value:c.corpus});
   if(c.budget_inr_per_question!=null)$('cap').textContent='₹'+Number(c.budget_inr_per_question).toFixed(2)+'/q';
+}
+function setCapsLine(c){
+  const items=[[t('role_answer'),c.answer_model],[t('role_verifier'),c.verifier_model],[t('role_vision'),c.image&&c.image.model],[t('role_stt'),c.voice&&c.voice.model]];
+  const out=[];
+  items.forEach(([role,model])=>{if(model){if(out.length)out.push(' · ');out.push(h('span',{},role+': ',h('b',{text:model})));}});
+  if(c.budget_inr_per_question!=null){
+    if(out.length)out.push(' · ');
+    out.push(h('b',{text:'₹'+Number(c.budget_inr_per_question).toFixed(2)+'/q'}));
+    if(c.budget_inr_per_day!=null)out.push(' · ',h('b',{text:'₹'+Number(c.budget_inr_per_day).toFixed(2)+t('pw_per_day')}));
+  }
+  $('capsLine').replaceChildren(...out);
 }
 function setMedia(btn,state,st){
   const on=!!(st&&st.available&&(st.mode==='live'||st.mode==='mock'));
@@ -377,9 +406,8 @@ async function loadPresets(){
 // ---------- DAG (pure SVG) ----------
 function kindLabel(k){
   if(!k)return'?';
-  const n={retrieve:t('retrieve'),answer:t('answer'),verify:t('verify'),self_check:t('self_check'),dose_gate:t('dose_check'),stop:t('stop')}[k.type]||t('unknown_step');
-  const tier=k.tier==='T1'?t('cheap_model'):k.tier==='T3'?t('strong_model'):'';
-  return n+(tier?' · '+tier:'')+(k.k?' · '+k.k:'');
+  const n={retrieve:t('retrieve'),answer:t('role_answer'),verify:t('role_verifier'),self_check:t('self_check'),dose_gate:t('dose_check'),stop:t('stop'),transcribe:t('role_stt'),describe:t('role_vision')}[k.type]||t('unknown_step');
+  return n+(k.k?' · '+k.k:'');
 }
 function routeLabel(route){
   return ({easy:t('route_easy'),moderate:t('route_moderate'),high_risk:t('route_high_risk')})[String(route).toLowerCase()]||t('unknown_route');
@@ -432,7 +460,7 @@ function dagSvg(data,availPx){
   const width=Math.max(avail,layoutWidth);
   const offsetX=(width-layoutWidth)/2;
   const col={est:'var(--blue)',ran:'var(--acc)',esc:'var(--warn)',skip:'var(--line2)',blocked:'var(--bad)',safe:'var(--ok)'};
-  const svg=s('svg',{viewBox:'0 0 '+width+' '+height,width:'100%',height:'auto',preserveAspectRatio:'xMidYMid meet',role:'img','aria-label':nodes.map(n=>n.label).join(' → ')});
+  const svg=s('svg',{viewBox:'0 0 '+width+' '+height,width:'100%',preserveAspectRatio:'xMidYMid meet',role:'img','aria-label':nodes.map(n=>n.label).join(' → ')});
   svg.style.width='100%';svg.style.height='auto';
   svg.append(s('title',{text:t('execution_chart_title')}),s('desc',{text:t('execution_chart_desc')}));
   const markerId='arr-dag';
@@ -497,6 +525,35 @@ function routedPanel(t){
       metric(tr('cost'),inr(t.total_inr),tr('cap',{value:'₹'+budget.toFixed(2)+'/q'}),[budget?t.total_inr/budget:0,'var(--blue)']),
       conf));
 }
+function pathwayPanel(d){
+  const gd=(d.plan&&d.plan.graph_decisions)||[];
+  const dec=(...prefixes)=>gd.find(g=>prefixes.some(p=>String(g.node).startsWith(p)));
+  const why=(...prefixes)=>{const g=dec(...prefixes);return g?g.reason:'';};
+  const ev=(re)=>d.events.find(e=>re.test(String(e.step||'')));
+  const yn=b=>b?t('yes'):t('no');
+  const ran=d.events.filter(e=>(e.calls||0)>0&&e.model);
+  const models=[];ran.forEach(e=>{const x=roleOf(e)+': '+e.model;if(!models.includes(x))models.push(x);});
+  const rows=[];
+  rows.push([t('pw_model'),models.length?models.join(' · '):t('pw_no_model'),why('Answer')||esc(d.stop_reason||'')]);
+  const ret=ev(/^Retrieve/i);
+  rows.push([t('pw_retrieval'),yn(!!ret)+(ret&&ret.note?' · '+ret.note:''),why('Retrieve')||(ret?'':t('pw_did_not_run'))]);
+  const stt=ev(/^Transcribe/i),vis=ev(/^Describe/i);
+  const media=stt?yn(true)+' · '+t('role_stt')+': '+stt.model:vis?yn(true)+' · '+t('role_vision')+': '+vis.model:yn(false);
+  rows.push([t('pw_media'),media,why('Transcribe','Describe')||t('pw_text_input')]);
+  const gate=ev(/DoseGate/i);const gv=verdictOf(d.gate);
+  const gateName={safe:t('safe'),unsafe:t('unsafe'),unknown:t('unknown'),nodose:t('no_dose_short')}[gv]||'';
+  const tools=[];if(ret)tools.push('BM25');if(gate)tools.push(t('pw_gate')+(gateName?' ('+gateName+')':''));
+  rows.push([t('pw_tool'),tools.length?yn(true)+' · '+tools.join(', '):yn(false),why('DoseGate')||(gate?'':t('pw_did_not_run'))]);
+  const ver=d.events.filter(e=>/^(Verify|Recheck)/i.test(String(e.step||'')));
+  const again=d.events.some(e=>/^Re-answer/i.test(String(e.step||'')));
+  rows.push([t('pw_verify'),ver.length?yn(true)+' · '+ver.length+'× '+(ver[ver.length-1].note||'')+(again?' · '+t('pw_reanswered'):''):yn(false),
+    why('Verify T','Verify')||(ver.length?'':t('pw_did_not_run'))+(again?' '+why('Answer T2 (added'):'')]);
+  const c=d.compute||{};
+  rows.push([t('pw_compute'),(c.max_tokens!=null?'max_tokens '+c.max_tokens+' · ':'')+(c.reasoning_effort?t('pw_effort')+' '+c.reasoning_effort+' · ':'')+t('pw_cap_spent',{spent:Number(d.total_inr).toFixed(3),cap:Number(d.budget_limit_inr||0).toFixed(2)}),why('graph')]);
+  rows.push([t('pw_stop'),esc(d.stop_kind||'-'),esc(d.stop_reason||'')]);
+  const table=h('table',{class:'pathway'},h('tbody',{},rows.map(([k,v,r])=>h('tr',{},h('th',{scope:'row',text:k}),h('td',{class:'val',text:v}),h('td',{class:'why',text:r})))));
+  return panel(t('pathway_title'),t('pathway_sub'),h('div',{class:'pb'},table));
+}
 function gatePanel(data){
   const v=verdictOf(data.gate);
   const map={safe:[t('safe'),t('safe_icon'),'t-safe','safe',t('safe_line')],unsafe:[t('unsafe'),t('unsafe_icon'),'t-unsafe','unsafe',t('unsafe_line')],unknown:[t('unknown'),t('unknown_icon'),'t-unknown','unknown',t('unknown_line')]};
@@ -535,7 +592,6 @@ function calibratedPanel(data){
   const dl=h('dl',{class:'kv'});
   [['route_lambda_tau',routeLabel(c.route)+' · '+c.lambda+' · '+Number(c.tau).toFixed(2)],['stage_one',esc(c.stage1_cell||'–')+' p '+p(c.p1)],['second_opinion',c.ds_asked?t('yes'):t('not_asked')],['stage_two',esc(c.stage2_cell||'–')+' p '+p(c.p2)],['shown_from',esc(c.shown_from)]]
     .forEach(([k,v])=>dl.append(h('dt',{text:t(k)}),h('dd',{text:v})));
-  dl.title=t('tier_tooltip');
   return panel(t('high_safety'),null,h('div',{class:'pb'},dl,h('div',{class:'muted',text:t('cal_details',{cost:esc(c.cost_note),transfer:esc(c.transfer_note),cells:esc(c.fitted_on)})})));
 }
 function pctDelta(x,y){return y>0?(x-y)/y*100:0;}
@@ -545,7 +601,6 @@ function baselinePanel(d){
   if(!b){
     const why=r.input!=='text'?t('no_baseline_media'):t('compare_off');
     const p=panel(t('unguarded_title'),null,h('div',{class:'empty',text:why}));
-    p.title='Fixed T3';
     return p;
   }
   // The leak badge is computed from this reply's traces: the baseline showed
@@ -553,7 +608,6 @@ function baselinePanel(d){
   // blocked the dose on the routed side.
   const leak=!!d.baseline_unsafe_dose_shown&&blocks(r.gate);
   const p=h('section',{class:'panel'+(leak?' leakpanel':'')});
-  p.title='Fixed T3';
   p.append(h('div',{class:'ph'},h('h2',{class:'compare-heading',text:t('unguarded_title')}),h('span',{class:'sub',text:t('large_call_note')})));
   if(leak){
     const raw=(b.gate&&b.gate.claims||[]).map(c=>c.raw).filter(Boolean).join('; ');
@@ -573,15 +627,21 @@ function baselinePanel(d){
   return p;
 }
 function warnIcon(){return s('svg',{width:'20',height:'20',viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'2','aria-hidden':'true'},s('path',{d:'M12 3 2 21h20L12 3z'}),s('path',{d:'M12 10v5M12 18v.5'}));}
-function tierLabel(tier){return tier==='T1'?t('cheap_model'):tier==='T3'?t('strong_model'):tier||'-';}
+const ROLE_BY_STEP=[[/^Transcribe/i,'role_stt'],[/^Describe/i,'role_vision'],[/^(Verify|Recheck|SelfCheck)/i,'role_verifier'],[/^(Answer|Re-answer|Retry)/i,'role_answer']];
+function roleOf(e){
+  const m=ROLE_BY_STEP.find(([re])=>re.test(String(e.step||'')));
+  if(m)return t(m[1]);
+  if(e.tier==='T1')return t('role_verifier');
+  return e.tier?t('role_answer'):t('role_tool');
+}
 function stepLabel(raw){
-  const map=[[/^Retrieve/i,'retrieve'],[/^Answer/i,'answer'],[/^(Verify|Recheck)/i,'verify'],[/DoseGate/i,'dose_check'],[/SelfCheck/i,'self_check'],[/Retry|Escalat/i,'retry'],[/^Stop/i,'stop']];
+  const map=[[/^Retrieve/i,'retrieve'],[/^Transcribe/i,'role_stt'],[/^Describe/i,'role_vision'],[/^(Answer|Re-answer)/i,'role_answer'],[/^(Verify|Recheck)/i,'role_verifier'],[/DoseGate/i,'dose_check'],[/SelfCheck/i,'self_check'],[/Retry|Escalat/i,'retry'],[/^Stop/i,'stop']];
   const match=map.find(([pattern])=>pattern.test(String(raw||'')));
   return match?t(match[1]):raw;
 }
 function eventsPanel(data){
-  const rows=data.events.map(e=>h('tr',{class:isEsc(e)?'esc':null},h('td',{text:stepLabel(e.step),title:e.step}),h('td',{text:tierLabel(e.tier),title:e.tier||''}),h('td',{text:(e.model||e.provider||t('tool'))+(e.cached?' ('+t('cached')+')':'')}),h('td',{class:'n',text:e.tokens_in+'/'+e.tokens_out}),h('td',{class:'n',text:Math.round(e.ms)}),h('td',{class:'n',text:Number(e.inr).toFixed(5)}),h('td',{class:'execution-note',text:e.note})));
-  const table=h('table',{class:'execution-table'},h('caption',{text:t('steps_table')}),h('colgroup',{},['c-step','c-tier','c-model','c-tokens','c-ms','c-cost','c-note'].map(name=>h('col',{class:name}))),h('tr',{},['step_col','tier_col','model_col','tokens_in_out','ms','cost','note'].map((x,i)=>h('th',{class:i>2&&i<6?'n':null,text:t(x),title:x==='tier_col'?t('tier_tooltip'):null}))),rows);
+  const rows=data.events.map(e=>h('tr',{class:isEsc(e)?'esc':null},h('td',{text:stepLabel(e.step),title:e.step}),h('td',{text:roleOf(e)}),h('td',{text:(e.model||e.provider||t('tool'))+(e.cached?' ('+t('cached')+')':'')}),h('td',{class:'n',text:e.tokens_in+'/'+e.tokens_out}),h('td',{class:'n',text:Math.round(e.ms)}),h('td',{class:'n',text:Number(e.inr).toFixed(5)}),h('td',{class:'execution-note',text:e.note})));
+  const table=h('table',{class:'execution-table'},h('caption',{text:t('steps_table')}),h('colgroup',{},['c-step','c-tier','c-model','c-tokens','c-ms','c-cost','c-note'].map(name=>h('col',{class:name}))),h('tr',{},['step_col','tier_col','model_col','tokens_in_out','ms','cost','note'].map((x,i)=>h('th',{class:i>2&&i<6?'n':null,text:t(x)}))),rows);
   return h('details',{class:'execution-steps'},h('summary',{text:t('step_count',{count:data.events.length})}),h('div',{class:'tw execution-table-wrap'},table));
 }
 function render(d){
@@ -589,12 +649,13 @@ function render(d){
   const wasOpen=!!(old&&old.open);
   dagData=d.routed;
   const t=d.routed;
-  const left=h('div',{class:'stack'},routedPanel(t),gatePanel(t),answerPanel(t),calibratedPanel(t));
+  const left=h('div',{class:'stack'},routedPanel(t),pathwayPanel(t),gatePanel(t),answerPanel(t),calibratedPanel(t));
   const right=h('div',{class:'stack'},baselinePanel(d),estimatorPanel(t));
   $('executionSteps').replaceChildren(eventsPanel(t));
   $('executionSteps').querySelector('details').open=wasOpen;
   $('out').replaceChildren(h('div',{class:'split'},left,right));
   drawDag(true);
+  if(d.sample!=null)$('out').prepend(sampleBar(d.sample));
 }
 function showError(msg){$('out').replaceChildren(h('div',{class:'panel empty err',style:'margin-top:14px',text:msg}));}
 
@@ -647,63 +708,23 @@ $('mic').addEventListener('click',async()=>{
 });
 
 // ---------- benchmarks tab ----------
-const NAMED={'fixed T1':'var(--faint)','fixed T3':'var(--blue)','routed T1 / T3 / T3+verify':'var(--warn)','calibrated':'var(--acc)','fixed tiebreak':'var(--violet)'};
-const POLICY_LABELS={
-  'fixed T1':'policy_cheap','fixed T3':'policy_large','fixed T3+verify':'policy_verified_large',
-  'fixed agree':'policy_agreement','fixed vote3':'policy_vote','fixed tiebreak':'policy_tiebreak',
-  'fixed T3=DS':'policy_ds','routed T1 / T3 / T3+verify':'policy_standard',
-  'routed T3+verify / T3 / agree':'policy_routed_extra','calibrated':'policy_calibrated'
-};
-function displayPolicy(name){return POLICY_LABELS[name]?t(POLICY_LABELS[name]):name;}
-function paretoSvg(b){
-  const pts=b.policies;const W=640,H=360,L=52,R=20,T=18,B=44;
-  const xmax=Math.ceil(Math.max(...pts.map(p=>p.inr_per_1k))*1.12/10)*10;
-  const ylo=Math.floor(Math.min(...pts.map(p=>p.ci_lo))/5)*5,yhi=Math.ceil(Math.max(...pts.map(p=>p.ci_hi))/5)*5;
-  const X=v=>L+(v/xmax)*(W-L-R),Y=v=>T+(1-(v-ylo)/(yhi-ylo))*(H-T-B);
-  const svg=s('svg',{viewBox:'0 0 '+W+' '+H,role:'img','aria-labelledby':'benchChartTitle benchChartDesc'});
-  svg.append(s('title',{id:'benchChartTitle',text:t('chart_title_accessible')}),s('desc',{id:'benchChartDesc',text:t('chart_desc')}));
-  const mono='ui-monospace,Menlo,Consolas,monospace';
-  for(let y=ylo;y<=yhi;y+=5){svg.append(s('line',{x1:L,x2:W-R,y1:Y(y),y2:Y(y),stroke:'var(--line)'}));svg.append(s('text',{x:L-8,y:Y(y)+4,'text-anchor':'end','font-size':'.6875em','font-family':mono,fill:'var(--mute)',text:y+'%'}));}
-  for(let x=0;x<=xmax;x+=10){svg.append(s('line',{x1:X(x),x2:X(x),y1:T,y2:H-B,stroke:'var(--line)','stroke-dasharray':'2 3'}));svg.append(s('text',{x:X(x),y:H-B+16,'text-anchor':'middle','font-size':'.6875em','font-family':mono,fill:'var(--mute)',text:'₹'+x}));}
-  svg.append(s('text',{x:(L+W-R)/2,y:H-6,'text-anchor':'middle','font-size':'.71875em',fill:'var(--mute)',text:t('cost_axis')}));
-  svg.append(s('text',{x:14,y:(T+H-B)/2,'text-anchor':'middle','font-size':'.71875em',fill:'var(--mute)',transform:'rotate(-90 14 '+((T+H-B)/2)+')',text:t('accuracy_axis')}));
-  const front=pts.filter(p=>p.pareto).sort((a,c)=>a.inr_per_1k-c.inr_per_1k);
-  if(front.length>1)svg.append(s('polyline',{points:front.map(p=>X(p.inr_per_1k)+','+Y(p.accuracy)).join(' '),fill:'none',stroke:'var(--ink)','stroke-opacity':'.35','stroke-width':'1.5','stroke-dasharray':'5 4'}));
-  const off={'fixed T1':[0,24,'middle'],'fixed T3':[0,-14,'middle'],'routed T1 / T3 / T3+verify':[8,16,'start'],'calibrated':[10,4,'start'],'fixed tiebreak':[-10,-10,'end']};
-  pts.forEach(p=>{
-    const named=p.name in NAMED;const c=named?NAMED[p.name]:'var(--line2)';const x=X(p.inr_per_1k),y=Y(p.accuracy);
-    const g=s('g',{},s('title',{text:p.name+': '+pc(p.accuracy)+'% (CI '+pc(p.ci_lo)+'–'+pc(p.ci_hi)+'), wrong '+pc(p.wrong)+'%, abstain '+pc(p.abstain)+'%, ₹'+p.inr_per_1k.toFixed(2)+' per 1k'}));
-    g.append(s('line',{x1:x,x2:x,y1:Y(p.ci_lo),y2:Y(p.ci_hi),stroke:c,'stroke-width':named?'2':'1','stroke-opacity':named?'.55':'.8'}));
-    g.append(s('circle',{cx:x,cy:y,r:named?'6':'3.5',fill:c,stroke:'var(--panel)','stroke-width':'2'}));
-    if(named){const o=off[p.name]||[8,-8,'start'];g.append(s('text',{x:x+o[0],y:y+o[1],'text-anchor':o[2],'font-size':'.75em','font-weight':'600',fill:'var(--ink)','paint-order':'stroke',stroke:'var(--panel)','stroke-width':'4','stroke-linejoin':'round'},s('title',{text:p.name}),displayPolicy(p.name)+' '+pc(p.accuracy)+'%'));}
-    svg.append(g);
-  });
-  return svg;
-}
+const ARM_LABELS={'fixed Gemini + gate':'arm_fixed_gemini_gate','fixed T1':'arm_fixed_t1','fixed full':'arm_fixed_full','router (live rules, replayed)':'arm_router'};
+function armLabel(name){return ARM_LABELS[name]?t(ARM_LABELS[name]):name;}
 async function loadBench(){
   try{
     const b=await (await fetch('/api/benchmarks')).json();
-    $('benchSrc').textContent=esc(b.split)+' · '+t('parsed_from',{source:esc(b.source)});
-    if(!b.policies.length){$('pareto').replaceChildren(h('div',{class:'empty',text:t('no_policy_table',{source:esc(b.source)})}));return;}
-    $('pareto').replaceChildren(paretoSvg(b));
-    $('legend').replaceChildren(...Object.entries(NAMED).map(([n,c])=>{const i=h('i');i.style.background=c;return h('span',{title:n},i,displayPolicy(n));}),
-      (()=>{const i=h('i');i.style.background='var(--line2)';return h('span',{},i,t('other_policies'));})(),h('span',{title:t('pareto_tooltip'),text:t('frontier_legend')}));
-    const find=n=>b.policies.find(p=>p.name===n);
-    const cal=find('calibrated'),t3=find('fixed T3'),hr=b.calibrated_high_risk;
-    if(cal&&t3){
-      $('calStats').replaceChildren(
-        metric(t('accuracy'),pc(cal.accuracy)+'%',t('accuracy_summary',{lo:pc(cal.ci_lo),hi:pc(cal.ci_hi),large:pc(t3.accuracy)})),
-        metric(t('high_risk_errors'),hr?pc(hr.wrong)+'%':'–',hr?t('abstains_to_kcc',{value:pc(hr.abstain)}):''),
-        metric(t('confidence_error'),b.calibrated_ece!=null?Number(b.calibrated_ece).toFixed(3):'–',t('confidence_error_metric'),null),
-        metric(t('cost'),'₹'+cal.inr_per_1k.toFixed(2)+' /1k',t('times_large_model',{value:(cal.inr_per_1k/t3.inr_per_1k).toFixed(1)})));
-      $('calStats').querySelectorAll('.metric')[2].title=t('ece_tooltip');
-      $('calStats').querySelectorAll('.metric')[0].title='fixed T3';
-      $('calNote').textContent=t('cal_note',{ratio:(cal.inr_per_1k/t3.inr_per_1k).toFixed(1),latency:Math.round(cal.mean_ms).toLocaleString()});
-    }
-    const headerKeys=['policy','accuracy_ci','wrong','abstain','cost_per_1k','mean_response','p95_response','cost_accuracy_front'];
-    const head=h('tr',{},headerKeys.map((x,i)=>h('th',{class:i&&i<7?'n':null,text:t(x),title:x==='cost_accuracy_front'?t('pareto_tooltip'):null})));
-    $('benchTable').replaceChildren(h('table',{},h('caption',{text:t('bench_caption')}),head,b.policies.map(p=>h('tr',{},h('td',{title:p.name,text:displayPolicy(p.name)}),h('td',{class:'n',text:pc(p.accuracy)+'% ('+pc(p.ci_lo)+'–'+pc(p.ci_hi)+')'}),h('td',{class:'n',text:pc(p.wrong)+'%'}),h('td',{class:'n',text:pc(p.abstain)+'%'}),h('td',{class:'n',text:p.inr_per_1k.toFixed(2)}),h('td',{class:'n',text:Math.round(p.mean_ms)}),h('td',{class:'n',text:Math.round(p.p95_ms)}),h('td',{text:p.pareto?t('yes'):t('no'),title:t('pareto_tooltip')})))));
-  }catch(e){$('pareto').replaceChildren(h('div',{class:'empty err',text:t('bench_unavailable',{error:String(e)})}));}
+    $('benchSrc').textContent=t('parsed_from',{source:esc(b.source)});
+    if(!b.arms.length){$('devTable').replaceChildren(h('div',{class:'empty',text:t('no_policy_table',{source:esc(b.source)})}));return;}
+    const cols=['dev_arm','dev_n','accuracy_ci','dev_leak','dev_abstain','dev_mean','dev_p95'];
+    const head=h('tr',{},cols.map((x,i)=>h('th',{class:i?'n':null,text:t(x)})));
+    const rows=b.arms.map(a=>h('tr',{},h('td',{title:a.name,text:armLabel(a.name)}),h('td',{class:'n',text:String(a.n)}),
+      h('td',{class:'n',text:pc(a.accuracy)+'% ('+pc(a.ci_lo)+'–'+pc(a.ci_hi)+')'}),h('td',{class:'n',text:pc(a.leak)+'%'}),h('td',{class:'n',text:pc(a.abstain)+'%'}),
+      h('td',{class:'n',text:'₹'+a.mean_inr.toFixed(4)}),h('td',{class:'n',text:Math.round(a.p95_ms).toLocaleString()+' '+t('ms')})));
+    $('devTable').replaceChildren(h('table',{},h('caption',{text:t('dev_caption')}),head,rows));
+    $('devGates').replaceChildren(h('h3',{text:t('dev_gate_head')}),h('ul',{class:'reasons'},b.gates.map(g=>
+      h('li',{},h('span',{class:'tag '+(g.verdict==='PASS'?'t-safe':'t-unsafe'),text:t(g.verdict==='PASS'?'gate_pass':'gate_fail')}),' '+g.id+' · '+g.text))));
+    $('devNote').textContent=t('dev_earlier',{source:esc(b.earlier)});
+  }catch(e){$('devTable').replaceChildren(h('div',{class:'empty err',text:t('bench_unavailable',{error:String(e)})}));}
 }
 async function loadEvidence(){
   try{
@@ -728,19 +749,33 @@ function renderNeeds(){
 }
 function renderRaw(){if(lastReply)$('raw').textContent=JSON.stringify(lastReply,null,2);}
 
+let samples=[];
+function sampleBar(i){
+  const bar=h('div',{class:'panel pb sample-bar',role:'note'},h('span',{class:'muted',text:t('sample_banner',{value:sampleLabel(samples[i])})}));
+  samples.forEach((x,j)=>{
+    const b=h('button',{type:'button',class:'btn','aria-pressed':String(j===i),text:sampleLabel(x)});
+    b.addEventListener('click',()=>showSample(j));
+    bar.append(b);
+  });
+  return bar;
+}
+function sampleLabel(x){const k='sample_'+x.id;return t(k)===k?x.label:t(k);}
+function showSample(i){
+  const x=samples[i],s=x.trace;
+  const kinds=((s.plan&&s.plan.nodes)||[]).map(n=>n.kind&&n.kind.type);
+  const needs=s.needs||{vision:false,audio:false,retrieval:kinds.includes('retrieve'),tool:!!s.gate,verify:kinds.includes('verify'),budget_inr:Number(s.plan&&s.plan.budget_inr)||0,max_steps:kinds.length};
+  sampleRow={q:s.question,qKey:null,input:s.input||'text',route:s.estimate.route,needs,sample:true};
+  s.input=s.input||'text';s.needs=needs;
+  lastReply={routed:s,baseline:null,sample:i};
+  render(lastReply);renderNeeds();renderRaw();
+}
 async function loadSample(){
   try{
     const r=await fetch('/api/sample');if(!r.ok)return;
     const all=await r.json();
-    const s=all.find(x=>x&&x.policy==='routed'&&x.escalated&&x.estimate&&x.estimate.route==='moderate')||all.find(x=>x&&x.policy==='routed');
-    if(!s||session.queries>0)return;
-    const kinds=((s.plan&&s.plan.nodes)||[]).map(n=>n.kind&&n.kind.type);
-    const needs=s.needs||{vision:false,audio:false,retrieval:kinds.includes('retrieve'),tool:!!s.gate,verify:kinds.includes('verify'),budget_inr:Number(s.plan&&s.plan.budget_inr)||0,max_steps:kinds.length};
-    sampleRow={q:s.question,qKey:null,input:'text',route:s.estimate.route,needs,sample:true};
-    s.input=s.input||'text';s.needs=needs;
-    lastReply={routed:s,baseline:null};
-    render(lastReply);renderNeeds();renderRaw();
-    $('out').prepend(h('div',{class:'panel muted',role:'note',text:t('sample_banner')}));
+    if(!Array.isArray(all)||!all.length||session.queries>0)return;
+    samples=all.filter(x=>x&&x.trace&&x.trace.estimate);
+    if(samples.length)showSample(0);
   }catch(_){}
 }
 void loadCaps().then(loadSample);

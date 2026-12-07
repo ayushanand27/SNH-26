@@ -4,7 +4,20 @@
 //! This is boxes 3 to 5 of the NeuroRoute pipeline
 //! (Estimator → Graph → **Execution → Confidence Check → Escalation/Termination**).
 //!
-//! # Confidence for free-text answers
+//! # The live path (design D48)
+//! With `routing.answer_tier` set (as in `config.live.toml`) one tier, Gemini
+//! 3.8 Flash, answers **every** route. The router chooses only what runs
+//! around it: retrieval, the second-model verifier (DeepSeek v4.1 Flash, High
+//! risk only, one re-answer at effort high when it rejects), the per-route
+//! compute budget, and the dose gate, which runs on **every** route. A voice
+//! note is read by Whisper and a photo by the `[vision]` model first. A step
+//! that fails ends in a Kisan Call Centre hand-off with a typed stop kind.
+//! Everything below that talks about a T1 → T3 ladder, SelfCheck votes or
+//! EvidenceCheck escalation describes the **legacy / frozen-config path**
+//! (`config.toml`, `config.three_tier.toml`, the v4 and v5 experiment
+//! configs), kept so the frozen results still reproduce.
+//!
+//! # Confidence for free-text answers (legacy ladder path)
 //! Farmer questions have no answer key, so confidence is a vote of judges:
 //!
 //! - **EvidenceCheck** (Moderate, shipped plan): code only, no model call. It
@@ -28,7 +41,7 @@
 //! judge's objection in the prompt. The new answer is then judged once more
 //! on the checking tier (the recheck). If that judge still says no, the model
 //! confidence is 0.0 and the answer is replaced by the abstain message that
-//! points to the Kisan Call Centre, so the ladder is **T1 → T3 → KCC**. There
+//! points to the Kisan Call Centre, so the legacy ladder is **T1 → T3 → KCC**. There
 //! is never a second escalation, so the spend is bounded. The dose gate runs after any escalation and cannot be
 //! overridden. `stop_reason` records why the run ended.
 //!

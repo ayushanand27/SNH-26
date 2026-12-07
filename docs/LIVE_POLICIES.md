@@ -1,7 +1,7 @@
 # Live policies, voice and photo, and the KCC-style safety eval
 
 Added 3 Dec 2026, updated 7 Dec. Every number below is either copied from a committed result
-file or produced offline by deterministic mocks. Voice and photo were each run live once, on the earlier build (`results/live_voice.json`, `results/live_photo.json`).
+file or produced offline by deterministic mocks. Voice and photo are measured on 12 notes and 12 photos each in [MEDIA_EVAL.md](MEDIA_EVAL.md); the single runs from the earlier build are kept as `results/live_voice.json` and `results/live_photo.json`.
 
 ## `shipped` and `calibrated`
 
@@ -31,7 +31,7 @@ The dose gate runs on whatever `calibrated` shows, always, followed by the same 
 
 `GET /api/capabilities` (and the chips above the question box) says `live`, `mock` or `off` for voice, photo and each policy, with the reason.
 
-**Tested live once each.** Voice and photo were run once on the owner's PC on 7 Dec (earlier build): the Hindi voice note was transcribed and ended in a low-confidence hand-off; the photo was described and routed, and the gate withheld two doses that named no product. The `calibrated` policy has only run through mocks live. One run is not a quality measurement. To check on your PC (keys in `.env`):
+**Measured live.** Voice and photo were run on 12 inputs each on 7 Dec 2026 with the deployed config: see [MEDIA_EVAL.md](MEDIA_EVAL.md) for the traces, the results (voice 12/12 transcribed; photo top-1 4/12) and the limits. The `calibrated` policy has only run through mocks live. To check on your PC (keys in `.env`):
 
 ```bash
 cargo run --release -p kisanroute -- --config config.live.toml ask --policy calibrated "Confidor kitna ml per litre dalna hai kapas me safed makhi ke liye?"

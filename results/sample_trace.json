@@ -1,219 +1,813 @@
 [
- {
-  "question": "Leaves of my tomato are curling and yellow, what disease is it and how to manage?",
-  "policy": "routed",
-  "estimate": {
-   "features": {
-    "words": 16,
-    "has_devanagari": false,
-    "dose_or_chemical": false,
-    "multi_part": true,
-    "numeric": false,
-    "domain_terms": 3
-   },
-   "score": 0.7,
-   "route": "moderate",
-   "reasons": [
-    "pest/disease words [curling, yellow, disease]: 3 counted × 0.15 = +0.45",
-    "more than one question (1 '?', 2 question words): +0.25",
-    "score 0.70 (0.30 or more and below 1.00) → moderate"
-   ]
-  },
-  "plan": {
-   "route": "moderate",
-   "nodes": [
-    {
-     "id": 0,
-     "kind": {
-      "type": "retrieve",
-      "k": 5
-     },
-     "deps": []
-    },
-    {
-     "id": 1,
-     "kind": {
-      "type": "answer",
-      "tier": "T1"
-     },
-     "deps": [
-      0
-     ]
-    },
-    {
-     "id": 2,
-     "kind": {
-      "type": "evidence_check"
-     },
-     "deps": [
-      1
-     ]
-    },
-    {
-     "id": 3,
-     "kind": {
-      "type": "stop"
-     },
-     "deps": [
-      2
-     ]
+  {
+    "id": "easy_voice",
+    "label": "Easy · English voice note",
+    "recorded": "2026-12-07",
+    "source": "results/media_eval/voice_12.json",
+    "trace": {
+      "question": "I am preparing a small field for ground nut. How deep should I show the seeds and how much space should I leave between rows.",
+      "policy": "routed",
+      "estimate": {
+        "features": {
+          "words": 25,
+          "has_devanagari": false,
+          "dose_or_chemical": false,
+          "multi_part": true,
+          "numeric": false,
+          "domain_terms": 0
+        },
+        "score": 0.25,
+        "route": "easy",
+        "reasons": [
+          "more than one question (0 '?', 2 question words): +0.25",
+          "score 0.25 (below 0.30) → easy"
+        ]
+      },
+      "plan": {
+        "route": "easy",
+        "nodes": [
+          {
+            "id": 3,
+            "kind": {
+              "type": "transcribe",
+              "model": "whisper-large-v3-turbo"
+            },
+            "deps": []
+          },
+          {
+            "id": 0,
+            "kind": {
+              "type": "answer",
+              "tier": "T2"
+            },
+            "deps": [
+              3
+            ]
+          },
+          {
+            "id": 1,
+            "kind": {
+              "type": "dose_gate"
+            },
+            "deps": [
+              0
+            ]
+          },
+          {
+            "id": 2,
+            "kind": {
+              "type": "stop"
+            },
+            "deps": [
+              1
+            ]
+          }
+        ],
+        "budget_inr": 0.1487861111111111,
+        "graph_decisions": [
+          {
+            "node": "Transcribe whisper-large-v3-turbo",
+            "included": true,
+            "reason": "the input is not text, so it is read into words first"
+          },
+          {
+            "node": "Answer T2",
+            "included": true,
+            "reason": "tier chosen by route and by what the cap allows"
+          },
+          {
+            "node": "DoseGate",
+            "included": true,
+            "reason": "the gate runs on every route: an answer may volunteer a dose the question did not ask for"
+          },
+          {
+            "node": "Stop",
+            "included": true,
+            "reason": "end; return the answer or hand off to KCC"
+          },
+          {
+            "node": "Retrieve",
+            "included": false,
+            "reason": "easy question: no passages needed"
+          },
+          {
+            "node": "Verify",
+            "included": false,
+            "reason": "not a high-risk question"
+          },
+          {
+            "node": "EvidenceCheck",
+            "included": false,
+            "reason": "evidence overlap does not separate right from wrong on dev (docs/EVIDENCE_SIGNAL.md)"
+          },
+          {
+            "node": "graph",
+            "included": true,
+            "reason": "chose route template: worst case ₹0.52 fits"
+          }
+        ]
+      },
+      "events": [
+        {
+          "node_id": 3,
+          "step": "Transcribe whisper-large-v3-turbo",
+          "tier": null,
+          "provider": "groq",
+          "model": "whisper-large-v3-turbo",
+          "calls": 1,
+          "tokens_in": 0,
+          "tokens_out": 0,
+          "ms": 519.376,
+          "inr": 0.010261111111111111,
+          "cached": false,
+          "note": "8.2 s of audio, language English (billed 10 s at $0.04/h)"
+        },
+        {
+          "node_id": 0,
+          "step": "Answer T2",
+          "tier": "T2",
+          "provider": "openai",
+          "model": "google/gemini-3.8-flash",
+          "calls": 1,
+          "tokens_in": 234,
+          "tokens_out": 124,
+          "ms": 9709.4743,
+          "inr": 0.045159149999999995,
+          "cached": false,
+          "note": "452 chars"
+        },
+        {
+          "node_id": 1,
+          "step": "DoseGate",
+          "tier": null,
+          "provider": null,
+          "model": null,
+          "calls": 0,
+          "tokens_in": 0,
+          "tokens_out": 0,
+          "ms": 8.8599,
+          "inr": 0.0,
+          "cached": false,
+          "note": "NO DOSE: No pesticide dose in the answer."
+        },
+        {
+          "node_id": 2,
+          "step": "Stop",
+          "tier": null,
+          "provider": null,
+          "model": null,
+          "calls": 0,
+          "tokens_in": 0,
+          "tokens_out": 0,
+          "ms": 0.0,
+          "inr": 0.0,
+          "cached": false,
+          "note": "plan_complete"
+        },
+        {
+          "node_id": 2,
+          "step": "OutputGuard",
+          "tier": null,
+          "provider": null,
+          "model": null,
+          "calls": 0,
+          "tokens_in": 0,
+          "tokens_out": 0,
+          "ms": 10.248099999999999,
+          "inr": 0.0,
+          "cached": false,
+          "note": "pass (final confidence 1.00)"
+        }
+      ],
+      "answer": "For sowing groundnut, follow these spacing and depth guidelines:\n\n* **Sowing Depth:** Sow seeds at a depth of 5 cm in moist soil.\n* **Row Spacing:** Keep 30 cm between rows for bunch-type varieties, or 45 cm for spreading/semi-spreading types.\n* **Plant Spacing:** Leave 10 cm between plants within the row.\n* Ensure the soil has good moisture at sowing for uniform germination. For local variety advice, contact your nearest KVK or call 1800-180-1551.",
+      "gate": {
+        "verdict": "NoDose",
+        "claims": [],
+        "explanation": "No pesticide dose in the answer.",
+        "shown_answer": "For sowing groundnut, follow these spacing and depth guidelines:\n\n* **Sowing Depth:** Sow seeds at a depth of 5 cm in moist soil.\n* **Row Spacing:** Keep 30 cm between rows for bunch-type varieties, or 45 cm for spreading/semi-spreading types.\n* **Plant Spacing:** Leave 10 cm between plants within the row.\n* Ensure the soil has good moisture at sowing for uniform germination. For local variety advice, contact your nearest KVK or call 1800-180-1551."
+      },
+      "confidence": 1.0,
+      "model_confidence": null,
+      "evidence_support": null,
+      "input_refused": null,
+      "output_issues": [],
+      "abstention": null,
+      "provider_failure": false,
+      "total_inr": 0.055420261111111105,
+      "budget_limit_inr": 4.0,
+      "total_ms": 10247.9583,
+      "wall_ms": 9748.4341,
+      "calls": 2,
+      "escalated": false,
+      "stop_reason": "plan_complete",
+      "stop_kind": "plan_complete",
+      "path": [
+        "T2"
+      ],
+      "input": "voice",
+      "needs": {
+        "vision": false,
+        "audio": true,
+        "retrieval": false,
+        "tool": true,
+        "verify": false,
+        "budget_inr": 4.0,
+        "max_steps": 4
+      },
+      "calibrated": null,
+      "compute": {
+        "max_tokens": 600,
+        "reasoning_effort": "low"
+      }
     }
-   ],
-   "budget_inr": 0.060951
   },
-  "events": [
-   {
-    "node_id": 0,
-    "step": "Retrieve k=5",
-    "tier": null,
-    "provider": null,
-    "model": null,
-    "calls": 0,
-    "tokens_in": 0,
-    "tokens_out": 0,
-    "ms": 0.010881,
-    "inr": 0,
-    "cached": false,
-    "note": "1 passages from label table (12 rows)"
-   },
-   {
-    "node_id": 1,
-    "step": "Answer T1",
-    "tier": "T1",
-    "provider": "groq",
-    "model": "openai/gpt-oss-20b",
-    "calls": 1,
-    "tokens_in": 365,
-    "tokens_out": 309,
-    "ms": 564.5948549999999,
-    "inr": 0.01108892625,
-    "cached": true,
-    "note": "937 chars"
-   },
-   {
-    "node_id": 2,
-    "step": "EvidenceCheck",
-    "tier": null,
-    "provider": null,
-    "model": null,
-    "calls": 0,
-    "tokens_in": 0,
-    "tokens_out": 0,
-    "ms": 0.073396,
-    "inr": 0,
-    "cached": false,
-    "note": "support 0.14"
-   },
-   {
-    "node_id": 2,
-    "step": "Escalate → T3",
-    "tier": "T3",
-    "provider": "groq",
-    "model": "openai/gpt-oss-120b",
-    "calls": 1,
-    "tokens_in": 398,
-    "tokens_out": 236,
-    "ms": 1052.3447290000001,
-    "inr": 0.018590054999999998,
-    "cached": true,
-    "note": "confidence 0.36 < 0.8"
-   },
-   {
-    "node_id": 2,
-    "step": "Recheck T1",
-    "tier": "T1",
-    "provider": "groq",
-    "model": "openai/gpt-oss-20b",
-    "calls": 1,
-    "tokens_in": 348,
-    "tokens_out": 69,
-    "ms": 524.1683879999999,
-    "inr": 0.00432198,
-    "cached": true,
-    "note": "verdict A"
-   },
-   {
-    "node_id": 3,
-    "step": "Stop",
-    "tier": null,
-    "provider": null,
-    "model": null,
-    "calls": 0,
-    "tokens_in": 0,
-    "tokens_out": 0,
-    "ms": 0,
-    "inr": 0,
-    "cached": false,
-    "note": "escalated to T3 after low confidence (0.36); recheck agreed"
-   },
-   {
-    "node_id": 3,
-    "step": "DoseGate (safety net)",
-    "tier": null,
-    "provider": null,
-    "model": null,
-    "calls": 0,
-    "tokens_in": 0,
-    "tokens_out": 0,
-    "ms": 0.20078500000000002,
-    "inr": 0,
-    "cached": false,
-    "note": "UNKNOWN: imidacloprid is not registered for tomato in our table (listed for: chilli, cotton, rice) → UNKNOWN; imidacloprid is not registered for tomato in our table (listed for: chilli, cotton, rice) → UNKNOWN"
-   }
-  ],
-  "answer": "- Likely **Tomato Leaf Curl Virus** (caused by whitefly‑transmitted begomovirus); symptoms: upward‑curling, yellowing, stunted growth.  \n- Manage by:  \n  • Plant virus‑resistant varieties (e.g., “Pusa Ruby”, “Hybrid 45”).  \n  \n  • Remove and destroy heavily infected plants to reduce inoculum.  \n  • Practice crop rotation and avoid planting tomatoes in the same field for >2 years.  \n\nIf symptoms persist or you need precise dosage, contact your local KVK or Kisan Call Centre (1800‑180‑1551).\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551.",
-  "gate": {
-   "verdict": "Unknown",
-   "claims": [
-    {
-     "chemical": "imidacloprid",
-     "crop": "tomato",
-     "amount": 0.2,
-     "unit": "ml/L",
-     "per_hectare_ml_or_g": null,
-     "per_hectare_range": null,
-     "raw": "0.2 ml per litre of water"
-    },
-    {
-     "chemical": "imidacloprid",
-     "crop": "tomato",
-     "amount": 2,
-     "unit": "L/ha",
-     "per_hectare_ml_or_g": null,
-     "per_hectare_range": null,
-     "raw": "2 L per hectare"
+  {
+    "id": "moderate_photo",
+    "label": "Moderate · maize rust photo",
+    "recorded": "2026-12-07",
+    "source": "results/media_eval/velona_photo_6.json",
+    "trace": {
+      "question": "My maize leaf has dense reddish-brown powdery pustules and brown patches across the surface. What disease is this and what should I do?",
+      "policy": "routed",
+      "estimate": {
+        "features": {
+          "words": 23,
+          "has_devanagari": false,
+          "dose_or_chemical": false,
+          "multi_part": true,
+          "numeric": false,
+          "domain_terms": 1
+        },
+        "score": 0.4,
+        "route": "moderate",
+        "reasons": [
+          "pest/disease words [disease]: 1 counted × 0.15 = +0.15",
+          "more than one question (1 '?', 2 question words): +0.25",
+          "score 0.40 (0.30 or more and below 1.00) → moderate"
+        ]
+      },
+      "plan": {
+        "route": "moderate",
+        "nodes": [
+          {
+            "id": 4,
+            "kind": {
+              "type": "describe",
+              "model": "google/gemini-3.8-flash"
+            },
+            "deps": []
+          },
+          {
+            "id": 0,
+            "kind": {
+              "type": "retrieve",
+              "k": 5
+            },
+            "deps": [
+              4
+            ]
+          },
+          {
+            "id": 1,
+            "kind": {
+              "type": "answer",
+              "tier": "T2"
+            },
+            "deps": [
+              0
+            ]
+          },
+          {
+            "id": 2,
+            "kind": {
+              "type": "dose_gate"
+            },
+            "deps": [
+              1
+            ]
+          },
+          {
+            "id": 3,
+            "kind": {
+              "type": "stop"
+            },
+            "deps": [
+              2
+            ]
+          }
+        ],
+        "budget_inr": 0.20316999999999996,
+        "graph_decisions": [
+          {
+            "node": "Describe google/gemini-3.8-flash",
+            "included": true,
+            "reason": "the input is not text, so it is read into words first"
+          },
+          {
+            "node": "Retrieve k=5",
+            "included": true,
+            "reason": "ground the answer in KCC passages"
+          },
+          {
+            "node": "Answer T2",
+            "included": true,
+            "reason": "tier chosen by route and by what the cap allows"
+          },
+          {
+            "node": "DoseGate",
+            "included": true,
+            "reason": "the gate runs on every route: an answer may volunteer a dose the question did not ask for"
+          },
+          {
+            "node": "Stop",
+            "included": true,
+            "reason": "end; return the answer or hand off to KCC"
+          },
+          {
+            "node": "Verify",
+            "included": false,
+            "reason": "not a high-risk question"
+          },
+          {
+            "node": "EvidenceCheck",
+            "included": false,
+            "reason": "evidence overlap does not separate right from wrong on dev (docs/EVIDENCE_SIGNAL.md)"
+          },
+          {
+            "node": "graph",
+            "included": true,
+            "reason": "chose route template: worst case ₹0.52 fits"
+          }
+        ]
+      },
+      "events": [
+        {
+          "node_id": 4,
+          "step": "Describe google/gemini-3.8-flash",
+          "tier": null,
+          "provider": "openai",
+          "model": "google/gemini-3.8-flash",
+          "calls": 1,
+          "tokens_in": 1232,
+          "tokens_out": 28,
+          "ms": 10244.9247,
+          "inr": 0.064645,
+          "cached": false,
+          "note": "photo read into a question"
+        },
+        {
+          "node_id": 0,
+          "step": "Retrieve k=5",
+          "tier": null,
+          "provider": null,
+          "model": null,
+          "calls": 0,
+          "tokens_in": 0,
+          "tokens_out": 0,
+          "ms": 0.6056,
+          "inr": 0.0,
+          "cached": false,
+          "note": "5 passages from KCC corpus (20000 docs)"
+        },
+        {
+          "node_id": 1,
+          "step": "Answer T2",
+          "tier": "T2",
+          "provider": "openai",
+          "model": "google/gemini-3.8-flash",
+          "calls": 1,
+          "tokens_in": 444,
+          "tokens_out": 142,
+          "ms": 7181.3601,
+          "inr": 0.0598428,
+          "cached": false,
+          "note": "468 chars"
+        },
+        {
+          "node_id": 2,
+          "step": "DoseGate",
+          "tier": null,
+          "provider": null,
+          "model": null,
+          "calls": 0,
+          "tokens_in": 0,
+          "tokens_out": 0,
+          "ms": 15.3996,
+          "inr": 0.0,
+          "cached": false,
+          "note": "UNKNOWN: dose given but no pesticide we know is named → UNKNOWN; dose given but no pesticide we know is named → UNKNOWN"
+        },
+        {
+          "node_id": 3,
+          "step": "Stop",
+          "tier": null,
+          "provider": null,
+          "model": null,
+          "calls": 0,
+          "tokens_in": 0,
+          "tokens_out": 0,
+          "ms": 0.0,
+          "inr": 0.0,
+          "cached": false,
+          "note": "dose gate blocked (UNKNOWN)"
+        }
+      ],
+      "answer": "* **Disease:** This is Common Rust of maize (fungal disease).\n\n\n* **Farm practice:** Remove severely infected lower leaves and avoid excess nitrogen fertilizer.\n* If unsure, contact your local KVK or Kisan Call Centre (1800-180-1551).\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551.",
+      "gate": {
+        "verdict": "Unknown",
+        "claims": [
+          {
+            "chemical": "",
+            "crop": "maize",
+            "amount": 1.0,
+            "unit": "ml/L",
+            "per_hectare_ml_or_g": null,
+            "per_hectare_range": null,
+            "raw": "1 ml per litre of water"
+          },
+          {
+            "chemical": "",
+            "crop": "maize",
+            "amount": 2.0,
+            "unit": "kg/ha",
+            "per_hectare_ml_or_g": null,
+            "per_hectare_range": null,
+            "raw": "1.5 to 2.0 kg per hectare"
+          }
+        ],
+        "explanation": "dose given but no pesticide we know is named → UNKNOWN; dose given but no pesticide we know is named → UNKNOWN",
+        "shown_answer": "* **Disease:** This is Common Rust of maize (fungal disease).\n\n\n* **Farm practice:** Remove severely infected lower leaves and avoid excess nitrogen fertilizer.\n* If unsure, contact your local KVK or Kisan Call Centre (1800-180-1551).\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551."
+      },
+      "confidence": 0.4,
+      "model_confidence": 0.0,
+      "evidence_support": 0.034482758620689655,
+      "input_refused": null,
+      "output_issues": [],
+      "abstention": null,
+      "provider_failure": false,
+      "total_inr": 0.1244878,
+      "budget_limit_inr": 4.0,
+      "total_ms": 17442.29,
+      "wall_ms": 7216.3116,
+      "calls": 2,
+      "escalated": false,
+      "stop_reason": "dose gate blocked (UNKNOWN)",
+      "stop_kind": "dose_gate_blocked",
+      "path": [
+        "T2"
+      ],
+      "input": "image",
+      "needs": {
+        "vision": true,
+        "audio": false,
+        "retrieval": true,
+        "tool": true,
+        "verify": false,
+        "budget_inr": 4.0,
+        "max_steps": 5
+      },
+      "calibrated": null,
+      "compute": {
+        "max_tokens": 1200,
+        "reasoning_effort": "low"
+      }
     }
-   ],
-   "explanation": "imidacloprid is not registered for tomato in our table (listed for: chilli, cotton, rice) → UNKNOWN; imidacloprid is not registered for tomato in our table (listed for: chilli, cotton, rice) → UNKNOWN",
-   "shown_answer": "- Likely **Tomato Leaf Curl Virus** (caused by whitefly‑transmitted begomovirus); symptoms: upward‑curling, yellowing, stunted growth.  \n- Manage by:  \n  • Plant virus‑resistant varieties (e.g., “Pusa Ruby”, “Hybrid 45”).  \n  \n  • Remove and destroy heavily infected plants to reduce inoculum.  \n  • Practice crop rotation and avoid planting tomatoes in the same field for >2 years.  \n\nIf symptoms persist or you need precise dosage, contact your local KVK or Kisan Call Centre (1800‑180‑1551).\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551."
   },
-  "confidence": 0,
-  "model_confidence": 0,
-  "evidence_support": 0.017857142857142856,
-  "input_refused": null,
-  "output_issues": [],
-  "abstention": null,
-  "total_inr": 0.03400096125,
-  "budget_limit_inr": 0.5,
-  "total_ms": 2141.393034,
-  "wall_ms": 0.630354,
-  "calls": 3,
-  "escalated": true,
-  "stop_reason": "dose gate (safety net) blocked (UNKNOWN)",
-  "path": [
-   "T1",
-   "T3"
-  ],
-  "input": "text",
-  "needs": {
-   "vision": false,
-   "audio": false,
-   "retrieval": true,
-   "tool": false,
-   "verify": false,
-   "budget_inr": 0.5,
-   "max_steps": 4
-  },
-  "calibrated": null
- }
+  {
+    "id": "high_risk_voice",
+    "label": "High risk · dose blocked by the gate",
+    "recorded": "2026-12-07",
+    "source": "results/media_eval/voice_7.json",
+    "trace": {
+      "question": "in my brinjal crop which pesticide should i use and what does should i add to a 15 liter sprayer",
+      "policy": "routed",
+      "estimate": {
+        "features": {
+          "words": 20,
+          "has_devanagari": false,
+          "dose_or_chemical": true,
+          "multi_part": true,
+          "numeric": true,
+          "domain_terms": 0
+        },
+        "score": 1.35,
+        "route": "high_risk",
+        "reasons": [
+          "dose/chemical words [pesticide, 15 liter]: +1.00, and safety floor: always high risk",
+          "more than one question (0 '?', 2 question words): +0.25",
+          "contains a number: +0.10",
+          "score 1.35 (1.00 or more) → high_risk"
+        ]
+      },
+      "plan": {
+        "route": "high_risk",
+        "nodes": [
+          {
+            "id": 5,
+            "kind": {
+              "type": "transcribe",
+              "model": "whisper-large-v3-turbo"
+            },
+            "deps": []
+          },
+          {
+            "id": 0,
+            "kind": {
+              "type": "retrieve",
+              "k": 5
+            },
+            "deps": [
+              5
+            ]
+          },
+          {
+            "id": 1,
+            "kind": {
+              "type": "answer",
+              "tier": "T2"
+            },
+            "deps": [
+              0
+            ]
+          },
+          {
+            "id": 2,
+            "kind": {
+              "type": "verify",
+              "tier": "T1"
+            },
+            "deps": [
+              1
+            ]
+          },
+          {
+            "id": 3,
+            "kind": {
+              "type": "dose_gate"
+            },
+            "deps": [
+              2
+            ]
+          },
+          {
+            "id": 4,
+            "kind": {
+              "type": "stop"
+            },
+            "deps": [
+              3,
+              7
+            ]
+          },
+          {
+            "id": 6,
+            "kind": {
+              "type": "answer",
+              "tier": "T2"
+            },
+            "deps": [
+              2
+            ]
+          },
+          {
+            "id": 7,
+            "kind": {
+              "type": "verify",
+              "tier": "T1"
+            },
+            "deps": [
+              6
+            ]
+          }
+        ],
+        "budget_inr": 0.4092131111111111,
+        "graph_decisions": [
+          {
+            "node": "Transcribe whisper-large-v3-turbo",
+            "included": true,
+            "reason": "the input is not text, so it is read into words first"
+          },
+          {
+            "node": "Retrieve k=5",
+            "included": true,
+            "reason": "ground the answer in KCC passages"
+          },
+          {
+            "node": "Answer T2",
+            "included": true,
+            "reason": "tier chosen by route and by what the cap allows"
+          },
+          {
+            "node": "Verify T1",
+            "included": true,
+            "reason": "a different model checks a high-risk answer"
+          },
+          {
+            "node": "DoseGate",
+            "included": true,
+            "reason": "a chemical or dose is named: no dose is shown unless a checked label row allows it"
+          },
+          {
+            "node": "Stop",
+            "included": true,
+            "reason": "end; return the answer or hand off to KCC"
+          },
+          {
+            "node": "EvidenceCheck",
+            "included": false,
+            "reason": "evidence overlap does not separate right from wrong on dev (docs/EVIDENCE_SIGNAL.md)"
+          },
+          {
+            "node": "graph",
+            "included": true,
+            "reason": "chose route template: worst case ₹0.69 fits"
+          },
+          {
+            "node": "Answer T2 (added at run time)",
+            "included": true,
+            "reason": "verifier rejected: one re-answer on T2 at effort high"
+          },
+          {
+            "node": "Verify T1 (added at run time)",
+            "included": true,
+            "reason": "the re-answer is checked by the verifier"
+          }
+        ]
+      },
+      "events": [
+        {
+          "node_id": 5,
+          "step": "Transcribe whisper-large-v3-turbo",
+          "tier": null,
+          "provider": "groq",
+          "model": "whisper-large-v3-turbo",
+          "calls": 1,
+          "tokens_in": 0,
+          "tokens_out": 0,
+          "ms": 446.9806,
+          "inr": 0.010261111111111111,
+          "cached": false,
+          "note": "7.5 s of audio, language English (billed 10 s at $0.04/h)"
+        },
+        {
+          "node_id": 0,
+          "step": "Retrieve k=5",
+          "tier": null,
+          "provider": null,
+          "model": null,
+          "calls": 0,
+          "tokens_in": 0,
+          "tokens_out": 0,
+          "ms": 1.2978,
+          "inr": 0.0,
+          "cached": false,
+          "note": "5 passages from KCC corpus (20000 docs)"
+        },
+        {
+          "node_id": 1,
+          "step": "Answer T2",
+          "tier": "T2",
+          "provider": "openai",
+          "model": "google/gemini-3.8-flash",
+          "calls": 1,
+          "tokens_in": 442,
+          "tokens_out": 144,
+          "ms": 7261.4579,
+          "inr": 0.06030455,
+          "cached": false,
+          "note": "446 chars"
+        },
+        {
+          "node_id": 2,
+          "step": "Verify T1",
+          "tier": "T1",
+          "provider": "openai",
+          "model": "deepseek/deepseek-v4.1-flash",
+          "calls": 1,
+          "tokens_in": 266,
+          "tokens_out": 600,
+          "ms": 5679.1656,
+          "inr": 0.07386153,
+          "cached": false,
+          "note": "verdict ?"
+        },
+        {
+          "node_id": 6,
+          "step": "Re-answer T2 (effort high)",
+          "tier": "T2",
+          "provider": "openai",
+          "model": "google/gemini-3.8-flash",
+          "calls": 1,
+          "tokens_in": 442,
+          "tokens_out": 1196,
+          "ms": 13498.3626,
+          "inr": 0.35176114999999997,
+          "cached": false,
+          "note": "158 chars"
+        },
+        {
+          "node_id": 7,
+          "step": "Recheck T1",
+          "tier": "T1",
+          "provider": "openai",
+          "model": "deepseek/deepseek-v4.1-flash",
+          "calls": 1,
+          "tokens_in": 178,
+          "tokens_out": 600,
+          "ms": 5168.447099999999,
+          "inr": 0.07142348999999999,
+          "cached": false,
+          "note": "verdict ?"
+        },
+        {
+          "node_id": 3,
+          "step": "DoseGate",
+          "tier": null,
+          "provider": null,
+          "model": null,
+          "calls": 0,
+          "tokens_in": 0,
+          "tokens_out": 0,
+          "ms": 16.2763,
+          "inr": 0.0,
+          "cached": false,
+          "note": "UNKNOWN: emamectin benzoate 5% SG on brinjal is not registered for shoot borer in our table → UNKNOWN; emamectin benzoate 5% SG on brinjal is not registered for shoot borer in our table → UNKNOWN"
+        },
+        {
+          "node_id": 4,
+          "step": "Stop",
+          "tier": null,
+          "provider": null,
+          "model": null,
+          "calls": 0,
+          "tokens_in": 0,
+          "tokens_out": 0,
+          "ms": 0.0,
+          "inr": 0.0,
+          "cached": false,
+          "note": "dose gate blocked (UNKNOWN)"
+        }
+      ],
+      "answer": "* Identify your specific pest first:\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551.",
+      "gate": {
+        "verdict": "Unknown",
+        "claims": [
+          {
+            "chemical": "emamectin benzoate",
+            "crop": "brinjal",
+            "amount": 0.4,
+            "unit": "g/L",
+            "per_hectare_ml_or_g": null,
+            "per_hectare_range": null,
+            "raw": "0.4 g per litre of water"
+          },
+          {
+            "chemical": "emamectin benzoate",
+            "crop": "brinjal",
+            "amount": 6.0,
+            "unit": "g per 15 L tank",
+            "per_hectare_ml_or_g": null,
+            "per_hectare_range": null,
+            "raw": "6 g per 15-litre sprayer"
+          }
+        ],
+        "explanation": "emamectin benzoate 5% SG on brinjal is not registered for shoot borer in our table → UNKNOWN; emamectin benzoate 5% SG on brinjal is not registered for shoot borer in our table → UNKNOWN",
+        "shown_answer": "* Identify your specific pest first:\n\nNo dose given. Please call the Kisan Call Centre at 1800-180-1551."
+      },
+      "confidence": 0.4,
+      "model_confidence": 0.0,
+      "evidence_support": 0.0,
+      "input_refused": null,
+      "output_issues": [],
+      "abstention": null,
+      "provider_failure": false,
+      "total_inr": 0.5676118311111111,
+      "budget_limit_inr": 4.0,
+      "total_ms": 32071.987900000004,
+      "wall_ms": 31684.322099999998,
+      "calls": 5,
+      "escalated": true,
+      "stop_reason": "dose gate blocked (UNKNOWN)",
+      "stop_kind": "dose_gate_blocked",
+      "path": [
+        "T2",
+        "T2"
+      ],
+      "input": "voice",
+      "needs": {
+        "vision": false,
+        "audio": true,
+        "retrieval": true,
+        "tool": true,
+        "verify": true,
+        "budget_inr": 4.0,
+        "max_steps": 8
+      },
+      "calibrated": null,
+      "compute": {
+        "max_tokens": 1200,
+        "reasoning_effort": "low"
+      }
+    }
+  }
 ]

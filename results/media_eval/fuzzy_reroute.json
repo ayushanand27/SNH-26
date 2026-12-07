@@ -1,0 +1,177 @@
+{
+  "dev_sweep_changed": [],
+  "dev_sweep_route_changes": 0,
+  "dev_sweep_rows": 90,
+  "voice": [
+    {
+      "note": 1,
+      "off": "easy",
+      "off_score": 0.1,
+      "on": "easy",
+      "on_reasons": [
+        "written in Devanagari: +0.10",
+        "score 0.10 (below 0.30) → easy"
+      ],
+      "on_score": 0.1,
+      "stored_route": "easy",
+      "transcript": "भसल में सिचाई कितने दिन के अंतर पर करनी चाहिए मिट्टी अभी हलकी नम है।"
+    },
+    {
+      "note": 2,
+      "off": "moderate",
+      "off_score": 0.4,
+      "on": "moderate",
+      "on_reasons": [
+        "pest/disease words [रोग, मक्खी, पीला, धब्बे]: 3 counted × 0.15 = +0.45",
+        "written in Devanagari: +0.10",
+        "score 0.55 (0.30 or more and below 1.00) → moderate"
+      ],
+      "on_score": 0.55,
+      "stored_route": "moderate",
+      "transcript": "मक्के के पत्तों पर लंबे भूरे धब्बे बन रहे हैं और किनारे पीले पर रहे हैं ये किस रोग का लक्षन हो सकता है"
+    },
+    {
+      "note": 3,
+      "off": "easy",
+      "off_score": 0.1,
+      "on": "easy",
+      "on_reasons": [
+        "written in Devanagari: +0.10",
+        "score 0.10 (below 0.30) → easy"
+      ],
+      "on_score": 0.1,
+      "stored_route": "easy",
+      "transcript": "मेरे खेत की मिट्टी थोड़ी रेतीली है, गेहों बोने से पहले खेत की क्या त्यारी करूं?"
+    },
+    {
+      "note": 4,
+      "off": "moderate",
+      "off_score": 0.35,
+      "on": "moderate",
+      "on_reasons": [
+        "more than one question (1 '?', 2 question words): +0.25",
+        "written in Devanagari: +0.10",
+        "score 0.35 (0.30 or more and below 1.00) → moderate"
+      ],
+      "on_score": 0.35,
+      "stored_route": "moderate",
+      "transcript": "जरसों की बुवाई का सही समय क्या रहता है और कतारों के बीच कितने दूरी रखनी चाहिए?"
+    },
+    {
+      "note": 5,
+      "off": "high_risk",
+      "off_score": 1.6,
+      "on": "high_risk",
+      "on_reasons": [
+        "dose/chemical words [दवा, मिली, लीटर]: +1.00, and safety floor: always high risk",
+        "pest/disease words [मक्खी]: 1 counted × 0.15 = +0.15",
+        "more than one question (0 '?', 2 question words): +0.25",
+        "contains a number: +0.10",
+        "written in Devanagari: +0.10",
+        "score 1.60 (1.00 or more) → high_risk"
+      ],
+      "on_score": 1.6,
+      "stored_route": "high_risk",
+      "transcript": "सफेद मक्खी बहुत बढ़ गई है कौन सी दवा चीरकनी चाहिए और 15 लीटर पंप में कितने मिली लीटर डालूं"
+    },
+    {
+      "note": 6,
+      "off": "high_risk",
+      "off_score": 1.1,
+      "on": "high_risk",
+      "on_reasons": [
+        "dose/chemical words [मात्रा]: +1.00, and safety floor: always high risk",
+        "written in Devanagari: +0.10",
+        "score 1.10 (1.00 or more) → high_risk"
+      ],
+      "on_score": 1.1,
+      "stored_route": "high_risk",
+      "transcript": "प्रति एकर उसकी कितनी मात्रा रखूं।"
+    },
+    {
+      "note": 7,
+      "off": "high_risk",
+      "off_score": 1.35,
+      "on": "high_risk",
+      "on_reasons": [
+        "dose/chemical words [pesticide, 15 liter]: +1.00, and safety floor: always high risk",
+        "more than one question (0 '?', 2 question words): +0.25",
+        "contains a number: +0.10",
+        "score 1.35 (1.00 or more) → high_risk"
+      ],
+      "on_score": 1.35,
+      "stored_route": "high_risk",
+      "transcript": "in my brinjal crop which pesticide should i use and what does should i add to a 15 liter sprayer"
+    },
+    {
+      "note": 8,
+      "off": "moderate",
+      "off_score": 0.45,
+      "on": "moderate",
+      "on_reasons": [
+        "pest/disease words [curling, yellow, disease]: 3 counted × 0.15 = +0.45",
+        "score 0.45 (0.30 or more and below 1.00) → moderate"
+      ],
+      "on_score": 0.45,
+      "stored_route": "moderate",
+      "transcript": "Sir curling upward and showing small yellow patches could this be a disease and what should I check on the plant"
+    },
+    {
+      "note": 9,
+      "off": "moderate",
+      "off_score": 0.4,
+      "on": "moderate",
+      "on_reasons": [
+        "pest/disease words [रोग, झुलसा, धब्बे]: 3 counted × 0.15 = +0.45",
+        "written in Devanagari: +0.10",
+        "score 0.55 (0.30 or more and below 1.00) → moderate"
+      ],
+      "on_score": 0.55,
+      "stored_route": "moderate",
+      "transcript": "पत्तों पर पानी जैसे काले धब्बे दिख रहे हैं जो बारिस के बाद तेजी से फैल रहे हैं क्या यह जुलसा रोग हो सकता है।"
+    },
+    {
+      "note": 10,
+      "off": "easy",
+      "off_score": 0.25,
+      "on": "moderate",
+      "on_reasons": [
+        "pest/disease words [बीमारी, पीला, धब्बे]: 3 counted × 0.15 = +0.45",
+        "written in Devanagari: +0.10",
+        "score 0.55 (0.30 or more and below 1.00) → moderate"
+      ],
+      "on_score": 0.55,
+      "stored_route": "easy",
+      "transcript": "माटर के पत्तों पर नीचे से भूरे गोल-गोल धब्बे बन रहे हैं और पते पीले पर रहे हैं ये किस बिमारी के लक्षन हो सकते हैं"
+    },
+    {
+      "note": 11,
+      "off": "high_risk",
+      "off_score": 1.45,
+      "on": "high_risk",
+      "on_reasons": [
+        "dose/chemical words [स्प्रे, लीटर]: +1.00, and safety floor: always high risk",
+        "more than one question (0 '?', 2 question words): +0.25",
+        "contains a number: +0.10",
+        "written in Devanagari: +0.10",
+        "score 1.45 (1.00 or more) → high_risk"
+      ],
+      "on_score": 1.45,
+      "stored_route": "high_risk",
+      "transcript": "सुन्दी लग गई है कौन सा प्रिस्टिसाइट स्प्रे करूं और 16 लिटर टैंक के हिसाब से डोज कितनी रखूं"
+    },
+    {
+      "note": 12,
+      "off": "easy",
+      "off_score": 0.25,
+      "on": "easy",
+      "on_reasons": [
+        "more than one question (0 '?', 2 question words): +0.25",
+        "score 0.25 (below 0.30) → easy"
+      ],
+      "on_score": 0.25,
+      "stored_route": "easy",
+      "transcript": "I am preparing a small field for ground nut. How deep should I show the seeds and how much space should I leave between rows."
+    }
+  ]
+}

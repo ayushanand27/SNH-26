@@ -4,6 +4,12 @@
 //! or from a `.env` file, and a real environment variable wins over the file.
 //! Keys are held as [`SecretString`], so printing `Settings` with `{:?}`
 //! shows `[REDACTED]` instead of the key.
+//!
+//! The live build (`config.live.toml`, design D48) uses `VELONA_API_KEY` for
+//! the answer model, the verifier and photos, and `GROQ_API_KEY` for voice
+//! only. Keys are checked where a provider is built, not here, so a server can
+//! start with only `VELONA_API_KEY` set. [`REQUIRED_KEYS`] belongs to the
+//! frozen default `config.toml` and is enforced only when a caller asks for it.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -11,7 +17,8 @@ use std::path::{Path, PathBuf};
 use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
 
-/// Keys the Rust program cannot run without.
+/// Keys the frozen default `config.toml` (Groq and Gemini tiers) cannot run
+/// without; the live config does not need them (see the module docs).
 ///
 /// `HF_TOKEN` is not here: only the Python download script uses it.
 pub const REQUIRED_KEYS: [&str; 2] = ["GROQ_API_KEY", "GEMINI_API_KEY"];
@@ -100,7 +107,7 @@ pub struct Tier {
 /// Voice and photo input. Both default to **off**: a voice note or photo
 /// then fails closed to the Kisan Call Centre with zero model calls, exactly
 /// as before these switches existed.
-#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Media {
     /// Transcribe voice notes with Groq Whisper (`whisper-large-v3-turbo`,
@@ -110,6 +117,10 @@ pub struct Media {
     /// Read photos with the `[vision]` model (needs that table).
     #[serde(default)]
     pub image: bool,
+    /// Sent to Whisper as its `prompt` field: a list of farm words that biases
+    /// the transcript toward the right spelling (D49). Absent = no prompt.
+    #[serde(default)]
+    pub whisper_prompt: Option<String>,
 }
 
 /// Which live policy answers a text question.
@@ -365,6 +376,11 @@ pub struct EstimatorCfg {
     /// A score at or above this is HighRisk (default 100 = 1.00).
     #[serde(default = "default_high_risk_at")]
     pub high_risk_at_points: u32,
+    /// Fold Devanagari spelling variants and allow one edit on words of 5+
+    /// letters before matching (D49). `false` everywhere except
+    /// `config.live.toml`, so every frozen run routes as it did.
+    #[serde(default)]
+    pub fuzzy_devanagari: bool,
 }
 
 fn default_easy_below() -> u32 {
@@ -380,6 +396,7 @@ impl Default for EstimatorCfg {
         Self {
             easy_below_points: default_easy_below(),
             high_risk_at_points: default_high_risk_at(),
+            fuzzy_devanagari: false,
         }
     }
 }
@@ -390,6 +407,7 @@ impl EstimatorCfg {
         crate::estimator::Cutoffs {
             easy_below_points: self.easy_below_points,
             high_risk_at_points: self.high_risk_at_points,
+            fuzzy_devanagari: self.fuzzy_devanagari,
         }
     }
 }

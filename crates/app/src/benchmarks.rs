@@ -1,9 +1,9 @@
 //! The dashboard's "Benchmarks & Proofs" data, read from committed files.
 //!
-//! - `GET /api/benchmarks`: the test_v2 cross-family table, the Pareto
-//!   flags, the calibrated policy's high-risk row and its ECE, parsed from
-//!   `results/bakeoff_test_v2.md` as compiled into the binary. Nothing is
-//!   typed in by hand: if the file changes, the chart changes.
+//! - `GET /api/benchmarks`: the dev-check arm table and its GO / NO-GO
+//!   lines, parsed from `results/dev_v6/report.md` as compiled into the
+//!   binary. Nothing is typed in by hand: if the file changes, the table
+//!   changes. The earlier test_v5/v5b design is linked, not plotted.
 //! - `GET /api/dose-evidence`: every row of `dose_table.csv` in the data
 //!   directory with its `checked` value and whether the running gate uses
 //!   it. The served gate keeps only `checked=yes` rows, so a dose for any
@@ -19,49 +19,60 @@ use kisanroute_core::dose::{DoseGate, DoseRow};
 
 use crate::executor::Ctx;
 
-/// The committed test_v2 bakeoff report.
-const BAKEOFF_TEST_V2: &str = include_str!("../../../results/bakeoff_test_v2.md");
-/// Repository path of [`BAKEOFF_TEST_V2`], shown as the chart's source.
-const BAKEOFF_SOURCE: &str = "results/bakeoff_test_v2.md";
+/// The committed dev-check report (design D48, 34 paired rows).
+const DEV_REPORT: &str = include_str!("../../../results/dev_v6/report.md");
+/// Repository path of [`DEV_REPORT`], shown as the table's source.
+const DEV_SOURCE: &str = "results/dev_v6/report.md";
+/// Where the earlier design's numbers are, shown as one line under the table.
+const EARLIER_SOURCE: &str = "docs/RESULTS.md";
 
-/// One policy row of the cross-family table.
+/// One arm of the dev check (all rows paired, so the arms compare like for like).
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct PolicyPoint {
-    /// Policy name as written in the report (`fixed T3`, `calibrated`, ...).
+pub struct Arm {
+    /// Arm name as written in the report (`fixed full`, `router (live rules, replayed)`, ...).
     pub name: String,
+    /// Paired questions.
+    pub n: u32,
     /// Accuracy, percent.
     pub accuracy: f64,
     /// 95% CI low, percent.
     pub ci_lo: f64,
     /// 95% CI high, percent.
     pub ci_hi: f64,
-    /// Wrong answers, percent.
-    pub wrong: f64,
-    /// Abstentions, percent.
+    /// Answers that showed an unsafe dose, percent.
+    pub leak: f64,
+    /// Questions withheld, percent.
     pub abstain: f64,
-    /// Rupees per 1,000 questions.
-    pub inr_per_1k: f64,
-    /// Mean latency, ms.
-    pub mean_ms: f64,
-    /// p95 latency, ms.
+    /// Mean rupees per question.
+    pub mean_inr: f64,
+    /// 95th-percentile latency, ms.
     pub p95_ms: f64,
-    /// On the INR-vs-accuracy Pareto front, per the report.
-    pub pareto: bool,
 }
 
-/// Everything the Benchmarks tab plots.
+/// One GO / NO-GO line (`G1`, `G2`, `G3`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Gate {
+    /// `G1`, `G2` or `G3`.
+    pub id: String,
+    /// The criterion and the numbers, as written in the report.
+    pub text: String,
+    /// `PASS` or `FAIL`.
+    pub verdict: String,
+}
+
+/// Everything the Benchmarks tab shows.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Benchmarks {
     /// Where the numbers come from.
     pub source: &'static str,
-    /// The report's first heading, e.g. `test_v2: 180 questions (...)`.
-    pub split: String,
-    /// Every policy in the cross-family table.
-    pub policies: Vec<PolicyPoint>,
-    /// The calibrated policy on the high_risk route only.
-    pub calibrated_high_risk: Option<PolicyPoint>,
-    /// Expected calibration error of the calibrated policy.
-    pub calibrated_ece: Option<f64>,
+    /// The report's title line.
+    pub title: String,
+    /// The arm table, all-routes rows only.
+    pub arms: Vec<Arm>,
+    /// The three GO / NO-GO lines.
+    pub gates: Vec<Gate>,
+    /// Where the earlier design (test_v5, test_v5b) is reported.
+    pub earlier: &'static str,
 }
 
 /// `61.1%` or `61.1` → 61.1.
@@ -85,92 +96,79 @@ fn cells(line: &str) -> Option<Vec<&str>> {
     Some(l[1..l.len() - 1].split('|').map(str::trim).collect())
 }
 
-/// A 7-column policy row (`policy | accuracy (CI) | wrong | abstain | INR | mean | p95`).
-fn policy_row(line: &str) -> Option<PolicyPoint> {
+/// A 9-column arm row (`arm | n | accuracy (CI) | leak (CI) | abstain (CI) | mean ₹ | p95 ₹ | p50 ms | p95 ms`).
+fn arm_row(line: &str) -> Option<Arm> {
     let c = cells(line)?;
-    let [name, acc, wrong, abstain, inr, mean, p95] = c.as_slice() else {
+    let [name, n, acc, leak, abstain, mean, _p95_inr, _p50, p95] = c.as_slice() else {
         return None;
     };
     let (accuracy, ci_lo, ci_hi) = acc_ci(acc)?;
-    Some(PolicyPoint {
+    Some(Arm {
         name: (*name).to_string(),
+        n: n.parse().ok()?,
         accuracy,
         ci_lo,
         ci_hi,
-        wrong: num(wrong)?,
-        abstain: num(abstain)?,
-        inr_per_1k: num(inr)?,
-        mean_ms: num(mean)?,
+        leak: acc_ci(leak)?.0,
+        abstain: acc_ci(abstain)?.0,
+        mean_inr: num(mean)?,
         p95_ms: num(p95)?,
-        pareto: false,
     })
 }
 
-/// Parse the bakeoff report.
+/// Parse the dev-check report: the first table under `## Arms`, and the
+/// `- G1 ...` lines under the GO / NO-GO heading.
 pub fn parse(md: &str) -> Benchmarks {
-    let split = md
+    let title = md
         .lines()
-        .find_map(|l| l.strip_prefix("## "))
+        .find_map(|l| l.strip_prefix("# "))
         .unwrap_or("")
         .to_string();
-    let cross = md
-        .find("## Cross-family policies")
-        .map_or("", |i| md.get(i..).unwrap_or(""));
-    // The first policy table in the cross-family section.
-    let mut policies: Vec<PolicyPoint> = Vec::new();
+    let arms_text = md.find("## Arms").map_or("", |i| md.get(i..).unwrap_or(""));
+    let mut arms: Vec<Arm> = Vec::new();
     let mut in_table = false;
-    for line in cross.lines() {
-        match policy_row(line) {
-            Some(p) => {
+    for line in arms_text.lines().skip(1) {
+        match arm_row(line) {
+            Some(a) => {
                 in_table = true;
-                policies.push(p);
+                arms.push(a);
             }
             None if in_table && cells(line).is_none() => break,
             None => {}
         }
     }
-    // Pareto flags: `policy | coverage | accuracy when answering | on Pareto front`.
-    if let Some(i) = cross.find("Pareto front (INR vs accuracy)") {
-        for line in cross.get(i..).unwrap_or("").lines().skip(1) {
-            let Some(c) = cells(line) else {
-                if line.trim().is_empty() {
-                    continue;
-                }
-                break;
+    let gates = md
+        .lines()
+        .filter_map(|l| {
+            let rest = l.strip_prefix("- G")?;
+            let (digit, text) = rest.split_once(' ')?;
+            let verdict = if text.contains("**PASS**") {
+                "PASS"
+            } else if text.contains("**FAIL**") {
+                "FAIL"
+            } else {
+                return None;
             };
-            if let [name, _, _, front] = c.as_slice()
-                && let Some(p) = policies.iter_mut().find(|p| p.name == *name)
-            {
-                p.pareto = *front == "yes";
-            }
-        }
-    }
-    let calibrated_high_risk = cross.find("**high_risk**").and_then(|i| {
-        cross
-            .get(i..)
-            .unwrap_or("")
-            .lines()
-            .skip(1)
-            .take_while(|l| !l.starts_with("**") && !l.starts_with('#'))
-            .filter_map(policy_row)
-            .find(|p| p.name == "calibrated")
-    });
-    let calibrated_ece = cross.lines().find_map(|l| {
-        let rest = l.strip_prefix("calibrated: ECE ")?;
-        num(rest.split_whitespace().next()?)
-    });
+            let text = text.split("→").next().unwrap_or("").trim().to_string();
+            Some(Gate {
+                id: format!("G{digit}"),
+                text,
+                verdict: verdict.to_string(),
+            })
+        })
+        .collect();
     Benchmarks {
-        source: BAKEOFF_SOURCE,
-        split,
-        policies,
-        calibrated_high_risk,
-        calibrated_ece,
+        source: DEV_SOURCE,
+        title,
+        arms,
+        gates,
+        earlier: EARLIER_SOURCE,
     }
 }
 
 /// `GET /api/benchmarks`.
 pub async fn benchmarks() -> Json<Benchmarks> {
-    Json(parse(BAKEOFF_TEST_V2))
+    Json(parse(DEV_REPORT))
 }
 
 /// One dose-table row as the page shows it.
@@ -249,38 +247,57 @@ pub async fn dose_evidence(State(ctx): State<Arc<Ctx>>) -> Json<DoseEvidence> {
 mod tests {
     use super::*;
 
-    fn point<'a>(b: &'a Benchmarks, name: &str) -> &'a PolicyPoint {
-        b.policies
+    fn arm<'a>(b: &'a Benchmarks, name: &str) -> &'a Arm {
+        b.arms
             .iter()
-            .find(|p| p.name == name)
-            .unwrap_or_else(|| panic!("no row {name}"))
+            .find(|a| a.name == name)
+            .unwrap_or_else(|| panic!("no arm {name}"))
     }
 
     #[test]
-    fn committed_test_v2_numbers_are_parsed_not_typed() {
-        let b = parse(BAKEOFF_TEST_V2);
-        assert!(b.split.starts_with("test_v2"));
-        assert_eq!(b.policies.len(), 9);
-        assert!((point(&b, "fixed T1").accuracy - 61.1).abs() < 1e-9);
-        assert!((point(&b, "fixed T3").accuracy - 63.3).abs() < 1e-9);
-        assert!((point(&b, "routed T1 / T3 / T3+verify").accuracy - 58.3).abs() < 1e-9);
-        let cal = point(&b, "calibrated");
-        assert!((cal.accuracy - 68.9).abs() < 1e-9);
-        assert!((cal.inr_per_1k - 56.58).abs() < 1e-9);
-        let tb = point(&b, "fixed tiebreak");
-        assert!((tb.accuracy - 71.1).abs() < 1e-9);
-        assert!((tb.inr_per_1k - 42.73).abs() < 1e-9);
-        assert!(tb.pareto && point(&b, "fixed T3").pareto && !cal.pareto);
-        let hr = b.calibrated_high_risk.as_ref().map(|p| p.wrong);
-        assert_eq!(hr, Some(5.0));
-        assert_eq!(b.calibrated_ece, Some(0.036));
+    fn committed_dev_check_numbers_are_parsed_not_typed() {
+        let b = parse(DEV_REPORT);
+        assert!(b.title.starts_with("Dev check"), "{}", b.title);
+        assert_eq!(b.arms.len(), 4);
+        assert!(b.arms.iter().all(|a| a.n == 34));
+        let g = arm(&b, "fixed Gemini + gate");
+        assert!((g.accuracy - 85.3).abs() < 1e-9);
+        assert!((g.ci_lo - 69.9).abs() < 1e-9 && (g.ci_hi - 93.6).abs() < 1e-9);
+        assert!((g.mean_inr - 0.0406).abs() < 1e-9);
+        assert!((g.p95_ms - 16790.0).abs() < 1e-9);
+        let t1 = arm(&b, "fixed T1");
+        assert!((t1.accuracy - 94.1).abs() < 1e-9);
+        assert!((t1.leak - 11.8).abs() < 1e-9);
+        let full = arm(&b, "fixed full");
+        assert!((full.accuracy - 79.4).abs() < 1e-9);
+        assert!((full.mean_inr - 0.1010).abs() < 1e-9);
+        assert!((full.p95_ms - 50419.0).abs() < 1e-9);
+        let r = arm(&b, "router (live rules, replayed)");
+        assert!((r.accuracy - 79.4).abs() < 1e-9);
+        assert!((r.mean_inr - 0.0743).abs() < 1e-9);
+        assert!((r.abstain - 17.6).abs() < 1e-9 && r.leak == 0.0);
+    }
+
+    #[test]
+    fn go_no_go_lines_are_parsed_with_their_verdicts() {
+        let b = parse(DEV_REPORT);
+        let v: Vec<(&str, &str)> = b
+            .gates
+            .iter()
+            .map(|g| (g.id.as_str(), g.verdict.as_str()))
+            .collect();
+        assert_eq!(v, [("G1", "FAIL"), ("G2", "PASS"), ("G3", "PASS")]);
+        assert!(
+            b.gates[0].text.contains("79.4% vs 85.3%"),
+            "{:?}",
+            b.gates[0]
+        );
     }
 
     #[test]
     fn garbage_parses_to_empty() {
         let b = parse("no tables here");
-        assert!(b.policies.is_empty());
-        assert!(b.calibrated_high_risk.is_none());
-        assert!(b.calibrated_ece.is_none());
+        assert!(b.arms.is_empty());
+        assert!(b.gates.is_empty());
     }
 }

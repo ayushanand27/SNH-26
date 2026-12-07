@@ -372,6 +372,11 @@ pub struct Cutoffs {
     pub easy_below_points: u32,
     /// A score at or above this is HighRisk.
     pub high_risk_at_points: u32,
+    /// Match Devanagari domain and dose words after folding spelling
+    /// variants, allowing one edit on words of 5+ letters (see
+    /// [`fold_devanagari`]). Off in `config.toml` and every frozen config,
+    /// so their routes are byte-identical to the frozen runs.
+    pub fuzzy_devanagari: bool,
 }
 
 impl Default for Cutoffs {
@@ -379,8 +384,71 @@ impl Default for Cutoffs {
         Self {
             easy_below_points: EASY_BELOW_POINTS,
             high_risk_at_points: HIGH_RISK_AT_POINTS,
+            fuzzy_devanagari: false,
         }
     }
+}
+
+/// Fold the spelling variants a speech-to-text model (or a typist) mixes up,
+/// so "माटर" and "मटर", "बिमारी" and "बीमारी", "लक्षन" and "लक्षण" compare
+/// equal: nukta, chandrabindu, anusvara and the aa sign dropped, long vowels
+/// written short, ण→न, ष/श→स, ख→क, भ→फ, and the precomposed ड़/ढ़ split then undone.
+pub fn fold_devanagari(s: &str) -> String {
+    s.chars()
+        .filter_map(|c| match c {
+            // nukta, chandrabindu, anusvara, visarga, and the aa sign (long/short a)
+            '\u{093C}' | '\u{0901}' | '\u{0902}' | '\u{0903}' | '\u{093E}' => None,
+            '\u{095C}' => Some('\u{0921}'),
+            '\u{095D}' => Some('\u{0922}'),
+            '\u{0940}' => Some('\u{093F}'),              // ी → ि
+            '\u{0942}' => Some('\u{0941}'),              // ू → ु
+            '\u{0908}' => Some('\u{0907}'),              // ई → इ
+            '\u{090A}' => Some('\u{0909}'),              // ऊ → उ
+            '\u{0923}' => Some('\u{0928}'),              // ण → न
+            '\u{0937}' | '\u{0936}' => Some('\u{0938}'), // ष, श → स
+            '\u{092D}' => Some('\u{092B}'),              // भ → फ (ASR hears bh/ph alike)
+            '\u{0916}' => Some('\u{0915}'),              // ख → क
+            '\u{0949}' => Some('\u{094B}'),              // ॉ → ो
+            '\u{0911}' => Some('\u{0913}'),              // ऑ → ओ
+            c => Some(c),
+        })
+        .collect()
+}
+
+/// Edit distance of at most one (insert, delete or replace one letter).
+fn within_one_edit(a: &[char], b: &[char]) -> bool {
+    let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
+    if long.len() - short.len() > 1 {
+        return false;
+    }
+    let i = short.iter().zip(long).take_while(|(x, y)| x == y).count();
+    if i == short.len() {
+        return true;
+    }
+    if short.len() == long.len() {
+        short[i + 1..] == long[i + 1..]
+    } else {
+        short[i..] == long[i + 1..]
+    }
+}
+
+/// True if `word` appears in `tokens`, ignoring the spelling variants of
+/// [`fold_devanagari`]; for a word of 5+ letters one more edit is allowed.
+/// A token may carry a suffix ("बीमारियां"), so a token's prefix of the
+/// word's length (give or take one) is compared.
+pub fn fuzzy_devanagari_match(tokens: &[String], word: &str) -> bool {
+    let w: Vec<char> = fold_devanagari(&normalise(word)).chars().collect();
+    // One edit is allowed for a word of 5+ letters, counted before folding.
+    let slack = usize::from(word.chars().count() >= 5);
+    tokens.iter().any(|t| {
+        let t: Vec<char> = fold_devanagari(t).chars().collect();
+        (w.len().saturating_sub(slack)..=w.len() + slack)
+            .filter(|k| *k > 0 && *k <= t.len())
+            .any(|k| {
+                let prefix = &t[..k];
+                prefix == w.as_slice() || (slack == 1 && within_one_edit(prefix, &w))
+            })
+    })
 }
 
 /// [`estimate`] with explicit route cutoffs.
@@ -413,7 +481,9 @@ pub fn estimate_with(question: &str, cut: Cutoffs) -> Estimate {
         }
     }
     for w in DOSE_DEVANAGARI {
-        if text.contains(&normalise(w)) {
+        if text.contains(&normalise(w))
+            || (cut.fuzzy_devanagari && fuzzy_devanagari_match(&tokens, w))
+        {
             push_unique(&mut dose_hits, w);
         }
     }
@@ -444,7 +514,9 @@ pub fn estimate_with(question: &str, cut: Cutoffs) -> Estimate {
         }
     }
     for w in DOMAIN_DEVANAGARI {
-        if text.contains(&normalise(w)) {
+        if text.contains(&normalise(w))
+            || (cut.fuzzy_devanagari && fuzzy_devanagari_match(&tokens, w))
+        {
             push_unique(&mut domain_hits, w);
         }
     }

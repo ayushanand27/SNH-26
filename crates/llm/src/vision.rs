@@ -22,8 +22,23 @@ pub const DESCRIBE_MAX_TOKENS: u32 = 300;
 /// What the model must answer when it cannot read the photo.
 pub const UNREADABLE: &str = "UNREADABLE";
 
-/// System prompt for the vision call.
-pub const DESCRIBE_INSTRUCTION: &str = "You read photos sent by Indian farmers. Report only \
+/// System prompt for the vision call (D49, one change on the 7 Dec 2026 run:
+/// name the crop first, say "looks healthy" instead of guessing a disease,
+/// describe only what is visible). The text the first 12 photos were run
+/// with is kept as [`DESCRIBE_INSTRUCTION_V1`].
+pub const DESCRIBE_INSTRUCTION: &str = "You read photos sent by Indian farmers. First name the \
+crop if you can identify it; if you cannot, say \"crop not identifiable\". Then report only \
+what is visible: the symptoms (spots, curling, yellowing, holes...), any insect or pest, and, \
+if a pesticide bottle or label is shown, its product name, active ingredient and concentration \
+exactly as printed. If the leaf shows no clear disease or pest damage, say it looks healthy \
+and do not guess a disease. Do not name a disease or pest you cannot see. Write it as one \
+short question a farmer would ask, in English, at most 60 words, for example: 'My cotton \
+leaves have whiteflies; label says Imidacloprid 17.8% SL. How much should I spray?'. Never \
+give advice or a dose. If you cannot tell what the photo shows, answer exactly UNREADABLE.";
+
+/// The vision prompt used for `results/media_eval/velona_photo_*.json`,
+/// before D49. Kept so the "before" column can be reproduced.
+pub const DESCRIBE_INSTRUCTION_V1: &str = "You read photos sent by Indian farmers. Report only \
 what is visible: the crop, the symptoms (spots, curling, yellowing, holes...), any insect or \
 pest, and, if a pesticide bottle or label is shown, its product name, active ingredient and \
 concentration exactly as printed. Write it as one short question a farmer would ask, in \

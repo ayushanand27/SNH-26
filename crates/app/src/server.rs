@@ -20,8 +20,8 @@
 //! - `GET /api/capabilities` says whether voice, photo and each policy are
 //!   `live`, `mock` (offline) or `off`, and why.
 //! - `GET /api/presets` returns the six demo questions.
-//! - `GET /api/benchmarks` returns the test_v2 table parsed from the
-//!   committed `results/bakeoff_test_v2.md`; `GET /api/dose-evidence` the
+//! - `GET /api/benchmarks` returns the dev-check arm table and G1 to G3
+//!   parsed from the committed `results/dev_v6/report.md`; `GET /api/dose-evidence` the
 //!   loaded dose-table rows with their `checked` value.
 //! - `POST /ask` with `{"question": "..."}` returns the routed trace alone (kept for scripts).
 //! - `GET /health` returns `ok`.
@@ -1003,12 +1003,13 @@ async fn limit_in_flight(
     }
 }
 
-/// One trace recorded from the live deployment on 6 Dec 2026
-/// (`results/sample_trace.json`), compiled in. The dashboard shows it as a
-/// labelled example before the first question is asked.
+/// Three traces recorded live on 7 Dec 2026 (`results/sample_trace.json`, copied
+/// from `results/media_eval`: an Easy voice note, a Moderate maize-rust photo
+/// and a High-risk voice note blocked by the dose gate), compiled in. The
+/// dashboard shows them as labelled examples before the first question.
 const SAMPLE_TRACE: &str = include_str!("../../../results/sample_trace.json");
 
-/// `GET /api/sample`: the recorded example trace, as shipped.
+/// `GET /api/sample`: the recorded example traces, as shipped.
 async fn sample_traces() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
