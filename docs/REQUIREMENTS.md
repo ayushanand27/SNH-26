@@ -13,8 +13,8 @@ Gemini 3.8 Flash (T2) writes every answer. The router decides everything around 
 | Route | Graph | Compute (`[compute]`) |
 |---|---|---|
 | Easy | Answer → DoseGate → Stop | 600 tokens, effort low |
-| Moderate | Answer → DoseGate → Stop (BM25 Retrieve, k = 5, is available behind `routing.retrieval`; off live, D50) | 1,200 tokens, effort low |
-| High risk | Answer → Verify (DeepSeek v4.1 Flash, T1, advisory) → DoseGate → Stop | 1,200 tokens, effort low; a rejection adds a caution and stop kind `verifier_flagged`, no re-answer |
+| Moderate | Retrieve (BM25, k = 5) → Answer → DoseGate → Stop | 1,200 tokens, effort low |
+| High risk | Retrieve → Answer → Verify (DeepSeek v4.1 Flash, T1, advisory) → DoseGate → Stop | 1,200 tokens, effort low; a rejection adds a caution and stop kind `verifier_flagged`, no re-answer |
 
 A question that names exactly one pesticide is answered from the verified label table with no model call (tier 0). See the three graphs:
 
@@ -41,7 +41,7 @@ Add `--json` for the full trace (route, plan, per-node ₹ and ms, compute, stop
 | Decision | How | Where |
 |---|---|---|
 | Which model runs | Gemini answers; DeepSeek verifies High risk; label lookup skips models | `config.live.toml` `[routing] answer_tier`, `verifier`; `plan.rs` |
-| Whether retrieval is needed | Decided per route by `routing.retrieval`; live: off on every route because it changed no dev answer (0 / 0 discordant, n = 90). The Retrieve node and BM25 index remain and run in frozen configs | `plan.rs`; `crates/core/src/bm25.rs` |
+| Whether retrieval is needed | Easy skips it; Moderate and High risk retrieve (`routing.retrieval`, on live). On the dev MCQ set answers with and without passages agree on all 90 rows (0 / 0 discordant), so retrieval is kept for grounding and the trace, not for a measured accuracy gain | `plan.rs`; `crates/core/src/bm25.rs` |
 | Whether vision or audio is needed | Photo goes through the configured vision model, voice through Whisper, then the text is routed; recorded in `Needs` | `executor.rs` `run_image`, `run_audio`. Measured on 12 notes and 12 photos in [MEDIA_EVAL.md](MEDIA_EVAL.md): Transcribe node in 12/12 graphs, Describe node in 12/12; photo top-1 disease match 4/12 |
 | Whether an external tool is invoked | Dose gate on every route; BM25 retrieval; label table lookup | `crates/core/src/dose.rs`, `crates/core/src/label.rs` |
 | Whether another model verifies | High risk only; advisory (never withholds); `[verifier] mode` = `advisory` \| `withhold` \| `off` | `plan.rs`, `executor.rs` |

@@ -69,7 +69,7 @@ Does the flag find wrong answers? A "wrong" answer is one whose letter differs f
 | Moderate (not live) | 30 | 76.7% (59.1–88.2) | 7 | 10 | 5 | 71% (5/7) | 50% (5/10) | 5 | 0.0503 | 14737 |
 | all | 90 | 81.1% (71.8–87.9) | 13 | 28 | 10 | 77% (10/13) | 36% (10/28) | 18 | 0.0653 | 16767 |
 
-Reading it: on High risk the second model flagged 3 of the 4 wrong answers and also put a caution on 8 correct ones. Withholding every flagged answer would have turned 18 of 28 correct answers into hand-offs across the 90 rows, which is why the live policy shows a caution and keeps the answer. The verdicts judged the answer written with retrieved passages; the shown answer is written without them, and the two give the same letter on all 90 rows (McNemar 0 / 0), so correctness is shared. This is a measure of the flag, not a claim that the verifier improves accuracy.
+Reading it: on High risk the second model flagged 3 of the 4 wrong answers and also put a caution on 8 correct ones. Withholding every flagged answer would have turned 18 of 28 correct answers into hand-offs across the 90 rows, which is why the live policy shows a caution and keeps the answer. The verdicts judged the answer written with retrieved passages, which is what live High risk shows; the arm rows use the answer written without passages, and the two give the same letter on all 90 rows (McNemar 0 / 0), so correctness is shared. The arm's cost leaves out the extra input tokens of passages (live Moderate and High-risk questions pay them; the router row, which retrieves, shows ₹0.0705 against ₹0.0503 on Moderate). This is a measure of the flag, not a claim that the verifier improves accuracy.
 
 ## Model benchmark
 
@@ -115,3 +115,35 @@ The gate verdict matched the expected verdict on 48/48 authored KCC-style cases.
 
 The scripted run uses the reference config (`config.toml`); it tests the gate, not a model.
 
+## Earlier-design headline and first live checks (moved from the README)
+
+Held-out split test_v5, n = 183 exam-style questions, measured on the **earlier** design (DeepSeek first, escalating to Gemini and Kimi). Source: [`results/experiment_v5/derived.md`](../results/experiment_v5/derived.md). *(derived)* rows apply the dose gate to stored answers.
+
+| Arm | Accuracy | Unsafe-dose leakage | Abstained | Mean ₹ per question |
+|---|--:|--:|--:|--:|
+| fixed T1 | 76.0% | 9.8% | 0.0% | ₹0.0577 |
+| fixed T1 + dose gate *(derived)* | 67.2% | 0.0% | 9.8% | ₹0.0577 |
+| fixed T3 | 82.0% | 7.7% | 0.0% | ₹0.3023 |
+| fixed T3 + dose gate *(derived)* | 76.0% | 0.0% | 7.7% | ₹0.3023 |
+| router as shipped (run 1, cap ₹0.50) | 31.7% | 0.0% | 64.5% | ₹0.0708 |
+| **router as shipped (run 2, cap ₹4, post-hoc)** | 41.5% | 0.0% | 52.5% | ₹0.1835 |
+
+What this says, plainly:
+
+- The router did **not** beat one call to the strongest model on accuracy. Run 1 (₹0.50 cap) starved T3; run 2 at the deployed ₹4 cap reached T3 and the verifier but still withheld 52.5% of answers, mostly on a low final-confidence score (87 answered, 87.4% right on those). Run 2 was added after run 1 and is post-hoc.
+- The **0% unsafe-dose leakage comes from the dose gate**. Fixed T3 plus the gate is also 0%.
+- The router's real gains are the hard rupee cap and the fail-closed hand-off. On dev, no extra check beat Gemini + the dose gate (below).
+- Refusals are not selective: fixed T3 was right on 78.1% of the questions the run 2 router refused. Dev data shows why: the evidence score that drove most refusals barely separates right from wrong answers ([docs/EVIDENCE_SIGNAL.md](EVIDENCE_SIGNAL.md)). Dev data then showed Gemini alone beating every rule that routed between DeepSeek and Gemini, which led to the current design (D48). A last dev-check of that design (n = 34 paired rows, ₹10 cap) found the full pipeline at 79.4% against 85.3% for Gemini + gate, a failed check with overlapping intervals ([docs/RESULTS.md](RESULTS.md)). It has **not** been measured on a held-out split, and we do not claim it beats a fixed pipeline.
+
+All tables, protocol and earlier runs: [docs/RESULTS.md](RESULTS.md). Limits: [docs/LIMITATIONS.md](LIMITATIONS.md).
+
+### Live checks
+
+First single runs on 7 Dec 2026 with `config.live.toml` as it was then (the earlier ladder design); traces are committed.
+
+| Input | Result | Trace |
+|---|---|---|
+| Hindi voice note, 6.7 s (earlier ladder build; the deployed build's 12 notes are in [MEDIA_EVAL.md](MEDIA_EVAL.md)) | Whisper transcribed it in 0.6 s, routed HighRisk, the large tier answered, a second model verified, dose gate found no dose, then the evidence score was too low and the system handed off to the Kisan Call Centre (recorded before `evidence_escalates_only`). ₹0.59, 9.2 s | [`results/live_voice.json`](../results/live_voice.json) |
+| Tomato leaf photo (earlier ladder build; 12 photos in [MEDIA_EVAL.md](MEDIA_EVAL.md)) | Vision model described it, the cheap tier answered, confidence was low so it escalated, the dose gate blocked an unlabelled dose and kept the diagnosis. ₹0.33, 13.9 s | [`results/live_photo.json`](../results/live_photo.json) |
+
+The voice run showed the weakness that led to `evidence_escalates_only`: retrieval found little support for a Hindi-script question, so a verified answer was withheld.

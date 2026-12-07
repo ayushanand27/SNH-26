@@ -78,8 +78,8 @@ flowchart LR
     Q[Question] --> E[Complexity estimator<br/>estimator.rs]
     E -->|one pesticide named| LB[Label lookup<br/>label.rs, no model]
     E -->|Easy| P1[Answer Gemini, compute low]
-    E -->|Moderate| P2[Answer Gemini]
-    E -->|High risk| P3[Answer Gemini → Verify DeepSeek, advisory]
+    E -->|Moderate| P2[Retrieve BM25 → Answer Gemini]
+    E -->|High risk| P3[Retrieve → Answer Gemini → Verify DeepSeek, advisory]
     P3 -->|rejected| RA[Re-answer once at effort high → recheck<br/>logged, not withheld]
     P1 --> D[Dose gate<br/>dose.rs]
     P2 --> D
@@ -96,7 +96,7 @@ Step by step:
 1. **Estimate.** `estimate_with(question, cutoffs)` returns features, a score, a route and plain-English reasons. Any dose or chemical mention forces `HighRisk`.
 2. **Plan.** `plan_for(estimate, settings)` returns the route's DAG; `graph::compose` checks it against hard rules (exactly one Stop, a dose gate where one is needed, a verifier that is not the answering tier, the ₹ cap) and records why each node is there.
 3. **Execute.** The executor walks the DAG. Retrieve calls BM25 locally. Answer and Verify call models with the route's `max_tokens` and `reasoning_effort` (`[compute]`). DoseGate runs locally.
-4. **Check.** On High risk the verifier reads the answer. With `[verifier] mode = "advisory"` (live) a rejection never withholds or changes the answer: it adds the caution "A second model disagreed. Confirm with your KVK or call 1800-180-1551 before acting." and the stop kind `verifier_flagged`, with no re-answer call. `withhold` (the frozen router) re-answers once at `[compute.retry]`, rechecks and hands off to the KCC if it still disagrees; `off` makes no verifier call. Retrieval is a node behind `routing.retrieval` (off live, D50).
+4. **Check.** On High risk the verifier reads the answer. With `[verifier] mode = "advisory"` (live) a rejection never withholds or changes the answer: it adds the caution "A second model disagreed. Confirm with your KVK or call 1800-180-1551 before acting." and the stop kind `verifier_flagged`, with no re-answer call. `withhold` (the frozen router) re-answers once at `[compute.retry]`, rechecks and hands off to the KCC if it still disagrees; `off` makes no verifier call. Retrieval is a node behind `routing.retrieval` (on live).
 5. **Stop.** Every run ends with a typed `StopKind` (`stop.rs`). The dose gate always has the last word: nothing can un-block a dose. A failed step hands off to KCC with reason `step_failed`.
 6. **Log.** Every call becomes a `CallRecord` line in `results/calls.jsonl`. The whole run becomes a `Trace`.
 

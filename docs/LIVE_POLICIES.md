@@ -9,7 +9,7 @@ file or produced offline by deterministic mocks. Voice and photo are measured on
 |---|---|---|
 | What runs | the routed graph for the question's route (in `config.live.toml`: Gemini answers, DeepSeek verifies High risk), dose gate on every route, KCC hand-off | T3 and T1 answer, T1 compares them; DS (`[second_opinion.DS]`, deepseek/deepseek-v4.1-flash via Velona) only when p(cell) < τ; else abstain |
 | Keys | the tiers' keys (`VELONA_API_KEY` for `config.live.toml`) | the same + `DEEPSEEK_API_KEY` |
-| Cost on test_v2 (MCQs, from `results/bakeoff_test_v2.md`) | router ₹13.21 / 1,000, 779 ms mean | ₹56.58 / 1,000 (4.3× fixed T3's ₹13.23), 3,489 ms mean |
+| Cost (MCQs) | dev check, n = 90 (`results/dev_v6/report.md`): ₹0.0653 per question with the advisory verifier, ₹65.30 / 1,000 | measured only on the earlier ladder (`results/bakeoff_test_v2.md`): ₹56.58 / 1,000, 4.3× that ladder's fixed T3 (₹13.23), 3,489 ms mean; not re-measured on the current design |
 | Without its keys | Ollama fallback, then KCC message | **refused**: `ask` and `serve` exit at start-up if it is the default; a request naming it gets HTTP 503. Never silently answered by `shipped` |
 
 Pick it per request: `ask --policy calibrated "…"`, `POST /api/ask {"question": "…", "policy": "calibrated"}`, `POST /api/ask-audio?policy=calibrated`; or set `[policy] default = "calibrated"` in `config.toml`.

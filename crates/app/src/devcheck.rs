@@ -825,8 +825,10 @@ mod tests;
 
 /// The advisory-verifier section: does the flag find wrong answers, and what
 /// does the second call cost? The verdicts judged the retrieval-grounded
-/// answer; the shown answer is Gemini + gate with no passages. The two give
-/// the same letter on every dev row (McNemar 0 / 0), so correctness is shared.
+/// answer (what live High-risk shows); the arm rows use the answer written
+/// without passages. The two give the same letter on every dev row (McNemar
+/// 0 / 0), so correctness is shared; live Moderate and High-risk questions
+/// also pay for the passages (see the router row).
 fn advisory_section(
     out: &mut String,
     flags: &[(Route, bool, bool)],
@@ -901,6 +903,6 @@ fn advisory_section(
     line("all", None);
     let _ = writeln!(
         out,
-        "\nThe AUC of the verdict on High-risk is from n = 30 rows, so its confidence interval is wide; no accuracy gain is claimed. Cost: the arm's mean ₹/q includes the verifier call on High-risk only.\n"
+        "\nThe AUC of the verdict on High-risk is from n = 30 rows, so its confidence interval is wide; no accuracy gain is claimed. Cost: the arm's mean ₹/q includes the verifier call on High-risk only and excludes the extra input tokens of retrieved passages (the router row, which retrieves, shows that cost).\n"
     );
 }

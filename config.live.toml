@@ -157,12 +157,12 @@ requests_per_min = 30
 tokens_per_min = 8000
 requests_per_day = 1000
 
-# Live policy. `shipped` (default) is the routed Velona ladder T1 -> T2 -> T3,
-# then KCC, with the dose gate. `calibrated` runs T1 and T3, asks [second_opinion.DS]
+# Live policy. `shipped` (default) is the D48 design: Gemini answers every
+# route, DeepSeek verifies High risk (advisory), the dose gate runs on every
+# route, then the KCC hand-off. (The T1 -> T2 -> T3 ladder is frozen-config only.) `calibrated` runs T1 and T3, asks [second_opinion.DS]
 # when the vote is not trusted enough, and abstains to KCC below the risk
 # class threshold; cell probabilities come from dev_v2 (`fit-calibrated`).
-# It cost about 4.3x fixed T3 on test_v2 (Rs 56.58 vs 13.23 per 1,000 MCQs,
-# mean 3,489 ms vs 644 ms). Requests can pick it per question
+# On the earlier ladder it cost about 4.3x fixed T3 (see docs/LIVE_POLICIES.md). Requests can pick it per question
 # (`ask --policy calibrated`, POST /api/ask {"policy": "calibrated"}).
 # It fails closed (refuses, no answer) if DEEPSEEK_API_KEY is not set.
 [policy]
@@ -232,9 +232,11 @@ verifier_withholds = false
 # recheck votes are 0 or 1; for evidence, 0.8 means support 0.32.
 confidence_threshold = 0.8
 retrieve_k = 5
-# Dev check n = 90: answers with and without KCC passages agree on every row
-# (McNemar 0 / 0), so no route retrieves live (D50). Frozen configs retrieve.
-retrieval = false
+# Moderate and High risk retrieve (BM25) before answering, as the PS asks for a
+# retrieval decision per input. Dev check n = 90: answers with and without
+# passages agree on every row (McNemar 0 / 0), so retrieval is kept for
+# grounding and the trace, not for a measured accuracy gain (D50).
+retrieval = true
 
 # D50 / Part E: on High-risk the second model (DeepSeek, T1) checks the Gemini
 # answer. "advisory": the answer is never withheld for the verdict; a

@@ -4,6 +4,21 @@ Notable project changes are recorded here. Entries describe capabilities
 present in the repository; benchmark figures and other measured claims remain
 in their committed result files.
 
+## [1.0.0-snh26] - 2026-12-07
+
+### Added
+
+- Advisory verifier on High risk (`[verifier] mode = "advisory" | "withhold" | "off"`, DECISIONS D50): a second-model disagreement keeps the answer, adds a KVK/KCC caution and the stop kind `verifier_flagged`; no withholding and no re-answer call. Absent `mode` keeps the old withholding router, so frozen configs reproduce.
+- `routing.retrieval` switch (on live: Moderate and High risk retrieve with BM25).
+- Dev-check report row "Gemini + gate + advisory verifier" and a flag-vs-wrong-answer table (`results/dev_v6/report.md`), parsed into the dashboard Benchmarks tab.
+- Dashboard: Pathway decisions panel, role labels, three recorded samples, capabilities line, English and Hindi strings.
+- Input robustness (D49): Whisper vocabulary prompt, vision prompt that names the crop first, fuzzy Devanagari matching in the estimator (live config only).
+- `docs/NUMBERS.md` (every headline number with its source, checked by `scripts/numbers.py`), `docs/IMPACT.md`, `scripts/presubmit.sh` and `just presubmit`.
+
+### Changed
+
+- README rewritten as a one-screen front page; demo script and submission form rewritten for the live design.
+
 ## [Unreleased]
 
 ### Added

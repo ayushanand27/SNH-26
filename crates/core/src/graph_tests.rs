@@ -161,18 +161,21 @@ fn the_planning_bounds_match_the_executor() {
     }
 }
 
-/// D50: the live config retrieves on no route; Verify stays on High risk.
+/// D50: `routing.retrieval` switches the Retrieve node; Verify stays on High risk.
 #[test]
-fn live_config_has_no_retrieve_node_and_keeps_the_verifier() {
-    let s = pivot(4.0);
-    assert!(!s.routing.retrieval);
+fn retrieval_switch_removes_the_retrieve_node_and_the_live_config_keeps_it() {
+    let mut s = pivot(4.0);
+    assert!(s.routing.retrieval, "live config retrieves");
+    let has = |s: &_, q| {
+        kinds(&decide(&estimate(q), s))
+            .iter()
+            .any(|k| matches!(k, NodeKind::Retrieve { .. }))
+    };
+    assert!(!has(&s, QUESTIONS[0]), "Easy never retrieves");
+    assert!(has(&s, QUESTIONS[1]) && has(&s, QUESTIONS[2]));
+    s.routing.retrieval = false;
     for q in QUESTIONS {
-        assert!(
-            !kinds(&decide(&estimate(q), &s))
-                .iter()
-                .any(|k| matches!(k, NodeKind::Retrieve { .. })),
-            "{q}"
-        );
+        assert!(!has(&s, q), "{q}");
     }
     assert!(
         kinds(&decide(&estimate(QUESTIONS[2]), &s))
@@ -183,9 +186,7 @@ fn live_config_has_no_retrieve_node_and_keeps_the_verifier() {
 
 #[test]
 fn the_live_graphs_route_checks_not_models_and_gate_every_route() {
-    let mut s = pivot(4.0);
-    // The live config turns retrieval off (D50); these graphs keep it on.
-    s.routing.retrieval = true;
+    let s = pivot(4.0);
     let g = |q: &str| kinds(&decide(&estimate(q), &s));
     let t2 = || "T2".to_string();
     assert_eq!(

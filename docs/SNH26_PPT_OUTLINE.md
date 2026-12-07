@@ -16,8 +16,8 @@ Follows the slide order in [SNH26_PPT_FORMAT.md](SNH26_PPT_FORMAT.md). Every num
 ## 03 Solution overview
 - Diagram: the mermaid chart in [ARCHITECTURE.md](ARCHITECTURE.md#data-flow-for-one-question).
   - Easy: Gemini answers at low compute → dose gate → stop
-  - Moderate: Gemini answers → dose gate → stop (BM25 retrieval is a switch, off live: 0 / 0 discordant on dev)
-  - High risk: Gemini answers → DeepSeek verifies (advisory) → on disagreement the answer stays with a KVK/KCC caution, stop kind verifier_flagged → dose gate → stop or KCC hand-off
+  - Moderate: BM25 retrieve → Gemini answers → dose gate → stop
+  - High risk: retrieve → Gemini answers → DeepSeek verifies (advisory) → on disagreement the answer stays with a KVK/KCC caution, stop kind verifier_flagged → dose gate → stop or KCC hand-off
   - One pesticide named: verified label table, no model call
 - Per-question ₹ cap (₹4.00 live) checked before every call; every node logged with tokens, ms and ₹; every stop has a typed reason.
 - Why one answering model: on dev, routing between DeepSeek and Gemini never beat Gemini alone (85.6% vs 77.8% on dev_sweep, n = 90; [EVIDENCE_SIGNAL.md](EVIDENCE_SIGNAL.md)). So the router routes checks and compute, not models (D48).
@@ -39,7 +39,7 @@ Token use and latency per route: not measured for the current design.
 - Current design: not run on a held-out split. Dev-check, 90 paired questions: fixed Gemini + gate 81.1%, full pipeline 78.9%, router 76.7%, intervals overlap; router 62% cheaper on Easy and 41% cheaper on Moderate than the full pipeline, dearer on High risk; 0.0% unsafe doses with the gate against 5.6% without; verifier AUC 0.72 (High risk, n = 30). Stated as a failed check ([RESULTS.md](RESULTS.md)).
 - Earlier design, stated plainly (test_v5, n = 183): the router answered 41.5% correctly against 82.0% for fixed T3, with 0.0% unsafe-dose leakage against 7.7%. Fixed T3 with the dose gate also leaks 0.0% at 76.0%. Source: [RESULTS.md](RESULTS.md).
 - Dose gate on 48 scripted KCC-style cases: 0 unsafe doses shown under the routed policies, 31 by ungated fixed T3 (`results/kcc_safety_eval.md`).
-- Demo flow: (1) easy question → one Gemini call; (2) moderate question → one answer, dose gate; (3) dose question without a product name → verify (advisory), gate UNKNOWN → KCC number; (4) "imidacloprid on cotton" → label table, no model call; (5) Hindi voice note; (6) leaf photo.
+- Demo flow: (1) easy question → one Gemini call; (2) moderate question → retrieval, then answer; (3) dose question without a product name → verify (advisory), gate UNKNOWN → KCC number; (4) "imidacloprid on cotton" → label table, no model call; (5) Hindi voice note; (6) leaf photo.
 
 ## Related work and disclosure (last slide)
 - Ideas credited, no code copied: RouteLLM, FrugalGPT, AutoMix, Hybrid LLM, HybridFlow. See [NOTICE](../NOTICE) and [THIRD_PARTY.md](THIRD_PARTY.md).

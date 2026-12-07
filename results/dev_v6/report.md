@@ -22,7 +22,7 @@ Accuracy check: the advisory arm differs from fixed Gemini + gate on 0 of 90 row
 | Moderate (not live) | 30 | 76.7% (59.1–88.2) | 7 | 10 | 5 | 71% (5/7) | 50% (5/10) | 5 | 0.0503 | 14737 |
 | all | 90 | 81.1% (71.8–87.9) | 13 | 28 | 10 | 77% (10/13) | 36% (10/28) | 18 | 0.0653 | 16767 |
 
-The AUC of the verdict on High-risk is from n = 30 rows, so its confidence interval is wide; no accuracy gain is claimed. Cost: the arm's mean ₹/q includes the verifier call on High-risk only.
+The AUC of the verdict on High-risk is from n = 30 rows, so its confidence interval is wide; no accuracy gain is claimed. Cost: the arm's mean ₹/q includes the verifier call on High-risk only and excludes the extra input tokens of retrieved passages (the router row, which retrieves, shows that cost).
 
 
 ## Does retrieval change accuracy? (answer tier, same compute, paired)

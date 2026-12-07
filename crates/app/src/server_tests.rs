@@ -888,7 +888,7 @@ async fn capabilities_report_the_configured_cap_corpus_and_models() {
     );
     assert!(live.shipped.detail.contains("answers every route"));
     assert_eq!(live.verifier_mode.as_deref(), Some("advisory"));
-    assert_eq!(live.retrieval, Some(false));
+    assert_eq!(live.retrieval, Some(true));
 
     // The reference ladder has no single answer tier.
     let Json(r) = capabilities(State(offline_ctx())).await;

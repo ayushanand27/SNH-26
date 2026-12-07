@@ -27,6 +27,11 @@ reproduce:
     cargo run -p kisanroute -- --offline smoke
     python scripts/media_eval.py --check
     python scripts/check_links.py
+    python scripts/numbers.py --check
+
+# Pre-submission checks: secrets, media files, links, numbers, form counts, README length, clean tree.
+presubmit:
+    bash scripts/presubmit.sh
 
 # Run mutation testing on the dose gate modules only.
 mutants:
