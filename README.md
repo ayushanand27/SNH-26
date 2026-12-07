@@ -12,9 +12,8 @@ Cheap model when the question is easy. Strong model plus a second checker when i
 ![Problem](https://img.shields.io/badge/SNH'26-SNH--AI--02%20NeuroRoute-8A2BE2.svg)
 
 [Live demo](https://kisanroute.proudbeach-00e2b0a0.southeastasia.azurecontainerapps.io) ·
-[5-minute demo video](docs/assets/kisanroute-demo.mp4) ·
 [Results](docs/RESULTS.md) ·
-[Requirement map](REQUIREMENTS_TRACEABILITY.md) ·
+[Requirement map](docs/REQUIREMENTS.md) ·
 [All docs](docs/README.md)
 
 </div>
@@ -23,9 +22,7 @@ SpectoV National Hackathon SNH'26, AI track, problem **SNH-AI-02 NeuroRoute**. T
 
 ## Demo
 
-▶ **[Watch the 5-minute demo video](docs/assets/kisanroute-demo.mp4)**
-
-The video shows one easy question, one moderate question, one pesticide-dose question that ends at the Kisan Call Centre number, a Hindi voice note and a leaf photo. Shot list: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
+The demo video is not recorded yet. Shot list: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md). Run the three graphs offline with the commands in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md#how-kisanroute-answers-it).
 
 ## Why this exists
 
@@ -82,7 +79,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), routes and prices: [docs/
 | External tools | BM25 retrieval, dose gate, label lookup | Deterministic local tools; no external API tool. Retrieval uses the first 20,000 cleaned KCC answers when `data/raw/kcc_raw.jsonl` is present (local runs and experiments). The public demo container has no KCC corpus (its source has no stated licence, see [docs/LIMITATIONS.md](docs/LIMITATIONS.md)), so there BM25 runs over the dose label table instead; the trace note says which |
 | Measurable improvement over a fixed pipeline | [docs/RESULTS.md](docs/RESULTS.md) | **Not shown on accuracy.** Shown on safety and cost, see below |
 
-Every row mapped to code, tests and evidence: [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md) and [docs/PS_ALIGNMENT.md](docs/PS_ALIGNMENT.md).
+Every row mapped to code, tests and evidence: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
 
 ## Results at a glance
 
@@ -167,7 +164,7 @@ CI also runs cargo-deny and a fuzz smoke test. Contributing: [CONTRIBUTING.md](C
 | [docs/LIMITATIONS.md](docs/LIMITATIONS.md) | What the project does not show |
 | [docs/DOSE_GATE.md](docs/DOSE_GATE.md), [docs/DOSE_EVIDENCE.md](docs/DOSE_EVIDENCE.md) | The safety gate and its label evidence |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/CALCULATIONS.md](docs/CALCULATIONS.md) | Design and every formula |
-| [docs/JUDGES.md](docs/JUDGES.md) | Short read for evaluators |
+| [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Each requirement mapped to code and a command |
 | [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md), [NOTICE](NOTICE) | Outside models, data and papers |
 | [CHANGELOG.md](CHANGELOG.md) | Changes |
 

@@ -1,6 +1,6 @@
 # SNH'26 presentation (PPT) format
 
-The slide structure required for the SNH'26 presentation, followed by the AI-track checklist. What this repo can already answer for each item is in the "PPT readiness" table in [PS_ALIGNMENT.md](PS_ALIGNMENT.md#6-ppt-readiness).
+The slide structure required for the SNH'26 presentation, followed by the AI-track checklist. What this repo can answer for each item is in [REQUIREMENTS.md](REQUIREMENTS.md).
 
 ## 01 Basic info
 

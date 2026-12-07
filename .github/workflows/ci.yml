@@ -50,6 +50,10 @@ jobs:
           python3 scripts/stop_reasons.py results/experiment_v5b
       - name: Offline end-to-end smoke test
         run: cargo run -p kisanroute -- --offline smoke
+      # Every repo-relative Markdown link and #anchor must resolve. Offline:
+      # external links are not fetched.
+      - name: Check documentation links
+        run: python3 scripts/check_links.py
 
   rustdoc:
     runs-on: ubuntu-latest

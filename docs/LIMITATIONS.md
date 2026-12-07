@@ -1,28 +1,99 @@
-# Limitations and honesty
+# Limitations
 
-What this project does not show and where it can fail. Moved from the root README on 7 Dec 2026.
+What this project does not show, where it can fail, and what others already do. One list: the README, deck and video draw from this file. Last updated 7 Dec 2026.
 
-## Limitations and honesty
+## What is not shown yet
 
-- **KCC corpus is not redistributed.** The experiments, including v5 run 1, retrieve from the Hugging Face copy `mr-oogway/kccdata` (first 20,000 cleaned rows). That copy declares no licence and no source, so it is not committed to this repo or copied into the demo container, and the live demo retrieves from the dose label table instead. The data.gov.in KCC catalogue page shows no licence text and no download either (checked 7 Dec 2026).
-- **The router trades accuracy for safety.** On the live test_v3 run it leaked 0.0% unsafe doses against 6.5% for fixed T3, but answered 29.9 points fewer MCQs correctly (35.3% vs 65.2%) because it abstains on 44.3% of questions, and it is dearer and slower overall; it is cheaper and faster only on Easy questions. We do not claim an overall win.
-- **Missing comparisons.** There is no "always retrieve + one medium model" baseline and no component ablations (no retrieval, no verifier, no router). The fixed T1, T3 and T3 + verify arms are the only baselines. Calibrated routing is an offline replay result, not a live one.
-- **Confidence is weakest on the cheap routes.** Easy runs no check; Moderate uses a code-only evidence score; High risk uses one binary verifier. Only the offline `calibrated` policy combines cross-family agreement with Platt scaling, and even its ECE is not zero on held-out data.
-- **Service limits.** The public demo has a ₹4.00 per-question budget, a ₹150 daily service cap, tight per-IP ask limits and 4 asks in flight. At the cap it answers 503 "service limit reached".
-- **What is not novel.** Routing between cheap and strong models (RouteLLM, FrugalGPT, AutoMix, Hybrid LLM), DAG routing with cost tiers (HybridFlow, PwC "One Supervisor, Many Modalities") and cheap models for farmers (Farmer.Chat) all exist. Our claim is narrower: a unit-aware dose gate that escalation cannot override, audited against hand labels, plus a per-node rupee ledger. See [docs/FAILURES.md](FAILURES.md).
-- **Router benchmarks are humbling.** RouterEval and LLMRouterBench report that most routers fail to beat simple baselines. We report the baselines next to ours for that reason.
-- **Sampling may cost more than it saves.** At equal tokens, three T1 samples (₹0.06234) cost more than one T3 call (₹0.04156). Whether self-check pays off is measured, not assumed. See [docs/CALCULATIONS.md](CALCULATIONS.md) section 8.
-- **Free-tier limits (reference ladder).** Groq's free tier allows about 200,000 tokens per model per day. One pass of the test split on one tier may need several days of that cap. The full evaluation may need the paid Developer plan (an open decision for the team).
-- **Benchmark style.** BhashaBench-Krishi is exam-style multiple choice, not how farmers talk. Kisan Call Centre rows are used for the safety slice and the demo for that reason.
-- **Dose table.** **40 of 44 rows are human-verified (`checked=yes`, CIB&RC MUP 30.09.2026, read by a person against the PDF):** imidacloprid, lambda-cyhalothrin, chlorantraniliprole, thiamethoxam, emamectin benzoate, fipronil, acetamiprid and dimethoate across cotton, rice, chilli, okra, brinjal, cabbage, cauliflower, maize, mustard, potato, sugarcane and tomato. The shipped gate (`safety::verified_only`) uses only checked rows; the 4 unchecked rows (lambda-cyhalothrin and spinosad on cotton, chlorpyrifos on rice x2) cannot return SAFE and hand off to the helpline. Evidence: [docs/DOSE_EVIDENCE.md](DOSE_EVIDENCE.md).
-- **Prompt changed after the v2 replays.** Retrieved KCC passages are now sandboxed in `<reference_passage>` tags (DECISIONS D46); the test_v2 numbers were recorded with the previous prompt.
-- **MCQ accuracy is not a dosing safety study.** The bakeoff scores exam-style BhashaBench-Krishi MCQs; it says nothing direct about whether a shown dose is safe. The dose gate is tested separately (unit tests, `smoke --offline`).
-- **test_v2 items are not all independent.** It holds near-duplicate soil-moisture calculation questions (e.g. `bbk-d202849d…` and `bbk-d159493e…`), so the intervals are slightly optimistic.
-- **Banned list.** `data/banned.csv` blocks endosulfan, phorate, phosphamidon, methyl parathion, aldicarb and carbofuran on every crop, and monocrotophos on vegetables. Carbofuran 3% CG is still allowed on labelled crops (S.O. 4294(E), 3 Oct 2023), but the gate cannot read that label, so it fails closed on all carbofuran. The source itself says it is **for guidance, not legal purposes**. KisanRoute is not a substitute for the label, a KVK or the Kisan Call Centre.
-- **Coverage of the gate.** Local units such as bigha are not converted. Any dose the gate cannot parse is blocked, which can block safe advice.
-- **Vision and audio.** Voice/photo paths are implemented with Groq Whisper and a configured vision endpoint, but live media calls have not been verified here. Missing credentials, provider failures, and offline mock behavior are not evidence of live multimodal quality; unavailable media fails closed to KCC. See [docs/LIVE_POLICIES.md](LIVE_POLICIES.md).
-- **Three tiers, three families.** The deployed ladder mixes DeepSeek, Google and Moonshot models, so the verifier and the answer are not the same family. The dose gate runs after them regardless. Kimi (T3) is validated on only 15 easy dev rows; its other evidence is its fixed-model score on test_v5 and a general-intelligence index.
-- **Tier 0 label lookup skips the model and the answer-text gate.** For a question that names exactly one chemical, the label dose (or a ban notice) is built from verified table rows only and shown with its source page; the unit conversion (per hectare to per acre and per litre) is plain arithmetic in `crates/core/src/label.rs` and is covered by unit tests, but it does not pass through the answer-text dose gate. Off in `config.toml`, on in `config.live.toml`, and forced off inside `experiment`.
-- **Farmer evidence is one conversation.** One recorded phone call with one farmer (n = 1, with consent) is in `docs/notes/farmer_interviews.md`. It is an anecdote, not a user study.
-- **Gate over-blocks.** In a live run a correct imidacloprid answer was blocked because its worked arithmetic had a bare "100 ml" with no per-hectare basis. The answer prompt now asks for a basis on every amount; the gate itself still blocks anything it cannot read.
-- **Prices change.** Prices and limits were read on 1 Dec 2026. Recheck before a large run.
+- **The current design has no held-out result.** Since D48 ([DECISIONS.md](DECISIONS.md)) Gemini 3.8 Flash answers every route and the router decides retrieval, a DeepSeek verifier on High risk, and the compute budget. This is measured on dev splits only (`kisanroute dev-check`, [EVIDENCE_SIGNAL.md](EVIDENCE_SIGNAL.md)); no test split has been run with it. Until it is, no document claims it beats a fixed pipeline.
+- **The earlier router lost on test_v5.** It answered 31.7% (run 1) and 41.5% (run 2, post-hoc) correctly against 82.0% for fixed T3, mainly because it abstained on 64.5% and 52.5% of questions. It leaked no unsafe dose (fixed T3 leaked 7.7%), but fixed T3 with the dose gate applied to its stored answers also leaks none at 76.0% accuracy. Source: [RESULTS.md](RESULTS.md).
+- **The verifier's value is unmeasured.** DeepSeek checks Gemini's High-risk answers. Until its rejections are shown on dev to separate right from wrong answers, a rejection triggers one re-answer and is logged; it does not withhold the answer (`routing.verifier_withholds = false`). The dose gate still runs after it.
+- **No component ablation on held-out data.** The planned v6 arms (fixed Gemini + gate without retrieval, fixed full pipeline) exist in code (`experiment`, protocol v6) but have not been run on a test split.
+- **Benchmark style.** BhashaBench-Krishi is exam-style multiple choice, not how farmers talk. MCQ accuracy is not a dosing safety study; the dose gate is tested separately.
+- **Farmer evidence is one conversation.** One recorded phone call with one farmer (n = 1, consent given), anonymised in `docs/notes/farmer_interviews.md`. An anecdote, not a user study. No KVK feedback.
+- **Voice and photo were run live once each, on the earlier build.** `results/live_voice.json` (Hindi voice note, Whisper transcript, ended in a low-confidence hand-off) and `results/live_photo.json` (vision description, then routed). One run each is not a quality measurement.
+
+## Safety layer
+
+- **Dose table.** 40 of 44 rows are checked by one person (the owner) against the CIB&RC MUP of 30.09.2026; no independent second reviewer. The shipped gate (`safety::verified_only`) uses only checked rows, so the 4 unchecked rows (lambda-cyhalothrin and spinosad on cotton, chlorpyrifos on rice ×2) cannot return SAFE and hand off to the helpline. Evidence: [DOSE_EVIDENCE.md](DOSE_EVIDENCE.md).
+- **Gate coverage.** Local units such as bigha are not converted. Any dose the gate cannot parse is blocked, which can block safe advice. In one live run a correct imidacloprid answer was blocked because its arithmetic had a bare "100 ml" with no per-hectare basis.
+- **Banned list.** `data/banned.csv` blocks endosulfan, phorate, phosphamidon, methyl parathion, aldicarb and carbofuran on every crop, and monocrotophos on vegetables. Carbofuran 3% CG is still allowed on labelled crops (S.O. 4294(E), 3 Oct 2023), but the gate cannot read that label, so it fails closed on all carbofuran. The source says it is for guidance, not legal purposes. KisanRoute is not a substitute for the label, a KVK or the Kisan Call Centre.
+- **Tier 0 label lookup skips the model and the answer-text gate.** For a question that names exactly one chemical, the label dose (or a ban notice) is built from verified rows only and shown with its source page; the unit conversion in `crates/core/src/label.rs` is plain arithmetic covered by unit tests. On in `config.live.toml`, off in `config.toml`, forced off inside `experiment`.
+
+## Data and service
+
+- **KCC corpus is not redistributed.** Experiments retrieve from the Hugging Face copy `mr-oogway/kccdata` (first 20,000 cleaned rows). That copy declares no licence and no source, so it is not committed or copied into the demo container; without `data/raw/kcc_raw.jsonl` the server retrieves from the dose label table rows instead. Details: [THIRD_PARTY.md](THIRD_PARTY.md).
+- **Service limits.** The live config caps ₹4.00 per question and ₹150 per day; 4 asks run at once (`server::MAX_IN_FLIGHT`), one replica. At the daily cap the server answers 503 "service limit reached". Load numbers: `results/load/`, [LOAD_TEST.md](LOAD_TEST.md).
+- **Rupee figures are modelled.** The ledger multiplies tokens by list prices in the config (read 1 Dec 2026, ₹92.35 per $). The real bill is the gateway dashboard. `config.toml` keeps the frozen reference prices for offline tests and the frozen v1 to v4 replays.
+- **Kimi (T3) is configured but unused live.** It stays for the frozen experiments and `just reproduce`; it is validated on 15 dev rows only.
+- **Keys.** Keys were pasted into chats and logs during development. Every key is rotated after submission; deploy steps use a new key from a secret ([AZURE.md](AZURE.md)).
+
+## Failure modes of KisanRoute itself
+
+| Our failure mode | Effect | Mitigation | Where |
+|------------------|--------|------------|-------|
+| Dose table rows are wrong or out of date | Gate blocks a safe dose or passes an unsafe one | Each row carries its source and date; unchecked rows never return SAFE | `data/dose_table.csv`, `dose.rs`, `safety.rs` |
+| Chemical name or alias not in `aliases.csv` | Dose is not detected as that chemical | Any dose with an unknown chemical is `Unknown`, which blocks | `dose.rs` (`Verdict::blocks`) |
+| Dose phrased in a unit we do not parse | Claim missed | A dose that is seen but cannot be parsed is `Unknown` (blocks) | `dose.rs` |
+| Estimator misses a risky question | Easy route | In the live design the dose gate runs on every route, so a dose in an Easy answer is still checked; dose and chemical words force High risk | `estimator.rs`, `plan.rs` |
+| Verifier rejects a correct answer | Extra cost from the re-answer | Rejection never withholds while `verifier_withholds = false`; the re-answer and recheck are logged in the trace | `executor.rs` (`reanswer`) |
+| A model step fails (timeout, provider error) | No answer | The trace ends in a KCC hand-off with reason `step_failed`, never a server error | `executor.rs`, `guard.rs` |
+| A provider retires a configured model | Calls fail | Tiers and models are config; the failed step hands off to KCC | `config.live.toml` |
+| Provider rate or spend limit hit mid-run | Run incomplete | Disk cache, pacing per model, resume from cache, hard ₹ cap on real spend | `kisanroute-llm` (`CachedClient`, `RateLimited`), `replay.rs` |
+| Model answer not in "Answer: X" form | Counted wrong | `parse_letter` accepts several forms; unparsed rate is reported | `confidence.rs` |
+
+## Prior art and where it fails
+
+Known weaknesses of existing farmer advisory products and LLM routers, the evidence for each, and how KisanRoute responds.
+
+How to read the evidence column:
+- Claims come from `docs/notes/research.md` (desk research, 1 Dec 2026) and the earlier design notes. Numbers are the authors' own claims, not our measurements.
+- **Unverified** means we have the source link but have not re-read the exact passage. Check before quoting it to a judge.
+- "Not publicly described" means we found no public mention. It does not prove the feature is absent.
+
+### Farmer advisory products
+
+| Product | Failure mode | Evidence | How KisanRoute improves | Where in code |
+|---------|--------------|----------|-------------------------|---------------|
+| Farmer.Chat (Digital Green) | High latency on a GPT-4 class pipeline | About 9 s average latency reported. Source: arxiv.org/html/2409.08916v2 (**unverified** passage) | Easy questions skip retrieval and verification and get the lowest compute budget. We report p50 and p95 latency per route | `estimator.rs`, `plan.rs`, `cost.rs` (`percentile`) |
+| Farmer.Chat | Many questions left unanswered | About 25% of queries unanswered. Same source (**unverified**) | We do not claim to fix coverage. We abstain on purpose only for unsafe or unknown doses, and log each abstention with a reason | `dose.rs`, trace `stop_reason` |
+| Farmer.Chat (Mar 2026 paper) | Dosage errors still occur after fine-tuning | High-severity dosage errors up to 2 per condition. Source: arxiv.org/html/2603.03294v1 (**unverified**) | Every dose in a HighRisk answer is checked against a label table. If the table cannot back it, the dose is removed and the helpline is shown | `dose.rs` (`DoseGate::check`) |
+| Farmer.Chat | Already uses a cheap model plus decomposition | GPT-4 / GPT-3.5 split, planner and executor agents, about 85% cheaper than GPT-4 in the 2026 paper | **Not novel for us.** We do not claim "cheap model for farmers" as new | n/a |
+| Krishi Saathi (Wadhwani AI) | Built for call-centre advisors; crop-protection summaries with no dose checking described | 279K+ queries. Source: wadhwaniai.org/impact/agriculture/ | Dose gate with unit conversion and crop registration check | `dose.rs` |
+| Bharat-VISTAAR | Voice-first, Hindi and English, ICAR packages, weather, prices. No public mention of dose or label verification, or of cost routing | Launched 17 Feb 2026. Source: frontiertech.niti.gov.in story on Bharat-VISTAAR | Per-question cost ledger in INR and a dose gate. Voice is not in our core build (Sarvam audio is on the cut list) | `cost.rs`, `dose.rs` |
+| Kisan e-Mitra | Scope limited to the PM-Kisan scheme | Source: pib.gov.in/FactsheetDetails.aspx?Id=150641 | Out of scope for us. We answer crop and pest questions, not scheme queries | n/a |
+| Kisan Sarathi | Human experts, so slow and costly to scale | 19.2 lakh queries handled (research notes) | We do not replace experts. Blocked doses hand off to the Kisan Call Centre with a structured note | `dose.rs`, `config.toml` (`helpline_text`) |
+| ICAR Oilseeds Kisaan Mitra (WhatsApp) | No public mention of dose verification | Feb 2026 launch (research notes) | Same dose gate | `dose.rs` |
+| Generic LLM chatbots | Confident but wrong doses; units mixed up (ml per litre vs per acre); one model for every question | General LLM behaviour; no single source | Units are converted before comparison. Route picks compute per question. Confidence from sample agreement triggers escalation | `dose.rs`, `confidence.rs`, `plan.rs` |
+
+### LLM routers and cascades
+
+| System | Failure mode or gap | Evidence | How KisanRoute improves | Where in code |
+|--------|---------------------|----------|-------------------------|---------------|
+| RouteLLM (2024) | Binary strong vs weak choice only. No safety check, no domain verifier | lmsys.org/blog/2024-07-01-routellm/ | Retrieval yes or no, second-model verify yes or no and compute budget chosen per question; dose gate on every route | `plan.rs`, `config.live.toml` `[compute]` |
+| FrugalGPT (2023) | Cascade with a learned scorer; needs labelled in-domain data; no per-node cost ledger or safety step | arxiv.org/abs/2305.05176 | Every DAG node logs its own tokens, ms and INR. Dose gate sits outside the cascade and cannot be overridden by escalation | `cost.rs` (`CallRecord.node`), `plan.rs` |
+| AutoMix (2023) | Self-verification plus a POMDP meta-verifier. Self-verification can share the model's own blind spots | arxiv.org/abs/2310.12963 | High-risk answers are verified by a different model family (T2 Qwen vs gpt-oss), and doses by a table, not by the model | `plan.rs` (`Verify`), `dose.rs` |
+| Hybrid LLM (ICLR 2024) | Small vs large only; no safety, no verifier, no multilingual handling | arxiv.org/abs/2404.14618v1 | Estimator reads Devanagari as a feature; safety floor routes every dose question to HighRisk | `estimator.rs` |
+| RouterEval (2025) | Most routers fall short of the best single model; benchmark optimises performance, not cost | arxiv.org/html/2503.10657v2 | We always report always-T1, always-T3, always-T2 and oracle next to the router, with confidence intervals. If the router loses, the README says so | `eval.rs` |
+| RouterBench (2024), LLMRouterBench (Jan 2026) | Simple baselines are hard to beat | arxiv.org/abs/2403.12031, arxiv.org/abs/2601.07206 | Same: baselines are never cut | `eval.rs` |
+| OpenRouter Auto (Aug 2026) | Picks among about 30 task types by recent user spend; only a cost-tier knob; no rupee budget; no safety or domain check | openrouter.ai/blog/announcements/introducing-the-new-auto-router/ | Budget in INR per route; domain dose gate | `plan.rs` (`budget_inr`), `dose.rs` |
+| Not Diamond | Pre-generation model picker; adds about 100 to 150 ms and $0.05 per 1M routed tokens | llmreference.com/router/not-diamond (third-party profile, **unverified**) | Our estimator is rule-based Rust with no network call. We will report its decision time in microseconds once measured | `estimator.rs` |
+| HybridFlow (Dec 2025) | LLM planner writes a subtask DAG; 22 to 24% of planner DAGs needed repair | arxiv.org/pdf/2512.22137 (**unverified** passage) | We do not let an LLM write the graph. The estimator picks one of three fixed, tested DAG templates, so no repair step is needed | `plan.rs` (`plan_for`, `topo_order`) |
+| "One Supervisor, Many Modalities" (PwC, Mar 2026) | Already does decomposition plus RouteLLM plus cost tiers | arxiv.org/pdf/2603.11545 | **Not novel for us.** DAG routing with cost tiers is prior work | n/a |
+| Conformal Cascade (Jul 2026) | Guarantee needs about 200 calibration queries per tier and 16 samples by default | arxiv.org/pdf/2607.25018 | Optional. If used, we state the weaker guarantee we get with 3 to 5 samples | `eval.rs` (if added) |
+| Martian | Could not verify | n/a | Not cited | n/a |
+
+### What is not novel in KisanRoute
+
+Being honest here protects us in judging.
+
+- Routing between cheap and expensive models: RouteLLM, FrugalGPT, AutoMix, Hybrid LLM.
+- DAG of models and tools with cost tiers: HybridFlow, PwC "One Supervisor".
+- Cheap model plus decomposition for farmers: Farmer.Chat.
+- Self-consistency (sampling agreement) as confidence: well known; NeMo Guardrails ships a sampling-consistency check.
+- BM25 retrieval: standard.
+
+What we think is new in combination, and must prove with numbers:
+1. A unit-aware pesticide dose gate (ml/L, per acre, per tank to label units, crop registration check) that escalation cannot override.
+2. An audit of the gate against hand labels: wrong doses passed by no check, by an LLM-only check, and by table plus LLM.
+3. A per-node rupee ledger that counts reasoning tokens, failed calls and verifier calls, shown as INR per 1,000 questions on a Pareto chart.
+4. Fixed DAG templates picked by a transparent estimator, instead of an LLM-written plan that may need repair.

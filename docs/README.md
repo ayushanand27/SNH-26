@@ -6,10 +6,8 @@ Start with the root [README](../README.md). Everything below is grouped by the q
 
 | Doc | Read it for |
 |-----|-------------|
-| [PROBLEM.md](PROBLEM.md), [PS_NEUROROUTE.md](PS_NEUROROUTE.md) | The problem statement, verbatim |
-| [PS_ALIGNMENT.md](PS_ALIGNMENT.md) | Each requirement mapped to code, tests and evidence |
-| [../REQUIREMENTS_TRACEABILITY.md](../REQUIREMENTS_TRACEABILITY.md) | Same mapping, line by line, with status per requirement |
-| [JUDGES.md](JUDGES.md) | Short read for evaluators: what works, what does not, what is missing |
+| [PROBLEM.md](PROBLEM.md) | The problem statement, verbatim |
+| [REQUIREMENTS.md](REQUIREMENTS.md) | Each requirement and judging criterion mapped to code, tests and a command to see it |
 
 ## How it works
 
@@ -26,9 +24,11 @@ Start with the root [README](../README.md). Everything below is grouped by the q
 
 | Doc | Read it for |
 |-----|-------------|
-| [EXPERIMENT.md](EXPERIMENT.md) | Pre-registered test_v3 comparison; results in `results/experiment_v3_clean/` |
-| [EXPERIMENT_V4.md](EXPERIMENT_V4.md) | Pre-registered test_v4 replication, with its amendments |
-| [FAILURES.md](FAILURES.md) | Failure modes of routers and how this one responds |
+| [RESULTS.md](RESULTS.md) | Current results, each with its source file |
+| [LIMITATIONS.md](LIMITATIONS.md) | What is not shown, failure modes, prior art |
+| [EVIDENCE_SIGNAL.md](EVIDENCE_SIGNAL.md) | Dev measurements behind the current design (D47, D48) |
+| [EXPERIMENT_V5.md](EXPERIMENT_V5.md), [EXPERIMENT.md](EXPERIMENT.md), [EXPERIMENT_V4.md](EXPERIMENT_V4.md) | Pre-registered protocols (test_v5, test_v3, test_v4) |
+| [HISTORY.md](HISTORY.md) | Earlier runs (v1 to v4) and older traces |
 | [LOAD_TEST.md](LOAD_TEST.md) | Throughput and rate-limit behaviour |
 | [AUDIT.md](AUDIT.md) | Audit log format |
 
@@ -45,11 +45,10 @@ Start with the root [README](../README.md). Everything below is grouped by the q
 |-----|-------------|
 | [DECISIONS.md](DECISIONS.md) | Design decisions and the alternatives rejected |
 | [CODING_STANDARDS.md](CODING_STANDARDS.md) | Rules the code follows |
-| [REPRODUCE.md](REPRODUCE.md), [RESULTS.md](RESULTS.md), [MODELS.md](MODELS.md) | Run it, every committed result, routes and prices |
-| [LIMITATIONS.md](LIMITATIONS.md), [THIRD_PARTY.md](THIRD_PARTY.md) | What is not shown; outside models, data and papers |
-| [EVIDENCE_SIGNAL.md](EVIDENCE_SIGNAL.md) | Dev check of the evidence score and the estimator routes; why evidence now only escalates |
+| [REPRODUCE.md](REPRODUCE.md), [MODELS.md](MODELS.md) | Run it; routes and prices |
+| [THIRD_PARTY.md](THIRD_PARTY.md) | Outside models, data and papers |
 | [REMOVED.md](REMOVED.md) | Files removed as stale, and what each held |
-| [DEMO_SCRIPT.md](DEMO_SCRIPT.md), [SNH26_SUBMISSION_FORM.md](SNH26_SUBMISSION_FORM.md) | Demo shot list and submission form |
+| [DEMO_SCRIPT.md](DEMO_SCRIPT.md) | Demo shot list |
 | [SNH26_RULES.md](SNH26_RULES.md), [SNH26_PPT_FORMAT.md](SNH26_PPT_FORMAT.md), [SNH26_PPT_OUTLINE.md](SNH26_PPT_OUTLINE.md), [SNH26_SUBMISSION_FORM.md](SNH26_SUBMISSION_FORM.md) | Hackathon rules and templates |
 | [FARMER_INTERVIEW.md](FARMER_INTERVIEW.md) | Interview guide for farmers |
 | [notes/](notes/) | Research and standards notes |

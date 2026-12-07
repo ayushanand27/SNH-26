@@ -20,7 +20,7 @@ Everything below is used by this project and is not ours. "Off" means it runs on
 | Kisan Call Centre helpline 1800-180-1551 | Hand-off for blocked doses | Government of India service |
 | RouteLLM (Apache-2.0), FrugalGPT, AutoMix | Ideas only, no code copied: judge a router against fixed strong and weak baselines (RouteLLM); cheap-to-strong cascade with a stop rule (FrugalGPT); self-verification before escalating (AutoMix) | Papers; see [NOTICE](../NOTICE) |
 
-Design references: RouteLLM, FrugalGPT, AutoMix, Hybrid LLM, RouterBench, RouterEval, HybridFlow, Conformal Cascade, NeMo Guardrails; engineering practice from openai/codex (`codex-rs`) and TensorZero. Sources with links are in [docs/FAILURES.md](FAILURES.md) and `docs/notes/research.md`.
+Design references: RouteLLM, FrugalGPT, AutoMix, Hybrid LLM, RouterBench, RouterEval, HybridFlow, Conformal Cascade, NeMo Guardrails; engineering practice from openai/codex (`codex-rs`) and TensorZero. Sources with links are in [LIMITATIONS.md](LIMITATIONS.md) and `docs/notes/research.md`.
 
 Related work. The routing ideas here are not ours: model cascades with a stop rule and a learned or scored threshold (FrugalGPT, Chen et al. 2023), self-verification before escalating (AutoMix, Madaan et al. 2023), and routers judged against fixed strong/weak baselines on cost vs quality (RouteLLM, Ong et al. 2024). Our tuner is a small instance of that cascade-threshold idea, and like many routers in those papers' baselines it did not beat the strong fixed model on our test split. Confidence calibration uses Platt scaling (Platt 1999).
 

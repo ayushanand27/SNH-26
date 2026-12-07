@@ -12,7 +12,7 @@ is the "why".
 | D4 | Two tiers: T1 `openai/gpt-oss-20b`, T3 `openai/gpt-oss-120b` on Groq | Both on Groq free tier (30 RPM, 1K req/day, 200K TPD each), so the full eval costs Rs 0 | T2 Qwen preview at $0.80/$4.00 per 1M: 10x the price for a middle tier the data did not need |
 | D5 | Escalation ladder sorted by `price_in + price_out` | Always try the cheapest tier that has not failed yet; ordering is derived, not hand-written | Hand-ordered list: breaks silently when prices change |
 | D6 | Dose gate is rule-based (table lookup + unit normalisation), never an LLM | A wrong pesticide dose harms a farmer; the safety check must be deterministic and explainable | Asking a model "is this dose safe?": it can be confidently wrong |
-| D7 | Gate verdict `Unknown` when no row matches | Saying "safe" without evidence is the failure mode we are fixing (see FAILURES.md) | Defaulting to Safe |
+| D7 | Gate verdict `Unknown` when no row matches | Saying "safe" without evidence is the failure mode we are fixing (see LIMITATIONS.md) | Defaulting to Safe |
 | D8 | Unit normalisation: per-litre x water L/ha; per-acre x 2.471 | Labels give dose per litre of spray or per acre; the table is per hectare | Comparing raw numbers across units |
 | D9 | Confidence = vote agreement + evidence support, not model self-report | Self-reported confidence is poorly calibrated; agreement and retrieval support are measurable | Logprob or "rate your confidence" prompts |
 | D10 | BM25 retrieval (k1 1.5, b 0.75) | Standard defaults; no embedding model or GPU needed; works on Hindi and English tokens | Dense embeddings: extra model, extra cost, no offline guarantee |
