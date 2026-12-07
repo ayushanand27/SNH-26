@@ -47,6 +47,7 @@ Start with the root [README](../README.md). Everything below is grouped by the q
 | [CODING_STANDARDS.md](CODING_STANDARDS.md) | Rules the code follows |
 | [REPRODUCE.md](REPRODUCE.md), [RESULTS.md](RESULTS.md), [MODELS.md](MODELS.md) | Run it, every committed result, routes and prices |
 | [LIMITATIONS.md](LIMITATIONS.md), [THIRD_PARTY.md](THIRD_PARTY.md) | What is not shown; outside models, data and papers |
+| [EVIDENCE_SIGNAL.md](EVIDENCE_SIGNAL.md) | Dev check of the evidence score and the estimator routes; why evidence now only escalates |
 | [REMOVED.md](REMOVED.md) | Files removed as stale, and what each held |
 | [DEMO_SCRIPT.md](DEMO_SCRIPT.md), [SNH26_SUBMISSION_FORM.md](SNH26_SUBMISSION_FORM.md) | Demo shot list and submission form |
 | [SNH26_RULES.md](SNH26_RULES.md), [SNH26_PPT_FORMAT.md](SNH26_PPT_FORMAT.md), [SNH26_PPT_OUTLINE.md](SNH26_PPT_OUTLINE.md), [SNH26_SUBMISSION_FORM.md](SNH26_SUBMISSION_FORM.md) | Hackathon rules and templates |

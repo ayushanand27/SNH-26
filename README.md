@@ -73,7 +73,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), routes and prices: [docs/
 | Complexity estimator | `crates/core/src/estimator.rs` | Done |
 | Model/tool graph generation | `crates/core/src/graph.rs`, `plan.rs` | Done: composer over a closed node set, no LLM planner |
 | Execution | `crates/app/src/executor.rs` | Done |
-| Confidence estimation | `crates/core/src/confidence.rs`, `safety.rs` | Done: model, evidence and verifier signals; not calibrated on a farmer set |
+| Confidence estimation | `crates/core/src/confidence.rs`, `safety.rs` | Done: cross-model verifier or recheck, dose gate, evidence score. Evidence only escalates in the live config, because on dev it barely separates right from wrong (AUC 0.46 to 0.67, [docs/EVIDENCE_SIGNAL.md](docs/EVIDENCE_SIGNAL.md)). Not calibrated on a farmer set |
 | Automatic escalation and termination | `executor.rs`, `guard.rs` | Done, with a recorded `stop_reason` per question |
 | Model, retrieval, vision/audio, tool, verifier, budget, stop decisions | graph decisions in every trace | Done |
 | At least 3 models/components | 3 LLM tiers, BM25 retrieval, evidence check, dose gate, Whisper, vision model | Done |
@@ -102,7 +102,7 @@ What this says, plainly:
 - The router did **not** beat one call to the strongest model on accuracy. Run 1 (₹0.50 cap) starved T3; run 2 at the deployed ₹4 cap reached T3 and the verifier but still withheld 52.5% of answers, mostly on a low final-confidence score (87 answered, 87.4% right on those). Run 2 was added after run 1 and is post-hoc.
 - The **0% unsafe-dose leakage comes from the dose gate**. Fixed T3 plus the gate is also 0%.
 - The router's real gains are the hard rupee cap, the fail-closed hand-off and a cheap Easy route (about ₹0.04 against ₹0.25 per question, n = 61, inside the confidence intervals).
-- Refusals are not selective: fixed T3 was right on 78.8% of the questions the router refused.
+- Refusals are not selective: fixed T3 was right on 78.1% of the questions the run 2 router refused. Dev data shows why: the evidence score that drove most refusals barely separates right from wrong answers ([docs/EVIDENCE_SIGNAL.md](docs/EVIDENCE_SIGNAL.md)). The live config now uses evidence only to escalate (`evidence_escalates_only`). That change has **not** been measured on a held-out split.
 
 All tables, protocol and earlier runs: [docs/RESULTS.md](docs/RESULTS.md). Limits: [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
@@ -112,10 +112,10 @@ Run on 7 Dec 2026 with `config.live.toml`; traces are committed.
 
 | Input | Result | Trace |
 |---|---|---|
-| Hindi voice note, 6.7 s | Whisper read it correctly in 0.6 s, routed HighRisk, T3 answered, T2 verified, dose gate found no dose, then the evidence score was too low and the system handed off to the Kisan Call Centre. ₹0.59, 9.2 s | [`results/live_voice.json`](results/live_voice.json) |
+| Hindi voice note, 6.7 s | Whisper read it correctly in 0.6 s, routed HighRisk, T3 answered, T2 verified, dose gate found no dose, then the evidence score was too low and the system handed off to the Kisan Call Centre (recorded before `evidence_escalates_only`). ₹0.59, 9.2 s | [`results/live_voice.json`](results/live_voice.json) |
 | Tomato leaf photo | Vision model described it, T1 answered, confidence was low so it escalated to T2, the dose gate blocked an unlabelled dose and kept the diagnosis. ₹0.33, 13.9 s | [`results/live_photo.json`](results/live_photo.json) |
 
-The voice run shows a known weakness: retrieval finds little support for Hindi-script questions, so valid answers can be withheld.
+The voice run showed the weakness that led to `evidence_escalates_only`: retrieval found little support for a Hindi-script question, so a verified answer was withheld.
 
 ## Quick start
 
@@ -124,6 +124,7 @@ git clone https://github.com/ayushanand27/SNH-26 && cd SNH-26
 cargo run -p kisanroute -- --offline ask "How much imidacloprid per acre for cotton aphids?"   # no key needed
 cargo run -p kisanroute -- --offline serve --host 127.0.0.1 --port 8080                        # dashboard at http://127.0.0.1:8080
 cargo run -p kisanroute -- --config config.live.toml ask "When should I sow wheat in Bihar?"   # live, needs a key
+just reproduce                                                                                 # re-derive committed v5/v5b tables offline + smoke test
 ```
 
 Offline mode uses canned mock answers: its latency and cost are not live measurements. The `ask` output is the full trace: estimate, graph with a reason per node, every call with tokens, milliseconds and rupees, confidence, dose-gate verdict and stop reason. Add `--json` for JSON. Voice and photo: `ask --audio note.mp3` and `ask --image leaf.jpg`.

@@ -8,6 +8,10 @@ in their committed result files.
 
 ### Added
 
+- `routing.evidence_escalates_only` (on in `config.live.toml`): evidence support triggers escalation but can no longer withhold an answer on its own. Dev measurement in `docs/EVIDENCE_SIGNAL.md` (`scripts/evidence_signal.py`). Frozen v1 to v5b configs keep the old rule.
+- v5b router run at the ₹4 cap (`results/experiment_v5b/`, post-hoc) with stop reasons and refusal causes.
+- `just reproduce` and a CI job that re-derive the v5 and v5b tables from committed journals and run the offline smoke test. `just demo`, `just test`.
+- `.env.example` lists `VELONA_API_KEY`, `DEEPSEEK_API_KEY` and `LLM_API_KEY`.
 - Root README rewritten as a short front page. The long sections moved unchanged to `docs/REPRODUCE.md`, `docs/RESULTS.md`, `docs/MODELS.md`, `docs/LIMITATIONS.md` and `docs/THIRD_PARTY.md`. Added `llms.txt`.
 - Live voice and photo traces: `results/live_voice.json`, `results/live_photo.json` (7 Dec 2026).
 - Three-model Velona ladder for the deployed build (`config.live.toml`): T1 deepseek-v4.1-flash, T2 gemini-3.8-flash, T3 kimi-k3.1-pro. HighRisk is answered by T3 and checked by T2, then the dose gate. `config.toml` stays the frozen Groq reference for tests and v1 to v4 replays.

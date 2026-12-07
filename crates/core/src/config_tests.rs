@@ -29,6 +29,8 @@ fn live_config_has_the_three_tier_velona_ladder_and_label_lookup() {
     assert_eq!(s.tiers["T2"].model, "google/gemini-3.8-flash");
     assert_eq!(s.tiers["T3"].model, "moonshotai/kimi-k3.1-pro");
     assert!(s.routing.label_lookup);
+    assert!(s.routing.evidence_escalates_only);
+    assert!((s.budget.max_inr_per_question - 4.00).abs() < 1e-12);
     assert!(!s.server.trust_proxy);
 }
 

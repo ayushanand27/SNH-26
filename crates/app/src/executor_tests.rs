@@ -316,6 +316,38 @@ async fn final_confidence_never_exceeds_any_signal() {
     }
 }
 
+/// With `evidence_escalates_only`, a low evidence score never abstains on its
+/// own: every abstention has a second model, the gate or the output guard
+/// behind it, and an unsupported Moderate answer still escalates.
+#[tokio::test]
+async fn evidence_only_escalates_when_the_live_rule_is_on() {
+    let mut ctx = offline_ctx();
+    ctx.settings.routing.evidence_escalates_only = true;
+    // A passage that shares no words with the mock answers: support is ~0.
+    ctx.index = Some(one_passage_index("zzzz qqqq xxxx tomato"));
+    ctx.corpus = "test".into();
+    for q in DEMO_QUESTIONS {
+        let t = run(&ctx, q).await.unwrap();
+        if let Some(a) = &t.abstention {
+            assert_ne!(a.reason, AbstainReason::LowEvidence, "{q}");
+            if a.reason == AbstainReason::LowConfidence {
+                let model = t.model_confidence.unwrap_or(1.0);
+                let gate_low = t.gate.as_ref().is_some_and(|g| {
+                    g.verdict != kisanroute_core::dose::Verdict::NoDose
+                        && g.verdict != kisanroute_core::dose::Verdict::Safe
+                });
+                assert!(model < 0.5 || gate_low, "{q}: abstained on evidence alone");
+            }
+        }
+        if t.estimate.route == Route::Moderate {
+            assert!(
+                t.escalated,
+                "{q}: unsupported Moderate answer did not escalate"
+            );
+        }
+    }
+}
+
 #[tokio::test]
 async fn unknown_gate_reports_low_confidence() {
     let ctx = offline_ctx();
@@ -634,7 +666,7 @@ async fn budget_abstain_is_its_own_reason_in_the_trace_json() {
 }
 
 #[test]
-fn shipped_config_budget_is_half_a_rupee() {
+fn reference_config_budget_is_half_a_rupee() {
     let ctx = offline_ctx();
     assert!((ctx.settings.budget.max_inr_per_question - 0.50).abs() < 1e-12);
 }

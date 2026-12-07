@@ -220,6 +220,16 @@ pub struct Routing {
     /// Experiments leave it off. See `crate::graph`.
     #[serde(default)]
     pub graph_fallback: bool,
+    /// Evidence escalates only (off by default; the live product turns it on):
+    /// the evidence support score still triggers escalation on Moderate and is
+    /// kept in the trace, but it no longer lowers the final confidence or
+    /// causes an abstention. Abstention then comes only from a second model
+    /// (verifier or recheck), the dose gate, the output guard or the budget.
+    /// Reason: on dev, evidence support barely separates right from wrong
+    /// answers (AUC 0.46 for T2, 0.64 to 0.67 for T1; see
+    /// `docs/EVIDENCE_SIGNAL.md`). Frozen runs v1 to v5b used the old rule.
+    #[serde(default)]
+    pub evidence_escalates_only: bool,
 }
 
 /// The hard spending limit for one question.

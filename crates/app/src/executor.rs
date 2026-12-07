@@ -53,6 +53,8 @@
 //! 2. The final confidence is the weakest signal,
 //!    `min(model, evidence, gate)` ([`final_confidence`]), so a dose the gate
 //!    could not check (UNKNOWN, capped at 0.40) can never read as confident.
+//!    With `routing.evidence_escalates_only` (on in `config.live.toml`) the
+//!    evidence term is left out: evidence then only triggers escalation.
 //! 3. If the gate did not already replace the dose with the helpline, the
 //!    output guardrail ([`check_output`]) and [`decide_abstain`] run: an
 //!    answer with an absurd number, a banned chemical, a leaked prompt or a
@@ -1489,11 +1491,18 @@ fn finalize(
         t.push_tool(last, "DoseGate (safety net)".into(), elapsed_ms(s), note);
     }
 
-    // Final confidence: the weakest of judge, evidence and gate.
+    // Final confidence: the weakest of judge, evidence and gate. With
+    // `evidence_escalates_only`, evidence is recorded but left out, so only a
+    // second model, the gate, the output guard or the budget can abstain.
     let model_confidence = confidence;
     let evidence_support = (!passages.is_empty()).then(|| support(&answer, &passages).score);
+    let abstain_support = if ctx.settings.routing.evidence_escalates_only {
+        None
+    } else {
+        evidence_support
+    };
     let verdict = gate_outcome.as_ref().map(|g| g.verdict);
-    let final_conf = final_confidence(model_confidence, evidence_support, verdict);
+    let final_conf = final_confidence(model_confidence, abstain_support, verdict);
 
     // Output guardrail and abstention, unless the gate already replaced the
     // dose with the helpline (the gate has the last word on doses).
@@ -1508,7 +1517,7 @@ fn finalize(
         abstention = if lite {
             decide_abstain(1.0, None, verdict, &out, true)
         } else {
-            decide_abstain(final_conf, evidence_support, verdict, &out, true)
+            decide_abstain(final_conf, abstain_support, verdict, &out, true)
         };
         let note = match &abstention {
             Some(a) => {

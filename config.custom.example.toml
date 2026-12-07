@@ -200,3 +200,4 @@ label_lookup = true
 # Budget-aware graph: with a tight cap, answer on the strongest tier that fits
 # (dose gate kept) instead of a graph the cap would cut short. No change at ₹4.
 graph_fallback = true
+evidence_escalates_only = true
