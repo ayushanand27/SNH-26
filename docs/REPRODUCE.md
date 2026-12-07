@@ -41,19 +41,19 @@ The output is the full trace: estimate (score, route, reasons), plan and budget,
 cargo run -p kisanroute -- --config config.live.toml ask "When should I sow wheat in Bihar?"
 ```
 
-If a Groq call fails (free-tier cap, no network), the same request goes to a local Ollama server (`OLLAMA_HOST`, default `http://localhost:11434`; `OLLAMA_MODEL`, default `gpt-oss:20b`), priced at ₹0 and marked `ollama` in the trace. `--ollama` skips Groq entirely. If Groq is down (or its circuit breaker is open after 5 failures in a row) and no Ollama is running, the farmer is shown a "call the Kisan Call Centre, 1800-180-1551" message; the offline mock is never used as a live fallback, because its canned answers would look like real advice. Groq answers are cached in `cache/`, so a re-run costs ₹0 (marked `groq*`).
+If a provider call fails (rate cap, no network), the same request goes to a local Ollama server (`OLLAMA_HOST`, default `http://localhost:11434`; `OLLAMA_MODEL`, default `gpt-oss:20b`), priced at ₹0 and marked `ollama` in the trace. `--ollama` skips the cloud providers entirely. If the provider is down (or its circuit breaker is open after 5 failures in a row) and no Ollama is running, the farmer is shown a "call the Kisan Call Centre, 1800-180-1551" message; the offline mock is never used as a live fallback, because its canned answers would look like real advice. Groq answers are cached in `cache/`, so a re-run costs ₹0 (marked `groq*`).
 
 6. Run the demo: one easy, one moderate and one high-risk question, each through the router and through a fixed one-model pipeline (always T3 by default, `--baseline T1` to change), then a comparison table of calls, latency, INR, saving and whether the fixed pipeline showed a dose the gate would block:
 
 ```bash
-cargo run -p kisanroute -- demo                      # live (about 12 Groq calls, well inside the free tier)
+cargo run -p kisanroute -- --config config.live.toml demo   # live (about 12 calls through Velona)
 cargo run -p kisanroute -- --offline demo            # mock answers
 cargo run -p kisanroute -- demo --out results/demo_traces.json
 ```
 
-7. Open the web dashboard: `cargo run -p kisanroute -- --offline serve`, then http://127.0.0.1:8080 (`--port` to change; drop `--offline` for live Groq). It binds 127.0.0.1 only, caps request bodies at 16 KiB, runs at most 4 questions at once (503 beyond, so a burst cannot drain the API quota), and sends a strict Content-Security-Policy with no inline script. See the [CLI reference](CLI.md) for all commands, flags, and exit codes, including local `check-dose`, `doctor`, and `init`.
+7. Open the web dashboard: `cargo run -p kisanroute -- --offline serve`, then http://127.0.0.1:8080 (`--port` to change; replace `--offline` with `--config config.live.toml` for live models). It binds 127.0.0.1 only, caps request bodies at 16 KiB, runs at most 4 questions at once (503 beyond, so a burst cannot drain the API quota), and sends a strict Content-Security-Policy with no inline script. See the [CLI reference](CLI.md) for all commands, flags, and exit codes, including local `check-dose`, `doctor`, and `init`.
 
-8. Pick the live policy: `shipped` (default; the three Velona tiers with `config.live.toml`) or `calibrated` (T1 ‖ T3 vote with a DeepSeek second opinion, about 4.3× the cost of fixed T3 on test_v2; refuses without `DEEPSEEK_API_KEY`): `ask --policy calibrated`, `POST /api/ask {"policy": "calibrated"}` or `[policy] default` in `config.toml`. `kcc-eval` runs the 48-case KCC-style safety eval offline. See [docs/LIVE_POLICIES.md](LIVE_POLICIES.md).
+8. Pick the live policy: `shipped` (default; with `config.live.toml`, Gemini answers and DeepSeek verifies High risk) or `calibrated` (T1 ‖ T3 vote with a DeepSeek second opinion, about 4.3× the cost of fixed T3 on test_v2; refuses without `DEEPSEEK_API_KEY`): `ask --policy calibrated`, `POST /api/ask {"policy": "calibrated"}` or `[policy] default` in `config.toml`. `kcc-eval` runs the 48-case KCC-style safety eval offline. See [docs/LIVE_POLICIES.md](LIVE_POLICIES.md).
 
 Logs go to stderr. Set the level with `RUST_LOG`, for example `RUST_LOG=kisanroute=debug`.
 

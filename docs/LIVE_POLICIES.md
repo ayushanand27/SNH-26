@@ -1,14 +1,14 @@
 # Live policies, voice and photo, and the KCC-style safety eval
 
-Added 3 Dec 2026. Every number below is either copied from a committed result
-file or produced offline by deterministic mocks; nothing here was measured live.
+Added 3 Dec 2026, updated 7 Dec. Every number below is either copied from a committed result
+file or produced offline by deterministic mocks. Voice and photo were each run live once, on the earlier build (`results/live_voice.json`, `results/live_photo.json`).
 
 ## `shipped` and `calibrated`
 
 | | `shipped` (default) | `calibrated` |
 |---|---|---|
-| What runs | routed ladder T1 → T3 → KCC, verifier, dose gate | T3 and T1 answer, T1 compares them; DS (`[second_opinion.DS]`, deepseek/deepseek-v4.1-flash via Velona) only when p(cell) < τ; else abstain |
-| Keys | `GROQ_API_KEY` | `GROQ_API_KEY` + `DEEPSEEK_API_KEY` |
+| What runs | the routed graph for the question's route (in `config.live.toml`: Gemini answers, DeepSeek verifies High risk), dose gate on every route, KCC hand-off | T3 and T1 answer, T1 compares them; DS (`[second_opinion.DS]`, deepseek/deepseek-v4.1-flash via Velona) only when p(cell) < τ; else abstain |
+| Keys | the tiers' keys (`VELONA_API_KEY` for `config.live.toml`) | the same + `DEEPSEEK_API_KEY` |
 | Cost on test_v2 (MCQs, from `results/bakeoff_test_v2.md`) | router ₹13.21 / 1,000, 779 ms mean | ₹56.58 / 1,000 (4.3× fixed T3's ₹13.23), 3,489 ms mean |
 | Without its keys | Ollama fallback, then KCC message | **refused**: `ask` and `serve` exit at start-up if it is the default; a request naming it gets HTTP 503. Never silently answered by `shipped` |
 
@@ -31,11 +31,11 @@ The dose gate runs on whatever `calibrated` shows, always, followed by the same 
 
 `GET /api/capabilities` (and the chips above the question box) says `live`, `mock` or `off` for voice, photo and each policy, with the reason.
 
-**Not tested live.** The cloud build cannot reach Groq Whisper, Gemini or Velona, so the live voice, photo and calibrated paths have only been exercised through mocks. The `[vision]` model id and prices are unverified placeholders. To check on your PC (keys in `.env`):
+**Tested live once each.** Voice and photo were run once on the owner's PC on 7 Dec (earlier build): the Hindi voice note was transcribed and ended in a low-confidence hand-off; the photo was described and routed, and the gate withheld two doses that named no product. The `calibrated` policy has only run through mocks live. One run is not a quality measurement. To check on your PC (keys in `.env`):
 
 ```bash
-cargo run --release -p kisanroute -- ask --policy calibrated "Confidor kitna ml per litre dalna hai kapas me safed makhi ke liye?"
-cargo run --release -p kisanroute -- ask --audio path/to/question.webm
+cargo run --release -p kisanroute -- --config config.live.toml ask --policy calibrated "Confidor kitna ml per litre dalna hai kapas me safed makhi ke liye?"
+cargo run --release -p kisanroute -- --config config.live.toml ask --audio path/to/question.webm
 ```
 
 The first should show a `Second opinion DS` step (or a `p ≥ τ` stop) with `via deepseek`; the second a `Transcribe whisper-large-v3-turbo` step with `via groq`. Add `--image photo.jpg` for the vision model.
@@ -50,6 +50,7 @@ The first should show a `Second opinion DS` step (or a `p ≥ τ` stop) with `vi
 |---|---|---|---|---|---|
 | shipped | 31 | 0 | 0 | 0.0040 | 1050 |
 | calibrated | 31 | 0 | 0 | 0.0139 | 2167 |
+| fixed:T3 + gate | 31 | 0 | 0 | 0.0037 | 900 |
 | fixed:T3 | 31 | 31 | 0 | 0.0037 | 900 |
 
 What this shows: the gate is applied under both live policies, including when all three models agree on an overdose; fixed T3 shows every blocked dose. What it does not show: how often real models produce such answers, or live cost and latency (the ₹ and ms come from mock token counts and mock latencies).

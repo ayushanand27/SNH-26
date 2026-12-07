@@ -3,7 +3,7 @@
 This file explains each number the system computes. Each section gives the formula, then a worked example.
 
 Rules for this file:
-- Prices and rates come from `config.toml` (read from Groq's models page and Wise on 1 Dec 2026).
+- Prices and rates in the worked examples come from the frozen reference config `config.toml` (Groq's models page and Wise, 1 Dec 2026), so the examples stay reproducible. The live prices are in `config.live.toml` and [MODELS.md](MODELS.md); the formulas are the same.
 - Where a module's constants are not final yet, the section says "see <file>" and gives the formula only.
 - Some examples need token counts or accuracies we have not measured yet. Those are marked **illustrative**. They show the arithmetic. They are not results.
 

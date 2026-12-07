@@ -1,8 +1,10 @@
-# Voice, photo and the opt-in 3-tier ladder
+# Voice, photo and the opt-in 3-tier ladder (reference config)
 
-Everything here is **off by default**. With `config.toml` as shipped, text
-routing is exactly as before (T1 → T3 ladder), and a voice note or photo
-fails closed to the Kisan Call Centre (1800-180-1551) with zero model calls.
+This page describes `config.three_tier.toml` and the switches in the reference
+`config.toml`, where everything here is **off by default**: text routing uses
+the reference two-tier ladder, and a voice note or photo fails closed to the
+Kisan Call Centre (1800-180-1551) with zero model calls. The live build
+(`config.live.toml`) turns voice and photo on; see [LIVE_POLICIES.md](LIVE_POLICIES.md).
 
 ## Switches
 

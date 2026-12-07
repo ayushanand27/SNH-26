@@ -109,8 +109,9 @@ pub const CONFIDENCE_THRESHOLD: f64 = 0.8;
 pub const ANSWER_MAX_TOKENS: u32 = 1200;
 /// Output-token cap for a judge vote (reasoning included).
 pub const JUDGE_MAX_TOKENS: u32 = 600;
-/// Reasoning effort sent to Groq's gpt-oss models. `low` keeps reasoning
-/// tokens, and so cost and free-tier usage, small.
+/// Reasoning effort for calls outside the routed answer step (judges,
+/// verifiers, replays, and answers when no `[compute]` applies). `low` keeps
+/// reasoning tokens, and so cost, small.
 pub const REASONING_EFFORT: &str = "low";
 
 /// System prompt for answer steps (shared with `replay`, so changing it

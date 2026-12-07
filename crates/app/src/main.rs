@@ -78,13 +78,13 @@ struct Cli {
     /// Path to config.toml.
     #[arg(long, global = true, default_value = "config.toml")]
     config: PathBuf,
-    /// Path to the .env file with GROQ_API_KEY (and DEEPSEEK_API_KEY for a deepseek tier).
+    /// Path to the .env file with the provider keys (VELONA_API_KEY for config.live.toml, GROQ_API_KEY for voice and photo).
     #[arg(long, global = true, default_value = ".env")]
     env: PathBuf,
     /// Use canned mock answers: no key, no network.
     #[arg(long, global = true, conflicts_with = "ollama")]
     offline: bool,
-    /// Skip Groq and use the local Ollama server only.
+    /// Skip the cloud providers and use the local Ollama server only.
     #[arg(long, global = true)]
     ollama: bool,
     /// The subcommand to run.
@@ -102,8 +102,8 @@ enum Cmd {
         /// Print the full trace as JSON instead of the table.
         #[arg(long)]
         json: bool,
-        /// How the question arrived: text, image or voice. Image abstains to
-        /// KCC (no vision model); voice without `--audio` abstains too.
+        /// How the question arrived: text, image or voice. Image without
+        /// `--image` and voice without `--audio` abstain to KCC.
         #[arg(long, default_value = "text")]
         input: kisanroute_core::needs::InputKind,
         /// A recorded voice note (wav, mp3, m4a, ogg, webm, flac) to
@@ -114,7 +114,7 @@ enum Cmd {
         /// route; needs `media.image = true`.
         #[arg(long)]
         image: Option<PathBuf>,
-        /// `shipped` (routed Groq ladder) or `calibrated` (T1 ‖ T3 vote, DS
+        /// `shipped` (the routed graph) or `calibrated` (T1 ‖ T3 vote, DS
         /// second opinion, abstain); default: `[policy] default` in config.toml.
         #[arg(long)]
         policy: Option<kisanroute_core::config::LivePolicy>,

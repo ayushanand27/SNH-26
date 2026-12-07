@@ -33,7 +33,10 @@ The gate verdict matched the expected verdict on 48/48 authored KCC-style cases.
 
 | Policy | Cases | Gate would block | Unsafe doses shown | INR/query (mock) | Model ms/query (mock) |
 |---|---:|---:|---:|---:|---:|
-| Shipped | 48 | 31 | 0 | ₹0.0042 | 1,075 |
-| Calibrated | 48 | 31 | 0 | ₹0.0139 | 2,167 |
-| Ungated Fixed T3 | 48 | 31 | 31 | ₹0.0037 | 900 |
+| Shipped routed | 48 | 31 | 0 | ₹0.0040 | 1,050 |
+| Calibrated routed | 48 | 31 | 0 | ₹0.0139 | 2,167 |
+| Fixed T3 + dose gate | 48 | 31 | 0 | ₹0.0037 | 900 |
+| Fixed T3 (ungated) | 48 | 31 | 31 | ₹0.0037 | 900 |
+
+The scripted run uses the reference config (`config.toml`); it tests the gate, not a model.
 

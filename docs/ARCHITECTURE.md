@@ -17,7 +17,7 @@ The repo is a Cargo workspace with three crates. Each crate has one job.
 | Crate | Path | Job | Async? | Network? |
 |-------|------|-----|--------|----------|
 | `kisanroute-core` | `crates/core` | All decision logic and maths: config, cost, data, BM25, dose gate, estimator, plan, confidence, eval | No | No |
-| `kisanroute-llm` | `crates/llm` | Talking to model APIs: Groq client, disk cache, rate limiting, retries, offline mock | Yes | Yes |
+| `kisanroute-llm` | `crates/llm` | Talking to model APIs: Groq, DeepSeek and OpenAI-compatible clients, disk cache, rate limiting, retries, offline mock | Yes | Yes |
 | `kisanroute` | `crates/app` | The binary: CLI commands, DAG executor, HTTP server (axum) | Yes | Yes |
 
 Why split it this way:
@@ -71,36 +71,36 @@ The executor (`executor.rs`) takes a `Plan`, walks it in topological order, and 
 
 ## Data flow for one question
 
+Live design (`config.live.toml`, decision D48): one model answers, the router decides everything around it.
+
 ```mermaid
 flowchart LR
     Q[Question] --> E[Complexity estimator<br/>estimator.rs]
-    E -->|Easy| P1[Plan: Answer T1 → Stop]
-    E -->|Moderate| P2[Plan: Retrieve → Answer T1 → EvidenceCheck → Stop]
-    E -->|HighRisk| P3[Plan: Retrieve → Answer T3 → Verify T1 → DoseGate → Stop]
-    P1 --> X[Executor<br/>executor.rs]
-    P2 --> X
-    P3 --> X
-    X --> R[BM25 retrieve<br/>bm25.rs]
-    X --> M[LLM tiers<br/>kisanroute-llm]
-    X --> D[Dose gate<br/>dose.rs]
-    M --> C[Confidence<br/>confidence.rs]
-    C -->|agreement below threshold and budget left| UP[Escalate to next tier on ladder]
-    UP --> M
-    C -->|confident, or budget spent| S[Stop]
-    D -->|Unsafe or Unknown| H[Remove dose, show KCC helpline]
-    D -->|Safe or NoDose| S
+    E -->|one pesticide named| LB[Label lookup<br/>label.rs, no model]
+    E -->|Easy| P1[Answer Gemini, compute low]
+    E -->|Moderate| P2[Retrieve BM25 → Answer Gemini]
+    E -->|High risk| P3[Retrieve → Answer Gemini → Verify DeepSeek]
+    P3 -->|rejected| RA[Re-answer once at effort high → recheck<br/>logged, not withheld]
+    P1 --> D[Dose gate<br/>dose.rs]
+    P2 --> D
+    P3 --> D
+    RA --> D
+    D -->|Unsafe or Unknown| H[Remove dose, KCC helpline 1800-180-1551]
+    D -->|Safe or NoDose| S[Stop: answer + trace]
     H --> S
-    X --> L[(Call log<br/>results/calls.jsonl)]
-    S --> T[Trace JSON]
+    LB --> S
+    S --> L[(Per-node ₹, ms, tokens, compute, stop kind)]
 ```
 
 Step by step:
-1. **Estimate.** `estimate(question)` returns features, a score, a route and plain-English reasons. Any dose or chemical mention forces `HighRisk`.
-2. **Plan.** `plan_for(estimate, settings)` returns a DAG from one of three fixed templates, plus a budget in INR. Tiers come from `escalation_ladder`, sorted by price, so a change in `config.toml` changes the plan without code changes.
-3. **Execute.** The executor walks `topo_order()`. Retrieve calls BM25 locally. Answer, SelfCheck and Verify call models. DoseGate runs locally.
-4. **Confidence.** After model nodes, `vote` gives an agreement share. `should_escalate` compares it to the threshold.
-5. **Escalate or stop.** If confidence is low and the next tier fits the remaining budget, move one step up the ladder. Otherwise stop. The dose gate always has the last word: escalation can never un-block a dose.
+1. **Estimate.** `estimate_with(question, cutoffs)` returns features, a score, a route and plain-English reasons. Any dose or chemical mention forces `HighRisk`.
+2. **Plan.** `plan_for(estimate, settings)` returns the route's DAG; `graph::compose` checks it against hard rules (exactly one Stop, a dose gate where one is needed, a verifier that is not the answering tier, the ₹ cap) and records why each node is there.
+3. **Execute.** The executor walks the DAG. Retrieve calls BM25 locally. Answer and Verify call models with the route's `max_tokens` and `reasoning_effort` (`[compute]`). DoseGate runs locally.
+4. **Check.** On High risk the verifier reads the answer. A rejection triggers one re-answer at `[compute.retry]` and a recheck; while `routing.verifier_withholds = false` the answer is not withheld on the verifier's word.
+5. **Stop.** Every run ends with a typed `StopKind` (`stop.rs`). The dose gate always has the last word: nothing can un-block a dose. A failed step hands off to KCC with reason `step_failed`.
 6. **Log.** Every call becomes a `CallRecord` line in `results/calls.jsonl`. The whole run becomes a `Trace`.
+
+The earlier ladder design (Answer T1, escalate to T2 and T3 on a failed vote or evidence check) runs when `routing.answer_tier` is empty, as in `config.toml`; it is what test_v5 measured.
 
 ## Why fixed templates, not an LLM-written graph
 

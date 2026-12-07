@@ -2,18 +2,18 @@
 
 # KisanRoute
 
-**A self-optimizing inference router for Indian farmer questions.**
-Cheap model when the question is easy. Strong model plus a second checker when it is risky. Never an unchecked pesticide dose.
+**An inference router for Indian farmer questions that decides, per question, how much checking and compute to spend.**
+One model answers. The router picks retrieval, a second-model check and the compute budget. No pesticide dose is shown unless a checked label row allows it.
 
 [![CI](https://github.com/ayushanand27/SNH-26/actions/workflows/ci.yml/badge.svg)](https://github.com/ayushanand27/SNH-26/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Rust](https://img.shields.io/badge/rust-1.97-orange.svg)
-![Tests](https://img.shields.io/badge/tests-926%20passing-brightgreen.svg)
 ![Problem](https://img.shields.io/badge/SNH'26-SNH--AI--02%20NeuroRoute-8A2BE2.svg)
 
-[Live demo](https://kisanroute.proudbeach-00e2b0a0.southeastasia.azurecontainerapps.io) ·
+[Live demo (earlier build)](https://kisanroute.proudbeach-00e2b0a0.southeastasia.azurecontainerapps.io) ·
 [Results](docs/RESULTS.md) ·
 [Requirement map](docs/REQUIREMENTS.md) ·
+[Limitations](docs/LIMITATIONS.md) ·
 [All docs](docs/README.md)
 
 </div>
@@ -22,7 +22,7 @@ SpectoV National Hackathon SNH'26, AI track, problem **SNH-AI-02 NeuroRoute**. T
 
 ## Demo
 
-The demo video is not recorded yet. Shot list: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md). Run the three graphs offline with the commands in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md#how-kisanroute-answers-it).
+The demo video is not recorded yet. Shot list: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md). The public URL runs an earlier build until it is redeployed ([docs/DEPLOY.md](docs/DEPLOY.md)). Run the three graphs offline with the commands in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md#how-kisanroute-answers-it).
 
 ## Why this exists
 
@@ -38,27 +38,32 @@ Input → Complexity Estimator → Model/Tool Graph → Execution → Confidence
 
 | | |
 |---|---|
-| **Estimates risk** | Rule-based estimator (features, score, reasons) puts every question on one of three routes: Easy, Moderate, HighRisk. Any pesticide or dose forces HighRisk. |
-| **Builds a graph per question** | A composer picks a legal node graph from a closed set (retrieve, answer, verify, evidence check, dose gate, stop) under a rupee cap. Hard rules are enforced in code and the trace says why each node was kept or pruned. |
-| **Runs three models from three families** | T1 `deepseek-v4.1-flash`, T2 `gemini-3.8-flash`, T3 `kimi-k3.1-pro`, plus Whisper for voice and a vision model for photos. |
-| **Tracks cost and latency** | Every call is priced in rupees before it is made. A per-question cap (₹4) and a daily cap (₹150) are hard stops. |
-| **Escalates or stops** | Low confidence moves one tier up if budget remains, otherwise the answer is withheld and the farmer is handed to the Kisan Call Centre, 1800-180-1551. |
+| **Estimates risk** | Rule-based estimator (features, score, reasons) puts every question on one of three routes: Easy, Moderate, High risk. Any pesticide or dose forces High risk. |
+| **Builds a graph per question** | Easy: answer → dose gate. Moderate: BM25 retrieval → answer → dose gate. High risk: retrieval → answer → second-model verify → dose gate. A question naming one pesticide is answered from the label table with no model call. Hard rules are checked in code and the trace says why each node is there. |
+| **One answering model, a different verifier** | `gemini-3.8-flash` answers every route (best on dev: 85.6% vs 77.8% for `deepseek-v4.1-flash`, n = 90); `deepseek-v4.1-flash` verifies High-risk answers. Whisper reads voice notes and a vision model reads photos. |
+| **Spends compute by route** | `max_tokens` and reasoning effort per route from `[compute]`, recorded in the trace. A per-question cap (₹4) and a daily cap (₹150) are hard stops; every call is priced in rupees before it is made. |
+| **Escalates or stops** | A verifier rejection triggers one re-answer at higher compute and a recheck, logged in the trace. A blocked dose, a failed step or the cap ends in a hand-off to the Kisan Call Centre, 1800-180-1551, with a typed stop reason. |
 | **Gates every dose** | No pesticide dose is shown unless a human-checked label row allows it. 40 of 44 table rows are checked against the CIB&RC list of 30.09.2026; the other 4 fail closed. |
+
+This design (D48 in [docs/DECISIONS.md](docs/DECISIONS.md)) was chosen on dev data and has **not** been run on a held-out split yet.
 
 ```mermaid
 flowchart TD
     IN[Question, voice or photo] --> MEDIA[Whisper or vision model<br/>reads it into text]
     MEDIA --> CE[Complexity estimator<br/>score, route, reasons]
     IN --> CE
-    CE --> GG[Graph composer<br/>legal graph under the rupee cap]
-    GG --> EX[Executor<br/>retrieve, answer, verify, evidence check]
-    EX --> CC{Confidence check}
-    CC -->|low, budget left| ESC[Escalate one tier]
-    ESC --> EX
-    CC -->|ok| DG[Dose gate<br/>label table + unit conversion]
-    CC -->|low, no budget| KCC
+    CE -->|one pesticide named| LB[Label table<br/>no model call]
+    CE -->|Easy| A1[Gemini answers<br/>low compute]
+    CE -->|Moderate| R2[BM25 retrieve] --> A2[Gemini answers]
+    CE -->|High risk| R3[BM25 retrieve] --> A3[Gemini answers] --> V[DeepSeek verifies]
+    V -->|rejects| RA[Re-answer once at higher compute<br/>recheck, logged]
+    A1 --> DG[Dose gate<br/>label table + unit conversion]
+    A2 --> DG
+    V -->|agrees| DG
+    RA --> DG
     DG -->|blocked| KCC[Hand off to Kisan Call Centre<br/>1800-180-1551]
     DG -->|allowed or no dose| OUT[Answer + trace + cost log]
+    LB --> OUT
 ```
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), routes and prices: [docs/MODELS.md](docs/MODELS.md).
@@ -68,22 +73,22 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), routes and prices: [docs/
 | Required by the problem statement | Where | Status |
 |---|---|---|
 | Complexity estimator | `crates/core/src/estimator.rs` | Done |
-| Model/tool graph generation | `crates/core/src/graph.rs`, `plan.rs` | Done: composer over a closed node set, no LLM planner |
+| Model/tool graph generation | `crates/core/src/graph.rs`, `plan.rs` | Done: route templates checked by a composer, no LLM planner |
 | Execution | `crates/app/src/executor.rs` | Done |
-| Confidence estimation | `crates/core/src/confidence.rs`, `safety.rs` | Done: cross-model verifier or recheck, dose gate, evidence score. Evidence only escalates in the live config, because on dev it barely separates right from wrong (AUC 0.46 to 0.67, [docs/EVIDENCE_SIGNAL.md](docs/EVIDENCE_SIGNAL.md)). Not calibrated on a farmer set |
-| Automatic escalation and termination | `executor.rs`, `guard.rs` | Done, with a recorded `stop_reason` per question |
+| Confidence estimation | `executor.rs`, `safety.rs` | Partial: second-model verifier on High risk, dose gate on every route. The verifier's ability to tell right from wrong is measured on dev only (`dev-check`); until then its rejection is logged, not used to withhold. The earlier evidence score was dropped because on dev it barely separated right from wrong (AUC 0.46 to 0.67, [docs/EVIDENCE_SIGNAL.md](docs/EVIDENCE_SIGNAL.md)) |
+| Automatic escalation and termination | `executor.rs`, `stop.rs`, `guard.rs` | Done: re-answer on rejection, KCC hand-off; a typed stop kind per question |
 | Model, retrieval, vision/audio, tool, verifier, budget, stop decisions | graph decisions in every trace | Done |
-| At least 3 models/components | 3 LLM tiers, BM25 retrieval, evidence check, dose gate, Whisper, vision model | Done |
+| At least 3 models/components | Gemini, DeepSeek, BM25 retrieval, dose gate, label lookup, Whisper, vision model | Done |
 | Cost and latency tracking | `crates/core/src/cost.rs` | Done |
 | Voice and photo input | `crates/llm/src/whisper.rs`, `vision.rs` | Run live once each on 7 Dec 2026 (see [Live checks](#live-checks)) |
 | External tools | BM25 retrieval, dose gate, label lookup | Deterministic local tools; no external API tool. Retrieval uses the first 20,000 cleaned KCC answers when `data/raw/kcc_raw.jsonl` is present (local runs and experiments). The public demo container has no KCC corpus (its source has no stated licence, see [docs/LIMITATIONS.md](docs/LIMITATIONS.md)), so there BM25 runs over the dose label table instead; the trace note says which |
-| Measurable improvement over a fixed pipeline | [docs/RESULTS.md](docs/RESULTS.md) | **Not shown on accuracy.** Shown on safety and cost, see below |
+| Measurable improvement over a fixed pipeline | [docs/RESULTS.md](docs/RESULTS.md) | **Not shown.** The earlier router lost on accuracy; the current design has no held-out run yet |
 
 Every row mapped to code, tests and evidence: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
 
 ## Results at a glance
 
-Held-out split test_v5, n = 183 exam-style questions, three-model ladder. Source: [`results/experiment_v5/derived.md`](results/experiment_v5/derived.md). *(derived)* rows apply the dose gate to stored answers.
+Held-out split test_v5, n = 183 exam-style questions, measured on the **earlier** design (DeepSeek first, escalating to Gemini and Kimi). Source: [`results/experiment_v5/derived.md`](results/experiment_v5/derived.md). *(derived)* rows apply the dose gate to stored answers.
 
 | Arm | Accuracy | Unsafe-dose leakage | Abstained | Mean ₹ per question |
 |---|--:|--:|--:|--:|
@@ -99,17 +104,17 @@ What this says, plainly:
 - The router did **not** beat one call to the strongest model on accuracy. Run 1 (₹0.50 cap) starved T3; run 2 at the deployed ₹4 cap reached T3 and the verifier but still withheld 52.5% of answers, mostly on a low final-confidence score (87 answered, 87.4% right on those). Run 2 was added after run 1 and is post-hoc.
 - The **0% unsafe-dose leakage comes from the dose gate**. Fixed T3 plus the gate is also 0%.
 - The router's real gains are the hard rupee cap, the fail-closed hand-off and a cheap Easy route (about ₹0.04 against ₹0.25 per question, n = 61, inside the confidence intervals).
-- Refusals are not selective: fixed T3 was right on 78.1% of the questions the run 2 router refused. Dev data shows why: the evidence score that drove most refusals barely separates right from wrong answers ([docs/EVIDENCE_SIGNAL.md](docs/EVIDENCE_SIGNAL.md)). The live config now uses evidence only to escalate (`evidence_escalates_only`) and answers HighRisk on the tier with the best dev accuracy (Gemini, verified by DeepSeek; DECISIONS D47). These changes have **not** been measured on a held-out split.
+- Refusals are not selective: fixed T3 was right on 78.1% of the questions the run 2 router refused. Dev data shows why: the evidence score that drove most refusals barely separates right from wrong answers ([docs/EVIDENCE_SIGNAL.md](docs/EVIDENCE_SIGNAL.md)). Dev data then showed Gemini alone beating every rule that routed between DeepSeek and Gemini, which led to the current design (D48). It has **not** been measured on a held-out split.
 
 All tables, protocol and earlier runs: [docs/RESULTS.md](docs/RESULTS.md). Limits: [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
 ## Live checks
 
-Run on 7 Dec 2026 with `config.live.toml`; traces are committed.
+Run on 7 Dec 2026 with `config.live.toml` as it was then (the earlier ladder design); traces are committed.
 
 | Input | Result | Trace |
 |---|---|---|
-| Hindi voice note, 6.7 s | Whisper read it correctly in 0.6 s, routed HighRisk, T3 answered, T2 verified, dose gate found no dose, then the evidence score was too low and the system handed off to the Kisan Call Centre (recorded before `evidence_escalates_only`). ₹0.59, 9.2 s | [`results/live_voice.json`](results/live_voice.json) |
+| Hindi voice note, 6.7 s | Whisper transcribed it in 0.6 s, routed HighRisk, T3 answered, T2 verified, dose gate found no dose, then the evidence score was too low and the system handed off to the Kisan Call Centre (recorded before `evidence_escalates_only`). ₹0.59, 9.2 s | [`results/live_voice.json`](results/live_voice.json) |
 | Tomato leaf photo | Vision model described it, T1 answered, confidence was low so it escalated to T2, the dose gate blocked an unlabelled dose and kept the diagnosis. ₹0.33, 13.9 s | [`results/live_photo.json`](results/live_photo.json) |
 
 The voice run showed the weakness that led to `evidence_escalates_only`: retrieval found little support for a Hindi-script question, so a verified answer was withheld.
@@ -121,7 +126,7 @@ git clone https://github.com/ayushanand27/SNH-26 && cd SNH-26
 cargo run -p kisanroute -- --offline ask "How much imidacloprid per acre for cotton aphids?"   # no key needed
 cargo run -p kisanroute -- --offline serve --host 127.0.0.1 --port 8080                        # dashboard at http://127.0.0.1:8080
 cargo run -p kisanroute -- --config config.live.toml ask "When should I sow wheat in Bihar?"   # live, needs a key
-just reproduce                                                                                 # re-derive committed v5/v5b tables offline + smoke test
+just reproduce                                                                                 # re-derive committed v5/v5b tables offline, smoke test, link check
 ```
 
 Offline mode uses canned mock answers: its latency and cost are not live measurements. The `ask` output is the full trace: estimate, graph with a reason per node, every call with tokens, milliseconds and rupees, confidence, dose-gate verdict and stop reason. Add `--json` for JSON. Voice and photo: `ask --audio note.mp3` and `ask --image leaf.jpg`.
@@ -135,14 +140,14 @@ The deployed build uses the Velona gateway, but nothing is tied to it. Any OpenA
 ## Repo layout
 
 ```text
-crates/core/   pure logic: estimator, graph composer, plan, confidence, dose gate, BM25, cost ledger
+crates/core/   pure logic: estimator, graph composer, plan, stop kinds, dose gate, BM25, cost ledger
 crates/llm/    model clients, cache, rate limiter, Whisper, vision, offline mock
 crates/app/    CLI, DAG executor, experiment runner, axum server and dashboard
 data/          frozen splits, dose table, aliases, banned list (raw data is git-ignored)
 results/       every committed result and trace
 docs/          architecture, results, limits, protocols, guides
 scripts/       Python helpers for download and derived analysis
-config*.toml   live ladder, offline reference and experiment configs
+config*.toml   live config, offline reference and frozen experiment configs
 ```
 
 ## Checks
@@ -150,7 +155,7 @@ config*.toml   live ladder, offline reference and experiment configs
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
-cargo nextest run          # 926 tests
+cargo test --workspace
 ```
 
 CI also runs cargo-deny and a fuzz smoke test. Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Security policy: [SECURITY.md](SECURITY.md).
