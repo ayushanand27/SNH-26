@@ -50,7 +50,7 @@ On easy questions the router did work: 85.2% at Rs 0.036 per question, against 8
 
 ## Run 2 (v5b) [post-hoc]
 
-Added after seeing run 1. Identical to run 1 except `max_inr_per_question = 4.00` (`config.v5b.velona.toml`). The fixed arms are copied from run 1 (same questions, same models), so only the router arm is re-run. Run 2 is a second look at the same 183 questions after seeing run 1, so it is not an independent confirmation. Both runs are reported; neither is dropped.
+Added after seeing run 1. Identical to run 1 except `max_inr_per_question = 4.00` (`config.v5b.velona.toml`). The fixed arms are copied from run 1 (same questions, same models), so only the router arm is re-run. Run 2 is a second look at the same 183 questions after seeing run 1, so it is not an independent confirmation. Both runs are reported; neither is dropped. Run 2 retrieves from the same corpus as run 1 (`mr-oogway/kccdata`, first 20,000 cleaned rows, `replay::corpus_without`) so the runs are comparable. Any other corpus would be for the deployed app and future runs only. Status on 7 Dec 2026: the run 2 router arm has not been executed yet; `results/experiment_v5b/replay.jsonl` is a copy of run 1's fixed-arm replay, and no run 2 numbers exist until `router.jsonl` and `results.md` are committed.
 
 ## Limits
 

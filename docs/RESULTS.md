@@ -30,7 +30,7 @@ All values below are copied from committed files in `results/`; none is typed by
 
 ### Table 0 — Live held-out routing, deployed ladder (test_v5, n = 183)
 
-From `results/experiment_v5/results.md` and `results/experiment_v5/derived.md` (derived rows apply the dose gate to stored answers; not live arms). Run 1 used a ₹0.50 cap that starved every escalation; the v5b rerun with the ₹4.00 cap is post-hoc and reported separately in `docs/EXPERIMENT_V5.md`.
+From `results/experiment_v5/results.md` and `results/experiment_v5/derived.md` (derived rows apply the dose gate to stored answers; not live arms). Run 1 used a ₹0.50 cap that starved every escalation; the v5b rerun with the ₹4.00 cap is post-hoc and described in `docs/EXPERIMENT_V5.md`.
 
 | Arm | Accuracy | Unsafe-dose leakage | Abstained | Mean ₹/question |
 |---|--:|--:|--:|--:|

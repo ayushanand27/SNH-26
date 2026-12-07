@@ -4,6 +4,7 @@ What this project does not show and where it can fail. Moved from the root READM
 
 ## Limitations and honesty
 
+- **KCC corpus is not redistributed.** The experiments, including v5 run 1, retrieve from the Hugging Face copy `mr-oogway/kccdata` (first 20,000 cleaned rows). That copy declares no licence and no source, so it is not committed to this repo or copied into the demo container, and the live demo retrieves from the dose label table instead. The data.gov.in KCC catalogue page shows no licence text and no download either (checked 7 Dec 2026).
 - **The router trades accuracy for safety.** On the live test_v3 run it leaked 0.0% unsafe doses against 6.5% for fixed T3, but answered 29.9 points fewer MCQs correctly (35.3% vs 65.2%) because it abstains on 44.3% of questions, and it is dearer and slower overall; it is cheaper and faster only on Easy questions. We do not claim an overall win.
 - **Missing comparisons.** There is no "always retrieve + one medium model" baseline and no component ablations (no retrieval, no verifier, no router). The fixed T1, T3 and T3 + verify arms are the only baselines. Calibrated routing is an offline replay result, not a live one.
 - **Confidence is weakest on the cheap routes.** Easy runs no check; Moderate uses a code-only evidence score; High risk uses one binary verifier. Only the offline `calibrated` policy combines cross-family agreement with Platt scaling, and even its ECE is not zero on held-out data.

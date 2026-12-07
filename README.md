@@ -79,7 +79,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), routes and prices: [docs/
 | At least 3 models/components | 3 LLM tiers, BM25 retrieval, evidence check, dose gate, Whisper, vision model | Done |
 | Cost and latency tracking | `crates/core/src/cost.rs` | Done |
 | Voice and photo input | `crates/llm/src/whisper.rs`, `vision.rs` | Run live once each on 7 Dec 2026 (see [Live checks](#live-checks)) |
-| External tools | BM25 over 20,000 Kisan Call Centre answers, dose gate, label lookup | Deterministic local tools; no external API tool |
+| External tools | BM25 retrieval, dose gate, label lookup | Deterministic local tools; no external API tool. Retrieval uses the first 20,000 cleaned KCC answers when `data/raw/kcc_raw.jsonl` is present (local runs and experiments). The public demo container has no KCC corpus (its source has no stated licence, see [docs/LIMITATIONS.md](docs/LIMITATIONS.md)), so there BM25 runs over the dose label table instead; the trace note says which |
 | Measurable improvement over a fixed pipeline | [docs/RESULTS.md](docs/RESULTS.md) | **Not shown on accuracy.** Shown on safety and cost, see below |
 
 Every row mapped to code, tests and evidence: [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md) and [docs/PS_ALIGNMENT.md](docs/PS_ALIGNMENT.md).
