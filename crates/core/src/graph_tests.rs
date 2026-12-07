@@ -24,6 +24,17 @@ fn live(cap: f64) -> Settings {
         "the live config turns the fallback on"
     );
     s.budget.max_inr_per_question = cap;
+    // These tests pin the composer on the multi-tier ladder (D47). The live
+    // single-answer-tier graphs (D48) have their own tests below.
+    s.routing.answer_tier.clear();
+    s
+}
+
+/// The live config exactly as shipped (D48: one answering tier).
+fn pivot(cap: f64) -> Settings {
+    let cfg = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config.live.toml");
+    let mut s = config::load(&cfg, &PathBuf::from("/nonexistent.env"), &|_| None, false).unwrap();
+    s.budget.max_inr_per_question = cap;
     s
 }
 
@@ -139,10 +150,65 @@ fn the_planning_bounds_match_the_executor() {
     let plan = plan_for(&estimate(QUESTIONS[2]), &s);
     let f = floor_inr(&s, &plan);
     assert!((f - 2.198).abs() < 0.01, "{f}");
-    // Live rule (D47): Gemini answers (₹0.517) and DeepSeek verifies (₹0.177).
-    let live_plan = plan_for(&estimate(QUESTIONS[2]), &live(4.0));
-    let f = floor_inr(&s, &live_plan);
-    assert!((f - 0.694).abs() < 0.01, "{f}");
+    // D47 and D48 both answer HighRisk on Gemini (₹0.517) with a DeepSeek
+    // verifier (₹0.177).
+    let mut d47 = live(4.0);
+    d47.routing.answer_by_dev_accuracy = true;
+    for settings in [d47, pivot(4.0)] {
+        let p = plan_for(&estimate(QUESTIONS[2]), &settings);
+        let f = floor_inr(&s, &p);
+        assert!((f - 0.694).abs() < 0.01, "{f}");
+    }
+}
+
+#[test]
+fn the_live_graphs_route_checks_not_models_and_gate_every_route() {
+    let s = pivot(4.0);
+    let g = |q: &str| kinds(&decide(&estimate(q), &s));
+    let t2 = || "T2".to_string();
+    assert_eq!(
+        g(QUESTIONS[0]),
+        vec![
+            NodeKind::Answer { tier: t2() },
+            NodeKind::DoseGate,
+            NodeKind::Stop
+        ]
+    );
+    let k = s.routing.retrieve_k;
+    assert_eq!(
+        g(QUESTIONS[1]),
+        vec![
+            NodeKind::Retrieve { k },
+            NodeKind::Answer { tier: t2() },
+            NodeKind::DoseGate,
+            NodeKind::Stop
+        ]
+    );
+    assert_eq!(
+        g(QUESTIONS[2]),
+        vec![
+            NodeKind::Retrieve { k },
+            NodeKind::Answer { tier: t2() },
+            NodeKind::Verify {
+                tier: "T1".to_string()
+            },
+            NodeKind::DoseGate,
+            NodeKind::Stop
+        ]
+    );
+    for q in QUESTIONS {
+        let est = estimate(q);
+        let p = decide(&est, &s);
+        validate(&est, &p).unwrap_or_else(|e| panic!("{q}: {e}"));
+        assert!(kinds(&p).contains(&NodeKind::DoseGate), "{q}: no gate");
+        assert!(
+            kinds(&p)
+                .iter()
+                .all(|k| !matches!(k, NodeKind::Answer { tier } if tier != "T2")),
+            "{q}: answered by another tier"
+        );
+    }
+    assert!(infeasible_templates(&s).is_empty());
 }
 
 #[test]

@@ -196,11 +196,17 @@ pub struct Routing {
     /// Needs tiers T1, T2 and T3. See `crate::plan`.
     #[serde(default)]
     pub three_tier: bool,
-    /// The HighRisk cross-family judge when `three_tier` is on: the name of a
-    /// `[second_opinion.NAME]` table (or a ladder tier). Empty: the ladder's
-    /// default verifier.
+    /// The HighRisk cross-family judge when `three_tier` or `answer_tier` is
+    /// on: the name of a `[second_opinion.NAME]` table (or a ladder tier).
+    /// Empty: the ladder's default verifier.
     #[serde(default)]
     pub verifier: String,
+    /// One answering tier for every route (empty = off; the live product sets
+    /// it, see DECISIONS D48). The router then picks checks, tools and compute,
+    /// not models: Easy = Answer → DoseGate; Moderate = Retrieve → Answer →
+    /// DoseGate; HighRisk = Retrieve → Answer → Verify(`verifier`) → DoseGate.
+    #[serde(default)]
+    pub answer_tier: String,
     /// RouteLite (off by default): keeps T1 → T3 escalation on Moderate but
     /// drops the HighRisk verify call, the post-escalation recheck and the
     /// confidence/evidence abstention. The dose gate and the output guard
@@ -276,9 +282,63 @@ impl Default for Routing {
             graph_fallback: false,
             evidence_escalates_only: false,
             answer_by_dev_accuracy: false,
+            answer_tier: String::new(),
             confidence_threshold: default_confidence_threshold(),
             retrieve_k: default_retrieve_k(),
         }
+    }
+}
+
+/// Compute for one route's answer call.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct RouteCompute {
+    /// Output-token cap (reasoning included). At most
+    /// [`crate::graph::PLAN_ANSWER_TOKENS`], so plan-time pricing stays an upper bound.
+    pub max_tokens: u32,
+    /// `low`, `medium` or `high`, sent where the provider supports it.
+    pub reasoning_effort: String,
+}
+
+/// `[compute]`: per-route compute for the answer call. A route without an
+/// entry uses the defaults every frozen run used (1,200 tokens, effort `low`).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Compute {
+    /// Easy route.
+    #[serde(default)]
+    pub easy: Option<RouteCompute>,
+    /// Moderate route.
+    #[serde(default)]
+    pub moderate: Option<RouteCompute>,
+    /// HighRisk route.
+    #[serde(default)]
+    pub high_risk: Option<RouteCompute>,
+    /// Compute for the one re-answer a HighRisk verifier rejection triggers
+    /// (with `answer_tier`). Absent: the HighRisk compute.
+    #[serde(default)]
+    pub retry: Option<RouteCompute>,
+}
+
+impl Compute {
+    /// The configured compute for `route`, if any.
+    pub fn for_route(&self, route: crate::estimator::Route) -> Option<&RouteCompute> {
+        match route {
+            crate::estimator::Route::Easy => self.easy.as_ref(),
+            crate::estimator::Route::Moderate => self.moderate.as_ref(),
+            crate::estimator::Route::HighRisk => self.high_risk.as_ref(),
+        }
+    }
+
+    fn all(&self) -> impl Iterator<Item = (&'static str, &RouteCompute)> {
+        [
+            ("easy", self.easy.as_ref()),
+            ("moderate", self.moderate.as_ref()),
+            ("high_risk", self.high_risk.as_ref()),
+            ("retry", self.retry.as_ref()),
+        ]
+        .into_iter()
+        .filter_map(|(n, c)| c.map(|c| (n, c)))
     }
 }
 
@@ -501,6 +561,9 @@ pub struct Settings {
     /// `[estimator]` cutoffs.
     #[serde(default)]
     pub estimator: EstimatorCfg,
+    /// `[compute]` per-route answer compute.
+    #[serde(default)]
+    pub compute: Compute,
     /// Live policy choice; see [`PolicyCfg`]. Absent = `shipped`.
     #[serde(default)]
     pub policy: PolicyCfg,
@@ -531,6 +594,33 @@ impl Settings {
             return Err(ConfigError::Invalid(
                 "routing.confidence_threshold must be in (0, 1]".into(),
             ));
+        }
+        for (route, c) in self.compute.all() {
+            if c.max_tokens == 0 || c.max_tokens > crate::graph::PLAN_ANSWER_TOKENS {
+                return Err(ConfigError::Invalid(format!(
+                    "compute.{route}.max_tokens must be 1 to {}",
+                    crate::graph::PLAN_ANSWER_TOKENS
+                )));
+            }
+            if !matches!(c.reasoning_effort.as_str(), "low" | "medium" | "high") {
+                return Err(ConfigError::Invalid(format!(
+                    "compute.{route}.reasoning_effort must be low, medium or high"
+                )));
+            }
+        }
+        let answer = self.routing.answer_tier.trim();
+        if !answer.is_empty() {
+            if !self.tiers.contains_key(answer) {
+                return Err(ConfigError::Invalid(format!(
+                    "routing.answer_tier = \"{answer}\" is not a [tiers] entry"
+                )));
+            }
+            let v = self.routing.verifier.trim();
+            if v.is_empty() || self.any_tier(v).is_none() || v == answer {
+                return Err(ConfigError::Invalid(
+                    "routing.answer_tier needs routing.verifier: another configured tier".into(),
+                ));
+            }
         }
         if !(1..=20).contains(&self.routing.retrieve_k) {
             return Err(ConfigError::Invalid(

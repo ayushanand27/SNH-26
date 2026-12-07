@@ -71,7 +71,7 @@ use kisanroute_core::budget::{BudgetExceeded, QuestionBudget, worst_case_call_us
 use kisanroute_core::confidence::{parse_letter, should_escalate};
 use kisanroute_core::cost::{CallLog, CallMeta, CallRecord, cost_usd};
 use kisanroute_core::dose::{DoseGate, GateOutcome};
-use kisanroute_core::estimator::{Estimate, estimate_with};
+use kisanroute_core::estimator::{Estimate, Route, estimate_with};
 use kisanroute_core::evidence::support;
 use kisanroute_core::graph::decide;
 use kisanroute_core::guard::{
@@ -90,7 +90,7 @@ use kisanroute_llm::{ChatRequest, Message};
 use serde::Serialize;
 
 use crate::backend::{Backend, NoProvider, Provider};
-use kisanroute_core::config::LivePolicy;
+use kisanroute_core::config::{LivePolicy, RouteCompute};
 
 #[path = "live_calibrated.rs"]
 pub mod live_calibrated;
@@ -239,6 +239,22 @@ pub struct Trace {
     pub needs: Needs,
     /// The `calibrated` policy's cells, p, τ and cost note; `None` for other policies.
     pub calibrated: Option<CalibratedStep>,
+    /// Compute the routed answer call used (max tokens, reasoning effort).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compute: Option<RouteCompute>,
+}
+
+/// Max tokens and reasoning effort for the answer call on `route`: the
+/// `[compute]` entry, or the defaults every frozen run used.
+pub(crate) fn answer_compute(settings: &Settings, route: Route) -> RouteCompute {
+    settings
+        .compute
+        .for_route(route)
+        .cloned()
+        .unwrap_or_else(|| RouteCompute {
+            max_tokens: ANSWER_MAX_TOKENS,
+            reasoning_effort: REASONING_EFFORT.to_string(),
+        })
 }
 
 impl Trace {
@@ -299,9 +315,40 @@ impl Ctx {
         seed: Option<u64>,
         budget: &mut QuestionBudget,
     ) -> anyhow::Result<Call> {
+        self.call_effort(
+            qid,
+            tier,
+            node,
+            messages,
+            max_tokens,
+            temperature,
+            seed,
+            REASONING_EFFORT,
+            budget,
+        )
+        .await
+    }
+
+    /// As [`Ctx::call`], with an explicit reasoning effort (route compute).
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is one field of the request or the log line"
+    )]
+    async fn call_effort(
+        &self,
+        qid: &str,
+        tier: &str,
+        node: &str,
+        messages: Vec<Message>,
+        max_tokens: u32,
+        temperature: f32,
+        seed: Option<u64>,
+        effort: &str,
+        budget: &mut QuestionBudget,
+    ) -> anyhow::Result<Call> {
         let model = self.model_for(tier)?;
         let mut req = ChatRequest::new(model.clone(), messages, max_tokens, temperature)
-            .with_reasoning_effort(REASONING_EFFORT);
+            .with_reasoning_effort(effort);
         if let Some(s) = seed {
             req = req.with_seed(s);
         }
@@ -1214,6 +1261,7 @@ async fn run_plan_from(
 
     let mut t = Totals::new(&ctx.settings);
     t.ids_after(&plan);
+    let compute = answer_compute(&ctx.settings, est.route);
     for e in pre {
         t.budget.charge(e.inr);
         t.events.push(e);
@@ -1250,14 +1298,15 @@ async fn run_plan_from(
                 }
                 NodeKind::Answer { tier } => {
                     let c = ctx
-                        .call(
+                        .call_effort(
                             &qid,
                             tier,
                             "answer",
                             answer_messages(question, &passages, None),
-                            ANSWER_MAX_TOKENS,
+                            compute.max_tokens,
                             0.0,
                             None,
+                            &compute.reasoning_effort,
                             &mut t.budget,
                         )
                         .await?;
@@ -1476,6 +1525,7 @@ async fn run_plan_from(
         trace.model_confidence = confidence;
         trace.abstention = Some(budget_abstention(&why));
         trace.budget_limit_inr = Some(t.budget.limit_inr());
+        trace.compute = Some(compute);
         return Ok(trace);
     }
 
@@ -1489,7 +1539,9 @@ async fn run_plan_from(
         stop_reason,
         path,
     };
-    Ok(finalize(ctx, question, est, plan, policy, walked, started))
+    let mut trace = finalize(ctx, question, est, plan, policy, walked, started);
+    trace.compute = Some(compute);
+    Ok(trace)
 }
 
 /// What a walk left behind, for [`finalize`].
@@ -1960,6 +2012,7 @@ fn finish(
         // planned spend is the floor here.
         needs,
         calibrated: None,
+        compute: None,
     }
 }
 

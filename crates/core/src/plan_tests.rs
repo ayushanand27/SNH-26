@@ -331,6 +331,7 @@ fn live_ladder_high_risk_is_answered_by_t3_and_checked_by_t2_under_the_price_rul
     let mut s = config::load(&cfg, &PathBuf::from("/nonexistent.env"), &|_| None, false).unwrap();
     assert!(!s.routing.three_tier);
     s.routing.answer_by_dev_accuracy = false;
+    s.routing.answer_tier.clear();
     let p = plan_for(&estimate(HIGH_Q), &s);
     assert!(kinds(&p).contains(&NodeKind::Answer { tier: tier("T3") }));
     assert!(kinds(&p).contains(&NodeKind::Verify { tier: tier("T2") }));
@@ -342,8 +343,10 @@ fn live_ladder_high_risk_answers_on_the_best_measured_tier() {
     // T3's 0.93 rests on 15 rows and is not ranked. The cheapest other tier
     // (T1) verifies, a different family from T2.
     let cfg = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config.live.toml");
-    let s = config::load(&cfg, &PathBuf::from("/nonexistent.env"), &|_| None, false).unwrap();
-    assert!(s.routing.answer_by_dev_accuracy);
+    let mut s = config::load(&cfg, &PathBuf::from("/nonexistent.env"), &|_| None, false).unwrap();
+    // D47 rule, as it ran before D48 replaced it in the live config.
+    s.routing.answer_tier.clear();
+    s.routing.answer_by_dev_accuracy = true;
     let ladder = escalation_ladder(&s);
     assert_eq!(ladder, vec!["T1", "T2", "T3"]);
     assert_eq!(best_dev_rung(&s, &ladder), Some(1));
@@ -357,6 +360,8 @@ fn live_ladder_high_risk_answers_on_the_best_measured_tier() {
 fn a_tier_with_too_few_dev_rows_is_never_ranked() {
     let cfg = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config.live.toml");
     let mut s = config::load(&cfg, &PathBuf::from("/nonexistent.env"), &|_| None, false).unwrap();
+    s.routing.answer_tier.clear();
+    s.routing.answer_by_dev_accuracy = true;
     let ladder = escalation_ladder(&s);
     // Even a perfect score on too few rows does not win.
     if let Some(t3) = s.tiers.get_mut("T3") {

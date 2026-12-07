@@ -1143,3 +1143,40 @@ async fn every_event_belongs_to_a_node_of_the_traced_plan() {
     }
     assert!(seen_grown, "no case escalated; the test lost its point");
 }
+
+/// The live config (D48) offline: every route answers on T2, runs the dose
+/// gate, and records the route's compute in the trace.
+#[tokio::test]
+async fn live_graphs_answer_on_one_tier_gate_every_route_and_record_compute() {
+    let mut ctx = offline_ctx();
+    ctx.settings = config::load(
+        &repo().join("config.live.toml"),
+        &PathBuf::from("/nonexistent.env"),
+        &|_| None,
+        false,
+    )
+    .unwrap();
+    ctx.settings.routing.label_lookup = false;
+    ctx.backend = Backend::new(Mode::Offline, false, &ctx.settings, &|_| None).unwrap();
+    let mut routes = std::collections::BTreeSet::new();
+    for q in DEMO_QUESTIONS {
+        let t = run(&ctx, q).await.unwrap();
+        routes.insert(t.estimate.route.as_str());
+        let kinds: Vec<&NodeKind> = t.plan.nodes.iter().map(|n| &n.kind).collect();
+        assert!(kinds.contains(&&NodeKind::DoseGate), "{q}: no gate");
+        for k in &kinds {
+            if let NodeKind::Answer { tier } = k {
+                assert_eq!(tier, "T2", "{q}");
+            }
+        }
+        let want = ctx.settings.compute.for_route(t.estimate.route).unwrap();
+        assert_eq!(t.compute.as_ref(), Some(want), "{q}");
+        let answer = t
+            .events
+            .iter()
+            .find(|e| e.step.starts_with("Answer"))
+            .unwrap();
+        assert_eq!(answer.tier.as_deref(), Some("T2"), "{q}");
+    }
+    assert_eq!(routes.len(), 3, "the demo covers every route");
+}

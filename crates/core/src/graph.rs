@@ -186,7 +186,7 @@ pub fn compose(est: &Estimate, settings: &Settings) -> Composition {
 pub fn decide(est: &Estimate, settings: &Settings) -> Plan {
     let c = compose(est, settings);
     let mut plan = c.plan;
-    plan.graph_decisions = explain(est, &plan, &c.decisions);
+    plan.graph_decisions = explain(est, settings, &plan, &c.decisions);
     plan
 }
 
@@ -194,7 +194,12 @@ fn has(plan: &Plan, f: impl Fn(&NodeKind) -> bool) -> bool {
     plan.nodes.iter().any(|n| f(&n.kind))
 }
 
-fn explain(est: &Estimate, plan: &Plan, composer: &[String]) -> Vec<GraphDecision> {
+fn explain(
+    est: &Estimate,
+    settings: &Settings,
+    plan: &Plan,
+    composer: &[String],
+) -> Vec<GraphDecision> {
     let f = &est.features;
     let mut out: Vec<GraphDecision> = Vec::new();
     let mut put = |node: &str, included: bool, reason: &str| {
@@ -214,7 +219,12 @@ fn explain(est: &Estimate, plan: &Plan, composer: &[String]) -> Vec<GraphDecisio
             NodeKind::DoseGate if f.dose_or_chemical => {
                 "a chemical or dose is named: no dose is shown unless a checked label row allows it"
             }
-            NodeKind::DoseGate => "high-risk route: the gate always runs before Stop",
+            NodeKind::DoseGate if est.route == Route::HighRisk => {
+                "high-risk route: the gate always runs before Stop"
+            }
+            NodeKind::DoseGate => {
+                "the gate runs on every route: an answer may volunteer a dose the question did not ask for"
+            }
             NodeKind::Stop => "end; return the answer or hand off to KCC",
             NodeKind::Transcribe { .. } | NodeKind::Describe { .. } => continue,
         };
@@ -237,7 +247,9 @@ fn explain(est: &Estimate, plan: &Plan, composer: &[String]) -> Vec<GraphDecisio
         put("Verify", false, why);
     }
     if !has(plan, |k| matches!(k, NodeKind::EvidenceCheck)) {
-        let why = if has(plan, |k| matches!(k, NodeKind::Retrieve { .. })) {
+        let why = if !settings.routing.answer_tier.trim().is_empty() {
+            "evidence overlap does not separate right from wrong on dev (docs/EVIDENCE_SIGNAL.md)"
+        } else if has(plan, |k| matches!(k, NodeKind::Retrieve { .. })) {
             "a second model checks this route instead"
         } else {
             "nothing retrieved, so no passages to check"

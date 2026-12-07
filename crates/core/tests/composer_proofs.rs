@@ -50,6 +50,7 @@ fn t1_three_inputs_give_graphs_that_match_no_route_template() {
     let price_rule = |cap| {
         let mut s = load("config.live.toml", cap);
         s.routing.answer_by_dev_accuracy = false;
+        s.routing.answer_tier.clear();
         s
     };
     let live = price_rule(None);

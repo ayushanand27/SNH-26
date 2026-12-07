@@ -355,6 +355,37 @@ pub fn plan_for(est: &Estimate, settings: &Settings) -> Plan {
             verifier_tier(&ladder)
         }
     };
+    // One answering tier (routing.answer_tier, D48): route checks, tools and
+    // compute, not models. The dose gate is on every route.
+    let answer = settings.routing.answer_tier.trim();
+    if !answer.is_empty() && !three && !lite && !direct {
+        let a = answer.to_string();
+        let k = settings.routing.retrieve_k;
+        let kinds = match est.route {
+            Route::Easy => vec![
+                NodeKind::Answer { tier: a.clone() },
+                NodeKind::DoseGate,
+                NodeKind::Stop,
+            ],
+            Route::Moderate => vec![
+                NodeKind::Retrieve { k },
+                NodeKind::Answer { tier: a.clone() },
+                NodeKind::DoseGate,
+                NodeKind::Stop,
+            ],
+            Route::HighRisk => vec![
+                NodeKind::Retrieve { k },
+                NodeKind::Answer { tier: a.clone() },
+                NodeKind::Verify {
+                    tier: settings.routing.verifier.trim().to_string(),
+                },
+                NodeKind::DoseGate,
+                NodeKind::Stop,
+            ],
+        };
+        // The reserve prices one re-answer on the same tier.
+        return assemble(est.route, settings, &[a], kinds, 0);
+    }
     let (kinds, answer_rung): (Vec<NodeKind>, usize) = match est.route {
         // 3-tier templates (routing.three_tier): each route answers on its
         // own rung and checks before it stops; the dose gate stays last and

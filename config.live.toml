@@ -1,5 +1,6 @@
 # DEPLOYED config (the Dockerfile copies this file to /app/config.toml).
-# Ladder: T1 deepseek-v4.1-flash -> T2 gemini-3.8-flash -> T3 kimi-k3.1-pro, all through Velona.
+# Gemini 3.8 Flash (T2) answers every route; DeepSeek v4.1 Flash (T1) verifies HighRisk (D48).
+# Kimi K3.1 Pro (T3) stays configured for frozen runs and is not used live. All through Velona.
 # `config.toml` stays the frozen Groq reference that the offline tests and the v1-v4 replays use.
 # Set VELONA_API_KEY (tiers) and GROQ_API_KEY (photo and voice).
 # Tier prices are USD per 1M tokens as charged by Velona (read 1-3 Dec 2026);
@@ -201,17 +202,38 @@ label_lookup = true
 # Budget-aware graph: with a tight cap, answer on the strongest tier that fits
 # (dose gate kept) instead of a graph the cap would cut short. No change at ₹4.
 graph_fallback = true
-# Evidence support triggers escalation but never abstains on its own; only a
-# second model, the dose gate, the output guard or the budget can withhold an
-# answer. Dev evidence: docs/EVIDENCE_SIGNAL.md.
+# Evidence support never abstains on its own (docs/EVIDENCE_SIGNAL.md). With
+# answer_tier set no route has an EvidenceCheck node, so this only matters if
+# answer_tier is removed.
 evidence_escalates_only = true
-# HighRisk answers on the tier with the best dev accuracy (T2 today), the
-# cheapest other tier verifies, a rejected answer escalates to T3. DECISIONS D47.
-answer_by_dev_accuracy = true
+# D48: one answering tier for every route. Gemini (T2) answers; the router
+# picks retrieval, a second-model verify and compute per route. DeepSeek (T1)
+# verifies HighRisk. Kimi (T3) is not used live. The dose gate is on every route.
+answer_tier = "T2"
+verifier = "T1"
 # A check at or above this confidence stops without escalating. Judge and
 # recheck votes are 0 or 1; for evidence, 0.8 means support 0.32.
 confidence_threshold = 0.8
 retrieve_k = 5
+
+# Per-route compute for the answer call. Easy gets a smaller output cap; a
+# HighRisk verifier rejection gets one re-answer at high reasoning effort.
+# Moderate and HighRisk keep the frozen defaults (1,200 tokens, effort low).
+[compute.easy]
+max_tokens = 600
+reasoning_effort = "low"
+
+[compute.moderate]
+max_tokens = 1200
+reasoning_effort = "low"
+
+[compute.high_risk]
+max_tokens = 1200
+reasoning_effort = "low"
+
+[compute.retry]
+max_tokens = 1200
+reasoning_effort = "high"
 
 # Estimator cutoffs in points (100 points = score 1.00). A pesticide, chemical
 # or dose always routes HighRisk whatever these say.
