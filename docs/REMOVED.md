@@ -13,6 +13,7 @@ Removed after a file-by-file review before submission. Nothing here was used by 
 | `docs/GAPS.md`, `docs/FAILURES.md` | Open-gap table; failure modes of farmer products, routers and KisanRoute | Merged into `docs/LIMITATIONS.md`, rewritten for the current design. |
 | `docs/PS_ALIGNMENT.md`, `docs/PS_NEUROROUTE.md`, `docs/JUDGES.md`, `REQUIREMENTS_TRACEABILITY.md` | Four overlapping requirement maps, written for the multi-tier router and the Groq ladder | Replaced by one current map, `docs/REQUIREMENTS.md`. The test_v3 abstention finding and the price correction from `JUDGES.md` moved to `docs/HISTORY.md`. Frozen configs still mention `docs/JUDGES.md` in a comment; they are not edited. |
 | Older sections of `docs/RESULTS.md` | test_v1 to test_v4 tables, the v1 protocol, older example traces | Moved to `docs/HISTORY.md`. |
+| `llms.txt` | Short index of the repo for LLM crawlers | Nothing reads it; the docs index is `docs/README.md`. |
 
 Local only, never in git (ignored): `kr_sweep.exe`, `out.txt`, `velona_models.json` (model and price dump; ids and prices are in the configs), `leaf.png` (stock photo of a healthy leaf), `voice3.flac` (temporary conversion), `mutants.out`, `mutants.out.old`, `results/calls_v4_lite.bak`, `results/router_v4_lite.bak`.
 
