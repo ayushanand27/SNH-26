@@ -8,17 +8,23 @@ Everything below is used by this project and is not ours. "Off" means it runs on
 
 | Item | Use | Licence / terms |
 |------|-----|-----------------|
-| Velona gateway (velona.in) serving `deepseek/deepseek-v4.1-flash` (T1), `google/gemini-3.8-flash` (T2) and `moonshotai/kimi-k3.1-pro` (T3) | Every live answer and verifier call in the deployed build (`config.live.toml`) | Provider terms |
-| Groq API serving `openai/gpt-oss-20b` and `openai/gpt-oss-120b` | Frozen reference ladder: offline tests and the v1 to v4 replays | Open-weight models (Apache-2.0); served under Groq's terms |
-| Groq Whisper (`whisper-large-v3-turbo`) | Voice notes: `ask --audio`, `POST /api/ask-audio` (off without `GROQ_API_KEY`; not tested live) | Groq's terms |
-| Groq `qwen/qwen3.8-27b` (image input) | Reads a leaf photo into words for `ask --image` and `/api/ask-image` with the same `GROQ_API_KEY` as the tiers (not yet tested live) | Groq / Alibaba terms |
-| DeepSeek (`deepseek/deepseek-v4.1-flash`) via the Velona gateway (velona.in) | Second opinion `DS` for the cross-family policies (tiebreak, calibrated), recorded in the test_v2 replay; the default router never calls it. `deepseek-v4-pro` is an optional, commented-out T3 setting | Provider terms |
-| BhashaBench-Krishi (`bharatgenai/BhashaBench-Krishi`, BharatGen; paper arXiv 2510.25409) | Headline MCQ benchmark | CC BY 4.0, gated on Hugging Face |
-| Kisan Call Centre Q&A (`mr-oogway/kccdata`) | Retrieval corpus, safety slice, demo questions | See the dataset card; KCC data originates from the Government of India |
+| Velona gateway (velona.in) serving `google/gemini-3.8-flash` (answers) and `deepseek/deepseek-v4.1-flash` (verifier) | Every live answer and verifier call in the deployed build (`config.live.toml`) | Provider terms; per-token billing |
+| Velona serving `moonshotai/kimi-k3.1-pro` | Configured in `config.live.toml` but not on any live route since D48; used in the frozen test_v5 experiments | Provider terms |
+| Groq Whisper (`whisper-large-v3-turbo`) | Voice notes: `ask --audio`, `POST /api/ask-audio`. Run live once (`results/live_voice.json`) | Groq's terms |
+| Groq `qwen/qwen3.8-27b` (image input) | Reads a leaf photo into words for `ask --image` and `/api/ask-image`. Run live once (`results/live_photo.json`) | Groq / Alibaba terms |
+| Groq API serving `openai/gpt-oss-20b` and `openai/gpt-oss-120b` | Frozen reference config `config.toml`: offline tests and the v1 to v4 replays only | Open-weight models (Apache-2.0); served under Groq's terms |
+| Ollama (local server) | Optional fallback when a provider call fails, or with `--ollama` | MIT |
+| BhashaBench-Krishi (`bharatgenai/BhashaBench-Krishi`, BharatGen; paper arXiv 2510.25409) | MCQ questions in every frozen split, and the experiments | CC BY 4.0 (stated on its Hugging Face page, retrieved 7 Dec 2026). The repository is gated: access needs accepting conditions. The page says to cite the benchmark and states no further terms on redistribution or on reproducing question text |
+| Kisan Call Centre Q&A (`mr-oogway/kccdata` on Hugging Face) | Retrieval corpus for local runs and experiments (first 20,000 cleaned rows, **not committed**); 99 test_v1 rows and 49 dev_v1 rows **are committed** in `data/splits/` | The mirror declares no licence and no source; the data originates from the Government of India (data.gov.in). Open question, see below |
 | Hugging Face (Hub and `HF_TOKEN`) | Hosts and gates both datasets; used by the download script only | Hugging Face terms |
 | CIB&RC "Major Uses of Pesticides (Insecticides)" as on 30.09.2026 (ppqs.gov.in PDF), and PPQS bio-insecticides list as on 31.03.2024 | Dose table | Government publications, "for guidance, not legal purposes" |
 | Kisan Call Centre helpline 1800-180-1551 | Hand-off for blocked doses | Government of India service |
-| RouteLLM (Apache-2.0), FrugalGPT, AutoMix | Ideas only, no code copied: judge a router against fixed strong and weak baselines (RouteLLM); cheap-to-strong cascade with a stop rule (FrugalGPT); self-verification before escalating (AutoMix) | Papers; see [NOTICE](../NOTICE) |
+| Azure Container Apps and Azure Container Registry | Hosts the public demo | Microsoft terms |
+| RouteLLM (Apache-2.0), FrugalGPT, AutoMix, Hybrid LLM, HybridFlow | Ideas only, no code copied | Papers; see [NOTICE](../NOTICE) |
+
+**AI tools used in development.** AI coding assistants (Anthropic Claude) were used to help write code, tests and documentation; the author reviews and can explain every part of the implementation.
+
+**KCC rows committed in `data/splits/`.** `test_v1.jsonl` (99 rows) and `dev_v1.jsonl` (49 rows) hold Kisan Call Centre question and answer text taken from a mirror that states no licence. The rows are used by the v1 experiments and by tests. Options are listed in [LIMITATIONS.md](LIMITATIONS.md#data-and-service); none has been applied.
 
 Design references: RouteLLM, FrugalGPT, AutoMix, Hybrid LLM, RouterBench, RouterEval, HybridFlow, Conformal Cascade, NeMo Guardrails; engineering practice from openai/codex (`codex-rs`) and TensorZero. Sources with links are in [LIMITATIONS.md](LIMITATIONS.md) and `docs/notes/research.md`.
 

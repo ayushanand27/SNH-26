@@ -27,15 +27,23 @@ Call Centre instead of an unchecked answer.
 Data and models
 ---------------
 
-- BhashaBench-Krishi (bharatgenai/BhashaBench-Krishi), CC BY 4.0.
-- Kisan Call Centre Q&A (mr-oogway/kccdata on Hugging Face); KCC data is
-  from the Government of India.
+- BhashaBench-Krishi (bharatgenai/BhashaBench-Krishi, BharatGen), CC BY 4.0.
+  Please cite the benchmark (arXiv 2510.25409) if you use it.
+- Kisan Call Centre Q&A (mr-oogway/kccdata on Hugging Face, no licence stated
+  there); KCC data is from the Government of India (data.gov.in).
 - CIB&RC "Major Uses of Pesticides" and PPQS lists (Government of India),
   for guidance, not legal purposes.
+- Google Gemini (google/gemini-3.8-flash) and DeepSeek
+  (deepseek/deepseek-v4.1-flash) through the Velona OpenAI-compatible
+  gateway: the live answer and verifier models. Moonshot Kimi
+  (moonshotai/kimi-k3.1-pro) through Velona: frozen experiments only.
+- Groq Whisper (whisper-large-v3-turbo) for voice transcription and a
+  Groq-hosted vision model (qwen/qwen3.8-27b) for leaf photos.
 - openai/gpt-oss-20b and openai/gpt-oss-120b (Apache-2.0 open weights),
-  served by Groq.
-- Groq Whisper (whisper-large-v3-turbo), for optional voice transcription.
-- Google Gemini (gemini-3.5-flash-lite), for optional leaf-photo reading.
-- DeepSeek (deepseek/deepseek-v4.1-flash) via the Velona OpenAI-compatible
-  gateway, as the second-opinion model in the cross-family policies.
+  served by Groq: frozen reference config and the v1 to v4 replays.
+- Ollama, as an optional local fallback.
 - Hugging Face, which hosts and gates the BhashaBench-Krishi and KCC datasets.
+- Azure Container Apps, which hosts the public demo.
+
+AI tools: AI coding assistants (Anthropic Claude) were used during
+development. The author reviews and can explain every part of the code.
