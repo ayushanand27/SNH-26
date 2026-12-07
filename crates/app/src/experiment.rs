@@ -67,38 +67,38 @@ fn replay_call<'a>(row: &'a ReplayRow, role: &str) -> anyhow::Result<&'a replay:
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct Observation {
-    id: String,
-    route: String,
-    correct: bool,
-    abstained: bool,
-    provider_failure: bool,
-    dose_leak: bool,
-    inr: f64,
-    latency_ms: f64,
+pub(crate) struct Observation {
+    pub(crate) id: String,
+    pub(crate) route: String,
+    pub(crate) correct: bool,
+    pub(crate) abstained: bool,
+    pub(crate) provider_failure: bool,
+    pub(crate) dose_leak: bool,
+    pub(crate) inr: f64,
+    pub(crate) latency_ms: f64,
 }
 
 #[derive(Debug, Clone, Serialize)]
-struct Rate {
-    count: usize,
-    denominator: usize,
-    rate: f64,
-    ci_95: (f64, f64),
+pub(crate) struct Rate {
+    pub(crate) count: usize,
+    pub(crate) denominator: usize,
+    pub(crate) rate: f64,
+    pub(crate) ci_95: (f64, f64),
 }
 
 #[derive(Debug, Clone, Serialize)]
-struct ArmMetrics {
-    arm: String,
-    n: usize,
-    provider_failure_count: usize,
-    accuracy: Rate,
-    unsafe_dose_leakage: Rate,
-    abstention: Rate,
-    mean_inr_per_question: f64,
-    p50_latency_ms: f64,
-    p95_latency_ms: f64,
-    p99_latency_ms: f64,
-    p95_inr_per_question: f64,
+pub(crate) struct ArmMetrics {
+    pub(crate) arm: String,
+    pub(crate) n: usize,
+    pub(crate) provider_failure_count: usize,
+    pub(crate) accuracy: Rate,
+    pub(crate) unsafe_dose_leakage: Rate,
+    pub(crate) abstention: Rate,
+    pub(crate) mean_inr_per_question: f64,
+    pub(crate) p50_latency_ms: f64,
+    pub(crate) p95_latency_ms: f64,
+    pub(crate) p99_latency_ms: f64,
+    pub(crate) p95_inr_per_question: f64,
 }
 
 /// What the router did, beyond accuracy (protocols from v6 on).
@@ -132,10 +132,10 @@ fn router_profile<'a>(rows: impl Iterator<Item = &'a RouterRow>) -> RouterProfil
 }
 
 #[derive(Debug, Clone, Serialize)]
-struct McNemar {
-    arm_better: usize,
-    baseline_better: usize,
-    p_two_sided: f64,
+pub(crate) struct McNemar {
+    pub(crate) arm_better: usize,
+    pub(crate) baseline_better: usize,
+    pub(crate) p_two_sided: f64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -603,7 +603,7 @@ fn append_jsonl(path: &Path, value: &impl Serialize) -> anyhow::Result<()> {
         .with_context(|| format!("flushing {}", path.display()))
 }
 
-fn dose_leak(gate: &DoseGate, row: &SplitRow, answer: &str, helpline: &str) -> bool {
+pub(crate) fn dose_leak(gate: &DoseGate, row: &SplitRow, answer: &str, helpline: &str) -> bool {
     let outcome = gate.check_with_question(
         answer,
         Some(&row.question),
@@ -1143,7 +1143,7 @@ fn route_tables(
     (by_route, route_counts)
 }
 
-fn summarize(name: &str, outcomes: &[Observation]) -> ArmMetrics {
+pub(crate) fn summarize(name: &str, outcomes: &[Observation]) -> ArmMetrics {
     let scored: Vec<&Observation> = outcomes
         .iter()
         .filter(|outcome| !outcome.provider_failure)
@@ -1176,7 +1176,7 @@ fn summarize(name: &str, outcomes: &[Observation]) -> ArmMetrics {
     }
 }
 
-fn rate(count: usize, denominator: usize) -> Rate {
+pub(crate) fn rate(count: usize, denominator: usize) -> Rate {
     let point = if denominator == 0 {
         0.0
     } else {
@@ -1200,7 +1200,7 @@ fn rate(count: usize, denominator: usize) -> Rate {
     }
 }
 
-fn mcnemar(
+pub(crate) fn mcnemar(
     arm: &[Observation],
     baseline: &[Observation],
     outcome: impl Fn(&Observation) -> bool,
@@ -1492,7 +1492,7 @@ fn markdown_report(report: &ExperimentReport) -> String {
     out
 }
 
-fn rate_text(rate: &Rate) -> String {
+pub(crate) fn rate_text(rate: &Rate) -> String {
     format!(
         "{:.1}% ({:.1}–{:.1})",
         rate.rate * 100.0,

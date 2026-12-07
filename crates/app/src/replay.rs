@@ -169,14 +169,14 @@ pub struct ReplaySummary {
 }
 
 #[derive(Debug)]
-struct ReplayBudgetExceeded {
+pub(crate) struct ReplayBudgetExceeded {
     spent_inr: f64,
     next_worst_inr: f64,
     limit_inr: f64,
 }
 
 #[derive(Debug)]
-struct ReplayProviderFailure {
+pub(crate) struct ReplayProviderFailure {
     role: String,
     message: String,
 }
@@ -333,9 +333,9 @@ pub fn prompt_question(row: &SplitRow) -> String {
 }
 
 /// Spaces calls per model by billed tokens.
-struct Pacer {
-    on: bool,
-    next: BTreeMap<String, Instant>,
+pub(crate) struct Pacer {
+    pub(crate) on: bool,
+    pub(crate) next: BTreeMap<String, Instant>,
 }
 
 impl Pacer {
@@ -351,16 +351,18 @@ impl Pacer {
     }
 }
 
-struct CallSpec<'a> {
-    qid: &'a str,
-    role: &'a str,
-    tier: &'a str,
-    messages: Vec<Message>,
-    max_tokens: u32,
+pub(crate) struct CallSpec<'a> {
+    pub(crate) qid: &'a str,
+    pub(crate) role: &'a str,
+    pub(crate) tier: &'a str,
+    pub(crate) messages: Vec<Message>,
+    pub(crate) max_tokens: u32,
+    /// Reasoning effort sent with the call (frozen runs: `low`).
+    pub(crate) effort: &'a str,
 }
 
 /// One call on `tier`, recorded. Only the tier's own model counts.
-async fn record_call(
+pub(crate) async fn record_call(
     ctx: &Ctx,
     pacer: &mut Pacer,
     budget: &mut ReplayBudget,
@@ -372,7 +374,7 @@ async fn record_call(
         .with_context(|| format!("tier {} is not in config.toml", spec.tier))?;
     pacer.wait(&t.model).await;
     let req = ChatRequest::new(t.model.clone(), spec.messages, spec.max_tokens, 0.0)
-        .with_reasoning_effort(REASONING_EFFORT);
+        .with_reasoning_effort(spec.effort);
     budget.admit(ctx, &t.model, req.prompt_bytes(), spec.max_tokens)?;
     let served = ctx
         .backend
@@ -438,13 +440,13 @@ async fn record_call(
     })
 }
 
-struct ReplayBudget {
+pub(crate) struct ReplayBudget {
     limit_inr: Option<f64>,
     spent_inr: f64,
 }
 
 impl ReplayBudget {
-    fn new(limit_inr: Option<f64>, spent_inr: f64) -> Self {
+    pub(crate) fn new(limit_inr: Option<f64>, spent_inr: f64) -> Self {
         Self {
             limit_inr,
             spent_inr,
@@ -524,6 +526,7 @@ async fn replay_one(
                 tier: &t1,
                 messages: answer_messages(&question, &passages, None),
                 max_tokens: ANSWER_MAX_TOKENS,
+                effort: REASONING_EFFORT,
             },
         )
         .await?,
@@ -538,6 +541,7 @@ async fn replay_one(
             tier: &t3,
             messages: answer_messages(&question, &passages, None),
             max_tokens: ANSWER_MAX_TOKENS,
+            effort: REASONING_EFFORT,
         },
     )
     .await?;
@@ -555,6 +559,7 @@ async fn replay_one(
                     tier: &checker,
                     messages: judge_messages(&question, &t3_text),
                     max_tokens: JUDGE_MAX_TOKENS,
+                    effort: REASONING_EFFORT,
                 },
             )
             .await?,
@@ -572,6 +577,7 @@ async fn replay_one(
                     tier,
                     messages: answer_messages(&question, &passages, None),
                     max_tokens: ANSWER_MAX_TOKENS,
+                    effort: REASONING_EFFORT,
                 },
             )
             .await?,
@@ -589,6 +595,7 @@ async fn replay_one(
                     tier: answer_tier,
                     messages: answer_messages(&question, &[], None),
                     max_tokens: ANSWER_MAX_TOKENS,
+                    effort: REASONING_EFFORT,
                 },
             )
             .await?,
@@ -609,6 +616,7 @@ async fn replay_one(
                     tier: verifier,
                     messages: judge_messages(&question, &with_retrieval),
                     max_tokens: JUDGE_MAX_TOKENS,
+                    effort: REASONING_EFFORT,
                 },
             )
             .await?,
@@ -836,6 +844,7 @@ pub async fn fill_extra(
                 tier,
                 messages: answer_messages(&question, &passages, None),
                 max_tokens: ANSWER_MAX_TOKENS,
+                effort: REASONING_EFFORT,
             };
             match record_call(ctx, &mut pacer, &mut budget, spec).await {
                 Ok(call) => added.push(call),

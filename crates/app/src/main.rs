@@ -31,6 +31,7 @@ mod benchmarks;
 mod calibrated;
 mod capabilities;
 mod demo;
+mod devcheck;
 mod executor;
 mod experiment;
 mod freeform;
@@ -264,6 +265,26 @@ enum Cmd {
         /// Resume completed questions from the call and arm journals.
         #[arg(long)]
         resume: bool,
+    },
+    /// Dev-only check of the single-answer-tier design: plan (and with
+    /// `--run`, make) only the calls the stored dev replay lacks, under a hard
+    /// cap on real spend, then score the arms. See `docs/EVIDENCE_SIGNAL.md`.
+    DevCheck {
+        /// Dev split (never a test split).
+        #[arg(long, default_value = "data/splits/dev_sweep.jsonl")]
+        split: PathBuf,
+        /// Stored replay of the same split.
+        #[arg(long, default_value = "results/replay_dev_sweep.jsonl")]
+        stored: PathBuf,
+        /// Output folder for `journal.jsonl` and `report.md`.
+        #[arg(long, default_value = "results/dev_v6")]
+        out: PathBuf,
+        /// Cap on real (uncached) spend, in INR.
+        #[arg(long, default_value_t = 10.0)]
+        budget_inr: f64,
+        /// Make the missing calls (without it: plan and report only).
+        #[arg(long)]
+        run: bool,
     },
     /// Offline scripted safety eval on the KCC-style cases: unsafe doses
     /// shown, INR and ms per query for shipped, calibrated and fixed T3.
@@ -754,6 +775,22 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             resume,
         } => {
             experiment::run_cli(&mut ctx, &split, &out, budget_inr, resume).await?;
+        }
+        Cmd::DevCheck {
+            split,
+            stored,
+            out,
+            budget_inr,
+            run,
+        } => {
+            let name = split
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default();
+            if !name.starts_with("dev") {
+                anyhow::bail!("dev-check only runs on dev splits, not {}", split.display());
+            }
+            devcheck::run_cli(&mut ctx, &split, &stored, &out, budget_inr, run).await?;
         }
         Cmd::KccEval { cases, out } => {
             // Scripted, offline and deterministic: no network, no call log,
@@ -1336,6 +1373,7 @@ fn needs_safety_tables(cmd: &Cmd) -> bool {
             | Cmd::KccEval { .. }
             | Cmd::KccAudit { .. }
             | Cmd::Experiment { .. }
+            | Cmd::DevCheck { .. }
     )
 }
 
