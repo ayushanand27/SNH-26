@@ -17,13 +17,25 @@ def pct(v, q):
     v = sorted(v); k = (len(v) - 1) * q / 100; a = int(k); b = min(a + 1, len(v) - 1)
     return v[a] + (v[b] - v[a]) * (k - a)
 
+def find_all(o, key, num=False):
+    """Every value stored under `key` anywhere in the JSON (stop kinds, rupees), so a run that was
+    answered instantly without a model call cannot pass as a measurement."""
+    out = []
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if k == key and (isinstance(v, (int, float)) if num else isinstance(v, str)): out.append(v)
+            else: out += find_all(v, key, num)
+    elif isinstance(o, list):
+        for v in o: out += find_all(v, key, num)
+    return out
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://127.0.0.1:8080/api/ask"); ap.add_argument("--question", default="easy")
     ap.add_argument("--n", type=int, default=100); ap.add_argument("--c", type=int, default=4); ap.add_argument("--out")
     a = ap.parse_args()
     body = json.dumps({"question": QS[a.question], "compare_baseline": False}).encode()
-    lock = threading.Lock(); todo = [a.n]; res = []
+    lock = threading.Lock(); todo = [a.n]; res = []; stops = []; spend = [0.0]
     def worker():
         while True:
             with lock:
@@ -32,11 +44,12 @@ def main():
             t = time.perf_counter()
             try:
                 r = urllib.request.Request(a.url, data=body, headers={"Content-Type": "application/json"}, method="POST")
-                with urllib.request.urlopen(r, timeout=120) as resp: resp.read(); code = resp.status
-            except urllib.error.HTTPError as e: code = e.code
-            except Exception: code = 0
+                with urllib.request.urlopen(r, timeout=120) as resp: raw = resp.read(); code = resp.status
+                kinds = find_all(json.loads(raw), "stop_kind"); inr = sum(find_all(json.loads(raw), "total_inr", num=True))
+            except urllib.error.HTTPError as e: code = e.code; kinds = []; inr = 0.0
+            except Exception: code = 0; kinds = []; inr = 0.0
             ms = (time.perf_counter() - t) * 1000
-            with lock: res.append((code, ms))
+            with lock: res.append((code, ms)); stops.extend(kinds); spend[0] += inr
     t0 = time.perf_counter()
     ts = [threading.Thread(target=worker) for _ in range(a.c)]
     [t.start() for t in ts]; [t.join() for t in ts]
@@ -45,7 +58,8 @@ def main():
     for c, _ in res: codes[str(c)] = codes.get(str(c), 0) + 1
     ok = [m for c, m in res if c == 200]
     out = {"question": a.question, "n": a.n, "concurrency": a.c, "status": codes, "wall_s": round(wall, 3),
-           "req_per_s": round(a.n / wall, 2), "p50_ms_200": pct(ok, 50), "p95_ms_200": pct(ok, 95), "p99_ms_200": pct(ok, 99)}
+           "req_per_s": round(a.n / wall, 2), "p50_ms_200": pct(ok, 50), "p95_ms_200": pct(ok, 95), "p99_ms_200": pct(ok, 99),
+           "stop_kinds": {k: stops.count(k) for k in sorted(set(stops))}, "spend_inr_reported": round(spend[0], 4)}
     print(json.dumps(out))
     if a.out: Path(a.out).write_text(json.dumps(out, indent=1), encoding="utf-8")
 main()

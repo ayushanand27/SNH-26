@@ -43,4 +43,5 @@ try {
     }
   }
 } finally { Stop-Process -Id $srv.Id -Force -ErrorAction SilentlyContinue }
+Write-Host "CHECK: in live mode each JSON line must show spend_inr_reported above 0 and p50_ms_200 in the seconds. If it is near 0 the answers were not model calls (no key reached the server, or another server was on the port): do not record it."
 Write-Host "Raw outputs in $out. Copy the numbers into docs/LOAD_TEST.md; a cell with no output stays 'not measured'."
