@@ -34,7 +34,7 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 thiserror = "2"
 toml = "0.8"
 # dev-only
-approx = "0.5"
+approx = "0.7"
 pretty_assertions = "1"
 proptest = "1"
 tempfile = "3"
