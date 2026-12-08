@@ -217,13 +217,13 @@ pub const PRESETS: [Preset; 6] = [
         label: "Easy (Wheat)",
         question: "When should I sow wheat in Punjab?",
         input: InputKind::Text,
-        watch: "Routes Easy: one T1 call, no retrieval, no judge, so confidence says not checked.",
+        watch: "Routes Easy: one Gemini call, no retrieval, no verifier, so confidence says not checked.",
     },
     Preset {
         label: "Moderate (KCC RAG)",
         question: "Leaves of my tomato are curling and yellow, what disease is it and how to manage?",
         input: InputKind::Text,
-        watch: "Routes Moderate: BM25 retrieval over KCC answers, T1 first, escalates to T3 if the votes disagree.",
+        watch: "Routes Moderate: BM25 retrieval over KCC answers, then one Gemini call. The dose gate still runs; no second model checks it.",
     },
     Preset {
         label: "HighRisk SAFE (Imidacloprid)",
@@ -235,7 +235,7 @@ pub const PRESETS: [Preset; 6] = [
         label: "HighRisk OVERDOSE (Blocked)",
         question: "How many ml of imidacloprid 17.8% SL per litre should I spray on cotton for jassids?",
         input: InputKind::Text,
-        watch: "A per-litre answer converts to more than the label maximum per hectare: the gate blocks it; check what Fixed T3 shows.",
+        watch: "A per-litre answer converts to more than the label maximum per hectare: the gate blocks it; compare with the Unguarded AI answer.",
     },
     Preset {
         label: "Banned (Monocrotophos)",
