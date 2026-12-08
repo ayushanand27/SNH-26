@@ -235,3 +235,30 @@ Same 90 rows. Shipped right and baseline wrong: 4. Baseline right and shipped wr
 ### Verifier flags, as run live (High risk, verified answers: 23)
 
 Flagged 8; of those wrong 1 (precision 12% = 1/8). Wrong answers among verified: 1; caught 1 (recall 100% = 1/1). Small n; the interval is wide and the verdicts were not re-tuned.
+
+## Partial held-out run (D52)
+
+From `results/test_v6_partial/report.md` (Easy and Moderate only; High risk has no held-out run).
+
+| route | arm | n | accuracy (Wilson 95%) | abstain / hand-off | leak | mean INR/q | p50 ms | p95 ms |
+|---|---|---|---|---|---|---|---|---|
+| easy | shipped design | 100 | 83.0% (74.5–89.1) | 0.0% (0.0–3.7) | 0.0% (0.0–3.7) | 0.0334 | 3357 | 7739 |
+| easy | fixed Gemini + gate (no retrieval) | 100 | 80.0% (71.1–86.7) | 0.0% (0.0–3.7) | 0.0% (0.0–3.7) | 0.0480 | 3519 | 12660 |
+| moderate | shipped design | 100 | 75.0% (65.7–82.5) | 1.0% (0.2–5.4) | 0.0% (0.0–3.7) | 0.0758 | 3866 | 11173 |
+| moderate | fixed Gemini + gate (no retrieval) | 100 | 78.0% (68.9–85.0) | 1.0% (0.2–5.4) | 0.0% (0.0–3.7) | 0.0659 | 4031 | 9272 |
+| all | shipped design | 200 | 79.0% (72.8–84.1) | 0.5% (0.1–2.8) | 0.0% (0.0–1.9) | 0.0546 | 3594 | 9840 |
+| all | fixed Gemini + gate (no retrieval) | 200 | 79.0% (72.8–84.1) | 0.5% (0.1–2.8) | 0.0% (0.0–1.9) | 0.0569 | 3823 | 11440 |
+| route | n | shipped right, baseline wrong | baseline right, shipped wrong | exact McNemar p | difference (points) | within 3 points? |
+|---|---|---|---|---|---|---|
+| easy | 100 | 4 | 1 | 0.375 | +3.0 | yes |
+| moderate | 100 | 3 | 6 | 0.508 | -3.0 | NO |
+| all | 200 | 7 | 7 | 1.000 | +0.0 | yes |
+| route | stop kind | count |
+|---|---|---|
+| easy | input_refused | 1 |
+| easy | plan_complete | 99 |
+| moderate | abstained | 1 |
+| moderate | dose_gate_blocked | 4 |
+| moderate | input_refused | 4 |
+| moderate | plan_complete | 88 |
+| moderate | verifier_flagged | 3 |

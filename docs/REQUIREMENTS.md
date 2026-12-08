@@ -58,6 +58,8 @@ Add `--json` for the full trace (route, plan, per-node ₹ and ms, compute, stop
 | Cost and latency tracking | Tokens, ms and ₹ per node in every trace; p50/p95 latency and mean/p95 ₹ per arm in experiment reports | done |
 | Automatic escalation (edge-tested: `results/edge_nokey`, `results/injection`) | Advisory caution with a KVK/KCC pointer on a verifier disagreement (no accuracy gain claimed); KCC hand-off on a blocked dose, failed step or cap | done |
 | Measurable improvement over a fixed pipeline | partial (dev only, n = 90 paired rows, no held-out run). Safety: 0.0% unsafe doses with the gate against 5.6% for the ungated fixed T1 (16.7% on High risk). Cost: against the fixed full pipeline the router is 62% cheaper on Easy (₹0.0368 vs ₹0.0972) and 41% cheaper on Moderate (₹0.0705 vs ₹0.1202) at equal or one-question-lower accuracy. **Live design, run end to end (D51):** accuracy 84.4% (n = 90), unsafe doses 0.0%, ₹0.0720 per question; D51 expectation NOT met. The earlier by-construction figures (81.1%, ₹0.0653) are superseded; no accuracy gain is claimed from the verifier. **Not better overall:** router 76.7% at ₹0.1239 against fixed Gemini + gate 81.1% at ₹0.0486 (G1 FAIL, G2 FAIL, G3 PASS); on High risk the verifier path costs ₹0.2644 per question with no measured accuracy gain. Source: `results/dev_v6/report.md`; [RESULTS.md](RESULTS.md) | partial |
+Partial held-out run on Easy and Moderate (D52): `results/test_v6_partial/report.md`. High risk has no held-out run.
+
 
 ## 4. Judging criteria
 

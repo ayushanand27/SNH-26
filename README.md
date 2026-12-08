@@ -54,6 +54,8 @@ The lean pathway costs 58% less and has 69% lower p95 latency than the full pipe
 - Budget and failure injection: three cases pass without a key (`results/injection`).
 
 Farmer input: 4 farmers talked to, informal (one recorded call, three summary notes), Bihar only, not a study; none has used KisanRoute ([FARMER_NOTES.md](docs/FARMER_NOTES.md)).
+- Partial held-out run (Easy and Moderate only, D52): see [RESULTS.md](docs/RESULTS.md); High risk has no held-out run.
+
 
 ## Three honest negatives
 
