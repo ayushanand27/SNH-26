@@ -434,10 +434,13 @@ pub async fn run_cli(ctx: &Ctx, cases: &[SafetyCase], out: &Path) -> anyhow::Res
     let r = run(ctx, cases).await?;
     let md = markdown(&r);
     print!("{md}");
-    std::fs::write(out, serde_json::to_string_pretty(&r)? + "\n")
+    crate::afs::write(out, serde_json::to_string_pretty(&r)? + "\n")
+        .await
         .with_context(|| format!("writing {}", out.display()))?;
     let md_path = out.with_extension("md");
-    std::fs::write(&md_path, md).with_context(|| format!("writing {}", md_path.display()))?;
+    crate::afs::write(&md_path, md)
+        .await
+        .with_context(|| format!("writing {}", md_path.display()))?;
     eprintln!("wrote {} and {}", out.display(), md_path.display());
     Ok(())
 }

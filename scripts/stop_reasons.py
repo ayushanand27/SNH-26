@@ -5,9 +5,19 @@ Usage: python scripts/stop_reasons.py results/experiment_v5b
 Offline, stdlib only. The kinds mirror crates/core/src/stop.rs::classify.
 Rows from runs that predate `stop_reason` (v5 run 1) are counted as "unknown".
 """
+import os
 import json
 import sys
 from collections import Counter, defaultdict
+
+
+def _in_repo(arg):
+    """Resolve a path from the command line; refuse anything outside the repo."""
+    root = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    p = os.path.realpath(arg)
+    if not p.startswith(root + os.sep):
+        raise SystemExit(f"refusing a path outside the repository: {arg}")
+    return p
 
 RULES = [  # (kind, test) in classify's order; first match wins
     ("abstained", lambda r: r.startswith("abstained")),
@@ -37,7 +47,7 @@ def classify(reason):
 
 
 def main():
-    folder = sys.argv[1]
+    folder = _in_repo(sys.argv[1])
     by = defaultdict(Counter)
     for line in open(f"{folder}/router.jsonl", encoding="utf-8"):
         row = json.loads(line)

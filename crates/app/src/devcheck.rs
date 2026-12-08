@@ -24,8 +24,6 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
-use std::fs;
-use std::io::Write as _;
 use std::path::Path;
 
 use anyhow::{Context, bail};
@@ -122,7 +120,9 @@ pub async fn run_cli(
             .with_context(|| format!("{}: no stored {answer_model} answer", row.id))?;
         data.push(Stored { row, replay });
     }
-    fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
+    crate::afs::create_dir_all(out)
+        .await
+        .with_context(|| format!("creating {}", out.display()))?;
     let journal_path = out.join("journal.jsonl");
     let mut journal: Vec<DevCall> = if journal_path.exists() {
         read_jsonl(&journal_path)?
@@ -185,10 +185,8 @@ pub async fn run_cli(
         if !run || stopped.is_some() {
             continue;
         }
-        let mut file = fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&journal_path)
+        let mut file = crate::afs::Journal::append(&journal_path)
+            .await
             .with_context(|| format!("opening {}", journal_path.display()))?;
         for p in plan {
             let mut budget = ReplayBudget::new(Some(budget_inr), real_spent);
@@ -206,8 +204,7 @@ pub async fn run_cli(
                         real_spent += call_inr(ctx, &call);
                     }
                     let line = DevCall { id: p.id, call };
-                    serde_json::to_writer(&mut file, &line)?;
-                    writeln!(file)?;
+                    file.push(&line).await?;
                     journal.push(line);
                 }
                 Err(e) if e.downcast_ref::<ReplayBudgetExceeded>().is_some() => {
@@ -240,7 +237,8 @@ pub async fn run_cli(
         real_spent,
         budget_inr,
     )?;
-    fs::write(out.join("report.md"), &report)
+    crate::afs::write(out.join("report.md"), &report)
+        .await
         .with_context(|| format!("writing {}", out.join("report.md").display()))?;
     println!("{report}");
     Ok(())

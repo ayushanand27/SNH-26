@@ -9,10 +9,20 @@ read 6 Dec 2026). The token counts are the ones the providers billed, stored in
 replay.jsonl (fixed arms) and calls.jsonl (router). First the script re-derives the
 stored INR at the OLD prices as a check, then prints the NEW figures.
 """
+import os
 import json
 import sys
 from collections import defaultdict
 from pathlib import Path
+
+
+def _in_repo(arg):
+    """Resolve a path from the command line; refuse anything outside the repo."""
+    root = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    p = os.path.realpath(arg)
+    if not p.startswith(root + os.sep):
+        raise SystemExit(f"refusing a path outside the repository: {arg}")
+    return p
 
 OLD = {"T1": (0.075, 0.30), "T3": (0.15, 0.60)}
 NEW = {"T1": (0.17, 0.36), "T3": (0.33, 0.71)}
@@ -24,7 +34,7 @@ def cost(tier, tin, tout, table, rate):
 
 
 def main():
-    d = Path(sys.argv[1])
+    d = Path(_in_repo(sys.argv[1]))
     rate = float(sys.argv[sys.argv.index("--rate") + 1]) if "--rate" in sys.argv else 92.35
     res = json.load(open(d / "results.json", encoding="utf-8"))
     pq = res["per_question"]

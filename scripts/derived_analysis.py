@@ -15,10 +15,20 @@ Everything printed here is DERIVED from the stored per-question rows, not a live
    id, so rows are aligned to the router journal by order; rows with no call
    are skipped).
 """
+import os
 import json
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
+
+
+def _in_repo(arg):
+    """Resolve a path from the command line; refuse anything outside the repo."""
+    root = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    p = os.path.realpath(arg)
+    if not p.startswith(root + os.sep):
+        raise SystemExit(f"refusing a path outside the repository: {arg}")
+    return p
 
 
 def rate(k, n):
@@ -54,8 +64,8 @@ def line(name, rows, tag=""):
 
 
 def main():
-    d = Path(sys.argv[1])
-    out = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else None
+    d = Path(_in_repo(sys.argv[1]))
+    out = Path(_in_repo(sys.argv[sys.argv.index("--out") + 1])) if "--out" in sys.argv else None
     res = json.load(open(d / "results.json", encoding="utf-8"))
     pq = {k: [r for r in v if not r["provider_failure"]] for k, v in res["per_question"].items()}
     ids = set.intersection(*(set(r["id"] for r in v) for v in pq.values()))

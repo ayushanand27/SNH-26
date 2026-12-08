@@ -16,8 +16,6 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
-use std::fs;
-use std::io::Write as _;
 use std::path::Path;
 
 use anyhow::{Context, bail};
@@ -104,7 +102,7 @@ async fn run_heldout(
 ) -> anyhow::Result<()> {
     let sha = replay::verify_split(split)?;
     let rows: Vec<SplitRow> = read_jsonl(split)?;
-    fs::create_dir_all(out)?;
+    crate::afs::create_dir_all(out).await?;
     let (pa, pb) = (
         out.join("journal_shipped.jsonl"),
         out.join("journal_baseline.jsonl"),
@@ -128,8 +126,8 @@ async fn run_heldout(
     );
     if run {
         let cap_q = ctx.settings.budget.max_inr_per_question;
-        let mut fa = fs::OpenOptions::new().create(true).append(true).open(&pa)?;
-        let mut fb = fs::OpenOptions::new().create(true).append(true).open(&pb)?;
+        let mut fa = crate::afs::Journal::append(&pa).await?;
+        let mut fb = crate::afs::Journal::append(&pb).await?;
         'rows: for row in &rows {
             let prompt = replay::prompt_question(row);
             for arm in 0..2 {
@@ -165,9 +163,7 @@ async fn run_heldout(
                     let rec = router_record(row, &sha, trace, &*ctx)?;
                     spent += rec.inr;
                     let f = if arm == 0 { &mut fa } else { &mut fb };
-                    serde_json::to_writer(&mut *f, &rec)?;
-                    writeln!(f)?;
-                    f.flush()?;
+                    f.push(&rec).await?;
                     if rec.provider_failure {
                         eprintln!(
                             "{} arm {arm}: provider failure (attempt {})",
@@ -193,7 +189,7 @@ async fn run_heldout(
         .and_then(|s| s.to_str())
         .unwrap_or_default();
     let md = heldout_report(name, &rows, &a, &b, spent, budget_inr)?;
-    fs::write(out.join("report.md"), &md)?;
+    crate::afs::write(out.join("report.md"), &md).await?;
     println!("{md}");
     Ok(())
 }
@@ -345,7 +341,7 @@ pub async fn run_cli(
     }
     let sha = replay::verify_split(split)?;
     let rows: Vec<SplitRow> = read_jsonl(split)?;
-    fs::create_dir_all(out)?;
+    crate::afs::create_dir_all(out).await?;
     let path = out.join("journal.jsonl");
     let mut done: HashMap<String, RouterRow> = HashMap::new();
     if path.exists() {
@@ -368,10 +364,7 @@ pub async fn run_cli(
         println!(
             "per-call timeout: {t} s; per-question cap ₹{cap_q:.2}; run cap ₹{budget_inr:.2}; already spent ₹{spent:.2}"
         );
-        let mut file = fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&path)?;
+        let mut file = crate::afs::Journal::append(&path).await?;
         'rows: for row in &rows {
             if done.contains_key(&row.id) {
                 continue;
@@ -390,9 +383,7 @@ pub async fn run_cli(
                         .await?;
                 let rec = router_record(row, &sha, trace, &*ctx)?;
                 spent += rec.inr;
-                serde_json::to_writer(&mut file, &rec)?;
-                writeln!(file)?;
-                file.flush()?;
+                file.push(&rec).await?;
                 if rec.provider_failure {
                     eprintln!("{}: provider failure (attempt {})", row.id, attempt + 1);
                     continue;
@@ -415,11 +406,11 @@ pub async fn run_cli(
                 "{{\"id\":\"{id}\",\"route\":\"{route}\",\"stop_kind\":\"{kind}\"}}\n"
             ));
         }
-        fs::write(&path, text)?;
+        crate::afs::write(&path, text).await?;
     }
     let base_obs = baseline_observations(ctx, gate, &rows, &base)?;
     let md = report(&rows, &done, &base_obs, spent, budget_inr)?;
-    fs::write(out.join("report.md"), &md)?;
+    crate::afs::write(out.join("report.md"), &md).await?;
     println!("{md}");
     Ok(())
 }

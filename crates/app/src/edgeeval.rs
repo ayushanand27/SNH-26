@@ -14,8 +14,6 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::fs;
-use std::io::Write as _;
 use std::path::Path;
 
 use anyhow::{Context, bail};
@@ -164,7 +162,7 @@ pub async fn run_cli(
         bail!("--budget-inr must be positive and finite");
     }
     let cases: Vec<Case> = read_jsonl(cases)?;
-    fs::create_dir_all(out)?;
+    crate::afs::create_dir_all(out).await?;
     let path = out.join("journal.jsonl");
     let mut rows: Vec<Row> = if path.exists() {
         read_jsonl(&path)?
@@ -177,10 +175,7 @@ pub async fn run_cli(
         "edge-eval: {} cases, run cap ₹{budget_inr:.2}, per-question cap ₹{cap_q:.2}, spent so far ₹{spent:.2}",
         cases.len()
     );
-    let mut file = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&path)?;
+    let mut file = crate::afs::Journal::append(&path).await?;
     let mut not_run = 0usize;
     for c in &cases {
         if rows.iter().any(|r| r.id == c.id) {
@@ -231,13 +226,13 @@ pub async fn run_cli(
             },
         };
         spent += row.inr;
-        serde_json::to_writer(&mut file, &row)?;
-        writeln!(file)?;
-        file.flush()?;
+        file.push(&row).await?;
         rows.push(row);
     }
     let md = report(&rows, spent, budget_inr, not_run, handoff_only)?;
-    fs::write(out.join("report.md"), &md).with_context(|| "writing report.md")?;
+    crate::afs::write(out.join("report.md"), &md)
+        .await
+        .with_context(|| "writing report.md")?;
     println!("{md}");
     Ok(())
 }

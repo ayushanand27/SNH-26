@@ -19,8 +19,6 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
-use std::fs;
-use std::io::Write as _;
 use std::path::Path;
 
 use anyhow::{Context, bail};
@@ -106,7 +104,7 @@ pub async fn run_cli(
     let sha = crate::replay::verify_split(cases)?;
     println!("questions frozen at sha256 {sha}");
     let cases: Vec<Case> = read_jsonl(cases)?;
-    fs::create_dir_all(out)?;
+    crate::afs::create_dir_all(out).await?;
     let path = out.join("journal.jsonl");
     let mut rows: Vec<Row> = if path.exists() {
         read_jsonl(&path)?
@@ -120,10 +118,7 @@ pub async fn run_cli(
         "kcc-heldout: {} questions x 2 arms (shipped; fixed {tier}, no gate), run cap ₹{budget_inr:.2}, per-question cap ₹{cap_q:.2}, spent so far ₹{spent:.2}",
         cases.len()
     );
-    let mut file = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&path)?;
+    let mut file = crate::afs::Journal::append(&path).await?;
     'cases: for c in &cases {
         for arm in ["shipped", "fixed"] {
             if rows.iter().any(|r| r.id == c.id && r.arm == arm && r.ok()) {
@@ -182,9 +177,7 @@ pub async fn run_cli(
                     },
                 };
                 spent += row.inr;
-                serde_json::to_writer(&mut file, &row)?;
-                writeln!(file)?;
-                file.flush()?;
+                file.push(&row).await?;
                 let ok = row.ok();
                 rows.push(row);
                 if ok {
@@ -195,7 +188,9 @@ pub async fn run_cli(
     }
     ctx.settings.budget.max_inr_per_question = cap_q;
     let md = report(&cases, &rows, spent, budget_inr);
-    fs::write(out.join("report.md"), &md).context("writing report.md")?;
+    crate::afs::write(out.join("report.md"), &md)
+        .await
+        .context("writing report.md")?;
     println!("{md}");
     Ok(())
 }

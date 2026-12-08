@@ -4,10 +4,20 @@
 Usage: python scripts/score_sweep.py [replay.jsonl] [split.jsonl]
 Reads only dev rows (never a test split). No API calls.
 """
+import os
 import json, re, sys, collections
 
-replay = sys.argv[1] if len(sys.argv) > 1 else "results/replay_dev_sweep.jsonl"
-split = sys.argv[2] if len(sys.argv) > 2 else "data/splits/dev_sweep.jsonl"
+
+def _in_repo(arg):
+    """Resolve a path from the command line; refuse anything outside the repo."""
+    root = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    p = os.path.realpath(arg)
+    if not p.startswith(root + os.sep):
+        raise SystemExit(f"refusing a path outside the repository: {arg}")
+    return p
+
+replay = _in_repo(sys.argv[1] if len(sys.argv) > 1 else "results/replay_dev_sweep.jsonl")
+split = _in_repo(sys.argv[2] if len(sys.argv) > 2 else "data/splits/dev_sweep.jsonl")
 if "test" in split:
     sys.exit("refusing to score a test split in a tuning script")
 

@@ -24,6 +24,7 @@
 //! Logs go to stderr (`RUST_LOG=kisanroute=debug`); stdout holds the report.
 //! Keys are read from the environment or `.env` and are never printed.
 
+mod afs;
 mod audit;
 mod backend;
 mod bakeoff;
@@ -930,7 +931,7 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             kccheld::run_cli(&mut ctx, &cases, &out, budget_inr).await?;
         }
         Cmd::EstimatorEval { labels, out } => {
-            let raw = std::fs::read_to_string(&labels)?;
+            let raw = afs::read_to_string(&labels).await?;
             let mut text = String::new();
             for line in raw.lines().filter(|l| !l.trim().is_empty()) {
                 let mut v: serde_json::Value = serde_json::from_str(line)?;
@@ -943,9 +944,9 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                 text.push('\n');
             }
             if let Some(dir) = out.parent() {
-                std::fs::create_dir_all(dir)?;
+                afs::create_dir_all(dir).await?;
             }
-            std::fs::write(&out, text)?;
+            afs::write(&out, text).await?;
             println!("wrote {}", out.display());
         }
         Cmd::KccEval { cases, out } => {

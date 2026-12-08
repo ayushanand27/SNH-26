@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """J2: recall of the live estimator on the 20 fresh variants (frozen, not tuned on).
 
-    python scripts/estimator_fresh.py [--bin target/release/kisanroute]
+    python scripts/estimator_fresh.py   (after cargo build --release)
 
 Checks the SHA-256 of data/eval/estimator_variants_fresh.jsonl, runs
 `kisanroute --config config.live.toml estimator-eval` on it, writes
@@ -16,14 +16,16 @@ want = (ROOT / "data/eval/estimator_variants_fresh.sha256").read_text().split()[
 got = hashlib.sha256(src.read_bytes()).hexdigest()
 if got != want:
     sys.exit(f"frozen file changed: {got} != {want}")
-exe = sys.argv[sys.argv.index("--bin") + 1] if "--bin" in sys.argv else str(ROOT / "target/release/kisanroute")
+exe = ROOT / "target/release" / ("kisanroute.exe" if sys.platform == "win32" else "kisanroute")
+if not exe.is_file():
+    sys.exit(f"build it first: cargo build --release ({exe} not found)")
 lab = ROOT / "results/estimator_fresh_labels.tmp.jsonl"
 with lab.open("w", encoding="utf-8") as f:
     for l in src.read_text(encoding="utf-8").splitlines():
         r = json.loads(l)
         f.write(json.dumps({"set": "fresh", "id": r["id"], "question": r["question"], "hand_label": r["hand_label"], "group": r["category"]}, ensure_ascii=False) + "\n")
 out = ROOT / "results/estimator_eval_fresh.jsonl"
-subprocess.run([exe, "--config", str(ROOT / "config.live.toml"), "estimator-eval", "--labels", str(lab), "--out", str(out)], check=True, cwd=ROOT)
+subprocess.run([str(exe), "--config", str(ROOT / "config.live.toml"), "estimator-eval", "--labels", str(lab), "--out", str(out)], check=True, cwd=ROOT)
 lab.unlink()
 rows = [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines()]
 hi = [r for r in rows if r["hand_label"] == "high_risk"]

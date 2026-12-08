@@ -6,8 +6,18 @@
 Fires --n POST requests with --c worker threads, records HTTP status and wall time per request, writes a JSON
 summary (status split, p50/p95/p99 over the 200s, requests/s). Only point it at 127.0.0.1.
 """
+import os
 import argparse, json, threading, time, urllib.request, urllib.error
 from pathlib import Path
+
+
+def _in_repo(arg):
+    """Resolve a path from the command line; refuse anything outside the repo."""
+    root = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    p = os.path.realpath(arg)
+    if not p.startswith(root + os.sep):
+        raise SystemExit(f"refusing a path outside the repository: {arg}")
+    return p
 QS = {"easy": "When should I sow wheat in Punjab?",
       "moderate": "How can I store harvested onions for three months?",
       "high_risk": "Which pesticide should I spray for aphids in my mustard and how much per acre?"}
@@ -67,7 +77,7 @@ def main():
     if a.require_model and (bad or mean_inr <= 0):
         out["INVALID"] = f"{len(bad)} of {len(per)} requests were not a 200 with a model call, INR above 0 and a model-sized latency of 300 ms or more (stop kinds {out['stop_kinds']}); this is not a live measurement"
     print(json.dumps({k: v for k, v in out.items() if k != "requests"}))
-    if a.out: Path(a.out).write_text(json.dumps(out, indent=1), encoding="utf-8")
+    if a.out: Path(_in_repo(a.out)).write_text(json.dumps(out, indent=1), encoding="utf-8")
     if "INVALID" in out:
         print("INVALID: " + out["INVALID"], file=__import__("sys").stderr); raise SystemExit(2)
 main()

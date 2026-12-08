@@ -253,7 +253,9 @@ async fn run(
     if ctx.gate.is_none() {
         bail!("dose gate did not load; refusing to score leakage");
     }
-    fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
+    crate::afs::create_dir_all(out)
+        .await
+        .with_context(|| format!("creating {}", out.display()))?;
     let call_path = out.join("calls.jsonl");
     let replay_path = out.join("replay.jsonl");
     let router_path = out.join("router.jsonl");
