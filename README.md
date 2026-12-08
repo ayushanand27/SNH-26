@@ -8,7 +8,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Problem](https://img.shields.io/badge/SNH'26-SNH--AI--02%20NeuroRoute-8A2BE2.svg)
 
-Live demo: **redeploy pending** (the old public URL runs an earlier build) · Demo video: pending ([shot list](docs/DEMO_SCRIPT.md)) · [Impact](docs/IMPACT.md)
+Live demo: [kisanroute.proudbeach-00e2b0a0.southeastasia.azurecontainerapps.io](https://kisanroute.proudbeach-00e2b0a0.southeastasia.azurecontainerapps.io) · Demo video: *link to be added* ([script](docs/DEMO_SCRIPT.md)) · [Impact](docs/IMPACT.md)
 
 </div>
 

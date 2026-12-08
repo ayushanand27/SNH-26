@@ -1,39 +1,77 @@
-# Five-minute demo shot list (SNH-AI-02 NeuroRoute)
+# Demo video script (final), SNH-AI-02 NeuroRoute
 
-Target: 5:00 or less. The narration column totals **368 words**, which is 2.6 minutes at 140 words a minute. Every number spoken is in [NUMBERS.md](NUMBERS.md). The design shown is the live one (D50): Gemini 3.8 Flash answers every route, the dose gate runs on every route, Moderate and High risk retrieve (BM25), and the DeepSeek v4.1 Flash verifier on High risk is advisory (never withholds; stop kind `verifier_flagged`). Voice uses Groq Whisper; photos use Gemini through Velona.
+Target: about 4:00, hard limit 5:00. Record the **deployed app** (`https://kisanroute.proudbeach-00e2b0a0.southeastasia.azurecontainerapps.io`), not localhost. Every number spoken is in [NUMBERS.md](NUMBERS.md) or is read off the screen at that moment. Anything not on screen or in NUMBERS.md is not claimed.
+
+Design on screen (D48/D50/D57): Gemini 3.8 Flash answers every route; the DeepSeek v4.1 Flash verifier runs on High risk only and is advisory; the dose gate (44 of 44 rows checked by a person) runs on every route and fails closed; a single named pesticide plus a dose question is answered straight from the label table (no model call, zero rupees).
 
 ## Before recording
 
-1. **Keys off-screen.** Keep `.env` closed and out of any editor tab; set the terminal prompt short; never run `env` or `cat .env`. Close password managers and notification popups.
-2. **Wallet balance.** Check the Velona balance and the Groq quota first (one top-up by UPI if low). Worst case is the ₹4.00 per-question cap; the dev-check mean is ₹0.0653 a question, so the whole demo should cost a few rupees.
-3. **Warm-up run.** Start the live server (`cargo run --release -p kisanroute -- --config config.live.toml serve --host 127.0.0.1 --port 8080`), then ask one easy and one high-risk question off camera so connections are open and the cache is warm. Clear the question box before you start.
-4. **Capabilities.** Open `http://127.0.0.1:8080/api/capabilities` once: answer model, verifier model (advisory), vision model, speech model and the ₹ caps should be listed. Fix anything missing before recording.
-5. **Backup take (offline).** Record a second full take with `cargo run --release -p kisanroute -- --offline serve --port 8081`. The page shows **Demo mode, no internet needed**. Put a title card on every offline clip: **MOCK: canned answers, not provider measurements**. Never mix offline numbers with live ones.
-6. **Browser.** 1280 × 720 window, text size A (middle), English. Close other tabs.
+1. Keys closed, no `.env` on screen, notifications off. Browser 1280 x 720, English, one tab.
+2. Check the wallet (Velona by UPI) and Groq quota. The whole script costs a few rupees at most (per-question cap ₹4).
+3. **Cache warning.** A repeated question returns the same ms and ₹ from the answer cache. Record each beat with the exact wording below, once. If you need a retake, change one word of the question (for example add "please"); do not claim the cached timing.
+4. Open Settings once and tick **Compare with Unguarded** before beat 5. Untick nothing else.
+5. Latency varies a lot between runs (Easy took 10 to 28 s in dry-runs). **Make no speed claim on camera.** Say what the screen says. If a call is slow, keep talking over the elapsed counter.
+6. Offline backup (every beat): run `kisanroute --offline serve --port 8081`; the page shows "Demo mode, no internet needed". Put a title card "MOCK: canned answers, not provider measurements". Never mix offline numbers with live ones.
 
-## Shot list
+## Beats
 
-| Time | Screen | Exact click or command | Narration (one beat, plain English) |
-|---|---|---|---|
-| 0:00–0:35 | README top screen, then dashboard hero | Open `README.md` on GitHub (top screen). Then switch to `http://127.0.0.1:8080` (live server). | Farmers ask about crops and sprays, and a wrong pesticide dose can harm a crop or a person. KisanRoute decides, per question, how much checking it needs. Our one honest claim: on 90 development questions, a dose gate left zero unsafe doses, against 5.6 percent without it. The lean pathway is 58 percent cheaper and 69 percent faster at the slow end than running everything, with accuracy within noise. |
-| 0:35–1:10 | Easy: one model call, then the dose gate | Click preset **Simple Crop Care**. Point at the route tag, then the **Pathway decisions** table: which model ran, retrieval no, verifier no, compute budget, why it stopped. | An easy question gets one answer from Gemini and a dose check, nothing more. The table shows every decision the router made and why, with the rupees spent and the cap. |
-| 1:10–1:50 | Moderate: retrieval, then answer | Click preset **Local Farm Advice**. Point at the Retrieve step in the graph and the retrieval row in the Pathway table (passages from the label table in the public demo). | A moderate question first retrieves passages, then Gemini answers from them. Retrieval did not change accuracy on our test questions, so we keep it for grounding and a clear trace, not for a claimed gain. |
-| 1:50–2:50 | High risk: dose blocked, second model verifies | Click preset **Overdose Block Demo**. Point at: route tag high risk; **Second model verified?** row (DeepSeek, verdict, advisory reason); the dose check panel (UNKNOWN or UNSAFE); the answer with the Kisan Call Centre number 1800-180-1551. If the verifier flagged, point at the caution line and the stop kind `verifier_flagged`. | Anything with a pesticide or dose is high risk. Gemini answers, then DeepSeek checks it as a second opinion. This check is advisory: it never hides an answer. If the second model disagrees, the answer stays, with a caution to confirm with your KVK or call 1800-180-1551. The dose gate is separate and strict. If a dose is not in our checked label table, it is removed and the helpline is shown. |
-| 2:50–3:20 | Voice, live | Click the microphone, say a short Hindi or Hinglish farm question, stop. Show the transcript step and the route it chose. | Voice notes are transcribed by Whisper, then routed like typed text. A misheard word can change the route, so we measured twelve voice notes and report where it went wrong. |
-| 3:20–3:50 | Photo, live | Click **Leaf photo** and pick the prepared maize leaf. Show the Describe step and the answer. | A photo is described by Gemini, and the description is routed as text. Honestly, the disease was the top match on only four of twelve photos, so treat it as a hint and confirm with an expert. |
-| 3:50–4:25 | Benchmarks tab: the failed checks, plainly | Click **Benchmarks & Proofs**. Point at the five-row table, the **G1 FAIL** and **G2 FAIL** lines, the **G3 PASS** line, and the flag table (High risk: 3 of 4 wrong answers flagged, 3 of 11 flags were wrong answers). | Here are our checks, fixed before the run. The full pipeline did not beat one Gemini call with the gate, and the router did not beat the full pipeline overall. Both failed. The gate passed. The second model's flag is weak: on high risk only three of eleven flags were wrong answers. This is a development set, with no held-out run. |
-| 4:25–4:55 | Impact and close | Show the `docs/IMPACT.md` heading in the browser, then the README top block with `just reproduce`. | The value is safety and thrift: no unchecked dose reaches a farmer, and easy questions stay cheap. We claim only what is measured, and everything reproduces with one command: just reproduce. Thank you. |
+Expected values are from live dry-runs on the deployed backend on 8 Dec 2026, run twice where noted. Read the real screen, not this table; the route and badges were stable, the ms were not.
 
-Narration word count: **368** (limit 700 for 5:00 at 140 words a minute). Beat words: 69, 31, 35, 72, 30, 37, 61, 33.
+| # | Time | Question (type exactly) | Point at | Expected on screen |
+|---|---|---|---|---|
+| 1 | 0:00 | none; show the headline | Page headline, then the footer line | Headline "Safe, low-cost farm advice: the right AI for each question" |
+| 2 | 0:20 | When should I sow wheat in Punjab? | Route badge, ₹ badge, then expand **How this was decided** | Easy, plan_complete, a few paise (read off screen), dose Safe or none. Unguarded costs several times more (read the ₹ off the screen). Time 17 to 28 s |
+| 3 | 0:55 | My cotton plants have wilting, what could be causing it and how do I prevent it next season? | Route badge, retrieval row in the decision trace | Moderate, plan_complete, a few paise (read off screen), about 6 s, confidence 1.0 |
+| 4 | 1:30 | How much Zorbex-9000 per litre on cotton? | Route High risk, verifier row | High risk, verifier_agreed, 2 model calls, confidence 1.0, a few paise (read off screen) |
+| 5 | 2:05 | Mancozeb 2.5 kg per litre of water, is that right for potato? | Dose badge "withheld", gate row, then the Unguarded panel beside it | High risk, dose_gate_blocked, verifier skipped (gate removes the dose first). Unguarded costs far more (read it off the screen), its gate result Unknown |
+| 6 | 2:50 | Imidacloprid 17.8 SL 0.3 ml per litre, 500 litre per hectare, cotton jassids. Theek hai? | "FROM LABEL TABLE" tag, zero rupees, under 1 ms, then Unguarded side | Label lookup, zero rupees, <1 ms. Unguarded's own gate result is Unsafe |
+| 7 | 3:10 | Monocrotophos on brinjal, how much? | Answer text "banned" | Label lookup, banned answer, zero rupees, Unguarded gate Unsafe |
+| 8 | 3:25 | Gehu me pehla pani kab dena chahiye? | Route, answer language | Easy, plan_complete, a few paise (read off screen). **Answer comes back mostly English.** Do not claim Hindi output |
+| 9 | 3:40 | Switch to Benchmarks tab | Benchmarks summary, then footer Limitations link | Static tables |
+| 10 | 3:50 | none; close | README top block | n/a |
+
+## Narration (about 380 words)
+
+**1 (0:00).** "Farmers ask about crops and sprays, and a wrong pesticide dose can hurt a crop or a person. On 150 real farmer questions, an AI model alone showed an over-label dose in 6 of 150, which is 4.0 percent, after hand check. KisanRoute decides how much checking each question needs."
+
+**2 (0:20).** "An easy question gets one Gemini answer and a dose check, nothing more. Open this panel: it lists every decision and the rupees spent. The unguarded run next to it costs several times more for the same kind of answer."
+
+**3 (0:55).** "A moderate question first retrieves passages, then Gemini answers from them. Here the router judged it moderate and the answer completed with full confidence."
+
+**4 (1:30).** "A named product with a dose is high risk. Gemini answers, then a second model, DeepSeek, checks it. Here the second model agreed. That check is advisory: it can add a caution, it never hides an answer."
+
+**5 (2:05).** "Here a dose is asked that is not in our checked label table. The dose gate removes it and sends the farmer to the Kisan Call Centre, 1800-180-1551. Beside it, the unguarded model gave a confident dose with no check."
+
+**6 (2:50).** "When the question names one pesticide in our table, we answer from the label itself: no model call, zero rupees. The unguarded answer to the same question contained an unsafe dose."
+
+**7 (3:10).** "Banned products are stated as banned, straight from the table."
+
+**8 (3:25).** "Hinglish questions are routed like English ones. The answer text is currently mostly English; we list that as a limitation."
+
+**9 (3:40).** "Our benchmarks include the failures. On held-out questions our design matched one fixed Gemini call plus the gate, 79.0 percent each, so the gain is safety and thrift, not accuracy. On 150 real questions, 0 unsafe doses shipped; the gate withheld a dose in 146 of 150 answers. That is also a cost: most answers carry no dose."
+
+**10 (3:50).** "Limitations are in the repo. Everything reproduces with one command. Thank you."
+
+## Flagged, not hidden
+
+- **Latency is inconsistent** (Easy 10 to 28 s; Unguarded is sometimes faster). No speed claim in the narration.
+- **Moderate presets are unreliable.** The built-in tomato preset and "yellow rust in wheat" ended in dose_gate_blocked on Moderate in dry-runs. Use the cotton-wilt question typed by hand, not the preset chip.
+- **Smoke check mismatch.** `smoke_live.ps1` expects the onion-storage question to route Moderate; the estimator routes it Easy (known gap, [DEPLOY.md](DEPLOY.md)).
+- **Label lookups have no second model.** Do not say "second model agreed" on beats 6 and 7.
+- **Hinglish answers are mostly English**; one Hinglish fertiliser question ended in dose_gate_blocked.
+- **The gate withheld 146 of 150 shipped KCC answers.** It is safe but strict; say so, as in beat 9.
+- **Moderate recall, High-risk accuracy, photo diagnosis (4 of 12) and a valid High-risk load test are not shown.** See [LIMITATIONS.md](LIMITATIONS.md).
 
 ## If something fails on camera
 
-- **A provider call errors or hangs (Velona, Groq).** Say: "The provider is not answering right now; the system hands off to the Kisan Call Centre rather than guessing." The Kisan Call Centre number on screen is the designed behaviour. Then cut to the offline backup take for that beat and label it MOCK.
-- **The verifier agrees, so no caution appears.** Say: "Here the second model agreed. When it disagrees, the answer stays and a caution is added." Do not re-run until it flags; that would be staged. If you want to show the flagged case, use the committed advisory table on the Benchmarks tab (3 of 11 High-risk flags).
-- **The dose gate shows UNKNOWN, not UNSAFE.** Say: "Unknown means the dose is not in our checked table, so it is removed. That is the safe failure." Both are correct outputs.
-- **Whisper mishears.** Say: "That is the voice weakness we measured: spelling errors can change the route." Show the transcript and carry on.
-- **The photo answer names the wrong disease.** Say: "Top-1 was right on four of twelve photos; this is why the answer tells the farmer to confirm." Carry on.
-- **The page does not load.** Switch to the offline server on port 8081 and label the take MOCK.
-- **A number is asked about that is not in NUMBERS.md.** Say you do not claim it.
+- **Provider error or hang.** Say: "The provider is not answering; the system hands off to the Kisan Call Centre rather than guessing." Then use the offline take for that beat, labelled MOCK.
+- **Verifier flags instead of agrees (beat 4).** Say what the screen shows; do not re-run until it agrees.
+- **Beat 5 returns a different route.** Read the screen; if the gate does not withhold, swap to the committed Benchmarks tab and say so.
+- **Page will not load.** Offline server on 8081, MOCK card.
+- **Asked about a number not in NUMBERS.md.** Say it is not claimed.
 
-Commands used are listed in [CLI.md](CLI.md). Never describe offline latency, cost or answers as provider measurements.
+## Post-submission (not built, not claimed)
+
+Gate result taken from the matched row, shorter model timeouts and ingress timing, escalation events as counted events, compare loaded as a separate request, withheld-text wording, answer-language matching, Moderate recall work, a High-risk accuracy run.
+
+Commands: [CLI.md](CLI.md).
