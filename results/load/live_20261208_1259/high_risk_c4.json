@@ -1,0 +1,302 @@
+{
+ "question": "high_risk",
+ "n": 40,
+ "concurrency": 4,
+ "status": {
+  "200": 38,
+  "504": 2
+ },
+ "wall_s": 172.038,
+ "req_per_s": 0.23,
+ "p50_ms_200": 5924.913749993721,
+ "p95_ms_200": 48731.11496999699,
+ "p99_ms_200": 54572.2103709972,
+ "stop_kinds": {
+  "dose_gate_blocked": 38
+ },
+ "spend_inr_reported": 2.2692,
+ "requests": [
+  {
+   "code": 200,
+   "ms": 6035.2,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0598,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 7478.2,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0564,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 7803.1,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0598,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 9463.9,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0586,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 4072.9,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0646,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 3816.2,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0602,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 4627.0,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0575,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 5953.1,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0564,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 3005.6,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0584,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 25447.1,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0616,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 3549.6,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0664,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 18958.8,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0636,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 4585.6,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0559,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 4038.5,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.064,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 7586.8,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0586,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 5896.7,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0573,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 3492.5,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.057,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 24947.6,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0531,
+   "calls": 1
+  },
+  {
+   "code": 504,
+   "ms": 60042.3,
+   "stop_kind": null,
+   "inr": 0.0,
+   "calls": 0
+  },
+  {
+   "code": 200,
+   "ms": 3209.5,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0545,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 4838.4,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0614,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 54415.3,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0589,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 8715.8,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0636,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 5584.2,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0623,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 19413.1,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0578,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 4813.5,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0585,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 8834.4,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0622,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 18172.9,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0653,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 17397.6,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0509,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 4323.5,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0598,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 4102.4,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0587,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 23948.9,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0606,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 3896.4,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0613,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 3790.8,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0642,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 21977.7,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0598,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 4431.2,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0641,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 3263.6,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0575,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 47728.0,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0584,
+   "calls": 1
+  },
+  {
+   "code": 504,
+   "ms": 60020.7,
+   "stop_kind": null,
+   "inr": 0.0,
+   "calls": 0
+  },
+  {
+   "code": 200,
+   "ms": 54664.4,
+   "stop_kind": "dose_gate_blocked",
+   "inr": 0.0601,
+   "calls": 1
+  }
+ ],
+ "mean_inr_per_request": 0.0567,
+ "INVALID": "2 of 40 requests were not a 200 with a model call, INR above 0 and a model-sized latency of 300 ms or more (stop kinds {'dose_gate_blocked': 38}); this is not a live measurement"
+}
