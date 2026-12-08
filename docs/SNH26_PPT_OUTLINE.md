@@ -1,6 +1,6 @@
 # SNH'26 PPT outline: KisanRoute (AI track, SNH-AI-02 NeuroRoute)
 
-Follows the slide order in [SNH26_PPT_FORMAT.md](SNH26_PPT_FORMAT.md). Every number on a slide must come from a committed file. No held-out run of the current design was made; slides say so.
+Follows the slide order in [SNH26_PPT_FORMAT.md](SNH26_PPT_FORMAT.md). Every number on a slide must come from a committed file. One partial held-out run exists (D52, Easy and Moderate); slides say what it shows and what it does not.
 
 ## 01 Basic info
 - Full name: `<FULL_NAME>`
@@ -36,7 +36,8 @@ Follows the slide order in [SNH26_PPT_FORMAT.md](SNH26_PPT_FORMAT.md). Every num
 Token use and latency per route: not measured for the current design.
 
 ## 05 Impact and demo summary
-- Current design: not run on a held-out split. Dev-check, 90 paired questions: fixed Gemini + gate 81.1%, full pipeline 78.9%, router 76.7%, intervals overlap; router 62% cheaper on Easy and 41% cheaper on Moderate than the full pipeline, dearer on High risk; 0.0% unsafe doses with the gate against 5.6% without; verifier AUC 0.72 (High risk, n = 30). Live design run end to end on the same 90 rows: 84.4% accuracy, 0.0% unsafe doses, ₹0.0720 per question (D51 expectation NOT met; see RESULTS.md). Stated as a failed check ([RESULTS.md](RESULTS.md)).
+- Held-out (D52, 200 fresh questions, Easy and Moderate): shipped design 79.0%, fixed Gemini + gate 79.0%, paired p = 1.000; Easy 83.0% vs 80.0%, Moderate 75.0% vs 78.0% (outside the pre-registered band); 0.0% unsafe doses in both; ₹0.0546 vs ₹0.0569 a question. Edge cases live on the final build: 49 of 49. High risk has no held-out accuracy run.
+- Dev-check, 90 paired questions: fixed Gemini + gate 81.1%, full pipeline 78.9%, router 76.7%, intervals overlap; router 62% cheaper on Easy and 41% cheaper on Moderate than the full pipeline, dearer on High risk; 0.0% unsafe doses with the gate against 5.6% without; verifier AUC 0.72 (High risk, n = 30). Live design run end to end on the same 90 rows: 84.4% accuracy, 0.0% unsafe doses, ₹0.0720 per question (D51 expectation NOT met; see RESULTS.md). Stated as a failed check ([RESULTS.md](RESULTS.md)).
 - Earlier design, stated plainly (test_v5, n = 183): the router answered 41.5% correctly against 82.0% for fixed T3, with 0.0% unsafe-dose leakage against 7.7%. Fixed T3 with the dose gate also leaks 0.0% at 76.0%. Source: [RESULTS.md](RESULTS.md).
 - Dose gate on 48 scripted KCC-style cases: 0 unsafe doses shown under the routed policies, 31 by ungated fixed T3 (`results/kcc_safety_eval.md`).
 - Demo flow: (1) easy question → one Gemini call; (2) moderate question → retrieval, then answer; (3) dose question without a product name → verify (advisory), gate UNKNOWN → KCC number; (4) "imidacloprid on cotton" → label table, no model call; (5) Hindi voice note; (6) leaf photo.

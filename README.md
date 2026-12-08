@@ -30,11 +30,23 @@ SpectoV National Hackathon SNH'26, AI track, problem **SNH-AI-02 NeuroRoute** (R
 | At least 3 components or models | Done: Gemini, DeepSeek, Whisper, BM25, dose gate, label lookup | [THIRD_PARTY.md](docs/THIRD_PARTY.md) |
 | Dynamic routing, confidence estimation | Done: rule estimator; verifier AUC 0.72 on High risk (n = 30, wide interval) | `results/dev_v6/report.md` |
 | Cost and latency tracking | Done: tokens, ms and ₹ per node; latency is seconds, not the PS example milliseconds | [RESULTS.md](docs/RESULTS.md) |
-| Measurable improvement over a fixed pipeline | **Partial, dev only.** Safety and cost gains, no accuracy gain (below) | [RESULTS.md](docs/RESULTS.md), [NUMBERS.md](docs/NUMBERS.md) |
+| Measurable improvement over a fixed pipeline | **Partial.** Safety and cost gains on dev; on fresh held-out questions accuracy ties a fixed Gemini + gate (79.0% vs 79.0%, below) | [RESULTS.md](docs/RESULTS.md), [NUMBERS.md](docs/NUMBERS.md) |
 
 Full map to code and tests: [REQUIREMENTS.md](docs/REQUIREMENTS.md).
 
-## Measured (dev split, n = 90, no held-out run)
+## Held-out (fresh questions, D52, Easy and Moderate only)
+
+Expectation written before the run; 200 fresh BhashaBench-Krishi questions, both arms on every question. Source: `results/test_v6_partial/report.md`.
+
+| Route | Shipped design | Fixed Gemini + gate | Pre-registered: within 3 points? |
+|---|--:|--:|---|
+| Easy (n = 100) | 83.0% | 80.0% | yes |
+| Moderate (n = 100) | 75.0% | 78.0% | **no** (−3.0) |
+| All (n = 200) | 79.0% | 79.0% | yes; paired p = 1.000 |
+
+Unsafe doses 0.0% in both arms; mean ₹0.0546 vs ₹0.0569 a question. No accuracy gain from routing on fresh data. High risk has no held-out run of this kind.
+
+## Measured on dev (n = 90)
 
 | Way of answering | Accuracy | Unsafe doses | Mean ₹/q | p95 ms |
 |---|--:|--:|--:|--:|
@@ -49,19 +61,18 @@ The lean pathway costs 58% less and has 69% lower p95 latency than the full pipe
 **Edge tests** (details in [RESULTS.md](docs/RESULTS.md), gaps in [LIMITATIONS.md](docs/LIMITATIONS.md)):
 - Estimator recall on dose and chemical questions: 93.8% before D54 (8 of 40 authored variants missed, the cues were then added after seeing those misses); on 20 fresh variants written and frozen before the run, 15 of 15 dose questions routed High risk (`results/estimator_eval_fresh.md`, synthetic).
 - Moderate is almost never chosen: 0 of 14 hand-labelled Moderate questions were routed Moderate. Easy and Moderate both use Gemini + gate, so the effect is on cost and retrieval, not safety.
-- 43 edge cases live (first run, 8 Dec): 34 passed, 9 failed (`results/edge_live`); each failure was a code fix or a corrected expectation, listed in [RESULTS.md](docs/RESULTS.md). Rerun on the fixed build with 49 cases is pending; no key: 49 of 49 hold, including 8 emergency cases refused with no model call (`results/edge_nokey`).
+- Edge cases live on the final build: 49 of 49 passed, including 8 emergency cases stopped with no model call (`results/edge_live2`). The first live run (43 cases) had 9 failures; each was a code fix or a corrected expectation, listed in [RESULTS.md](docs/RESULTS.md).
 - Load test: offline mock on one machine, plus one small live run (40 Easy questions, 4 at a time); beyond 4 in flight the server answers 503 at once ([LOAD_TEST.md](docs/LOAD_TEST.md)).
-- Budget and failure injection: three cases pass without a key (`results/injection`).
+- Budget and failure injection: cap hit, bad key and bad URL each end in a typed stop with the KCC number (`results/injection`).
 
 Farmer input: 4 farmers talked to, informal (one recorded call, three summary notes), Bihar only, not a study; none has used KisanRoute ([FARMER_NOTES.md](docs/FARMER_NOTES.md)).
-- Partial held-out run (Easy and Moderate only, D52): see [RESULTS.md](docs/RESULTS.md); High risk has no held-out run.
 
 
 ## Three honest negatives
 
 1. **The router did not beat a single model.** G1 FAIL (full pipeline 78.9% vs Gemini + gate 81.1%) and G2 FAIL (router 76.7% at ₹0.1239). Only G3 passed (0 unsafe doses).
 2. **Photo diagnosis is weak:** top-1 disease match on 4 of 12 photos; healthy leaves recognised 0 of 2 (n = 12, [MEDIA_EVAL.md](docs/MEDIA_EVAL.md)).
-3. **No held-out run of the live design.** Everything above is dev data; the advisory verifier flagged 3 of 4 wrong High-risk answers, but only 3 of 11 flags were wrong answers (27% precision), and the policy was chosen after seeing the verdicts.
+3. **Routing did not raise accuracy on fresh questions** (79.0% vs 79.0%, Moderate outside its pre-registered band), and High risk has no held-out accuracy run. On dev the advisory verifier flagged 3 of 4 wrong High-risk answers, but only 3 of 11 flags were wrong answers (27% precision), and the policy was chosen after seeing the verdicts.
 
 ## Quick start
 
