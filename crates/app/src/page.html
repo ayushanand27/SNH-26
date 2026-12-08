@@ -342,6 +342,58 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
   }
+
+  /* ---- simplified product layout (8 Dec): one accent, narrow column, drawer ---- */
+  body { font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans Devanagari", "Nirmala UI", Roboto, sans-serif; }
+  .shell { width: min(100% - 2rem, 47.5rem); }
+  .bar-in { max-width: 47.5rem; }
+  .hero2 { margin: 2.25rem 0 1.25rem; }
+  .hero2 h1 { margin: 0; color: var(--ink); font-size: clamp(1.5rem, 4.6vw, 2.125rem); line-height: 1.2; font-weight: 750; letter-spacing: -.01em; }
+  .workbench { margin-top: 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
+  .dock textarea { min-height: 6.5rem; font-size: 1.0625rem; }
+  .presets { flex-wrap: nowrap; overflow-x: auto; padding-bottom: .375rem; scrollbar-width: thin; }
+  .preset { flex: 0 0 auto; white-space: nowrap; }
+  .watch { margin: .5rem .25rem 0; font-size: .8125rem; }
+  .answer-card { margin-top: 1.25rem; padding: 1.25rem; }
+  .big-answer { color: var(--ink); font-size: 1.1875rem; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .badges { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; padding-top: .875rem; border-top: 1px solid var(--line); }
+  .badge { display: inline-flex; flex-direction: column; min-width: 5.25rem; padding: .375rem .625rem; border: 1px solid var(--line); border-radius: .625rem; background: var(--paper); }
+  .badge small { color: var(--muted); font-size: .6875rem; letter-spacing: .03em; text-transform: uppercase; }
+  .badge b { color: var(--ink); font-size: .9375rem; font-variant-numeric: tabular-nums; }
+  .badge.b-ok b { color: var(--ok); } .badge.b-bad b { color: var(--bad); } .badge.b-warn b { color: var(--warn); }
+  .badge.t-easy b, .badge.t-moderate b, .badge.t-high_risk b { color: var(--forest-dark); }
+  .decided { margin-top: .75rem; padding: 0; }
+  .decided > summary { cursor: pointer; padding: .875rem 1.25rem; color: var(--ink); font-weight: 700; }
+  .decided[open] > summary { border-bottom: 1px solid var(--line); }
+  .decided .split { display: grid; grid-template-columns: minmax(0,1fr); gap: 1rem; }
+  .settings-btn, #settingsBtn { cursor: pointer; }
+  .scrim { position: fixed; inset: 0; z-index: 40; background: rgba(34,30,23,.4); }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 41; width: min(92vw, 26rem); overflow-y: auto; padding: 1rem 1.125rem 2rem; background: var(--paper); border-left: 1px solid var(--line); box-shadow: -12px 0 32px rgba(34,30,23,.18); }
+  .drawer[hidden], .scrim[hidden] { display: none; }
+  .drawer-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: .75rem; }
+  .drawer-head h2 { margin: 0; font-size: 1.125rem; }
+  .drawer-sec { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+  .drawer-sec h3 { margin: 0 0 .5rem; color: var(--muted); font-size: .75rem; letter-spacing: .04em; text-transform: uppercase; }
+  .drawer .tele { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .5rem; }
+  .drawer .session { margin-top: 0; }
+  .drawer .session-title { display: none; }
+  .drawer .caps-line { margin: .5rem 0 0; padding: 0; max-width: none; }
+  footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .8125rem; text-align: center; }
+  .foot-links { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem 1rem; }
+  .foot-links a, .linkbtn { color: var(--forest-dark); background: none; border: 0; padding: .25rem 0; font: inherit; text-decoration: underline; cursor: pointer; }
+  .foot-note { margin: .75rem 0 0; }
+  footer .why-panel { margin: 1rem 0; text-align: left; }
+  .btn.primary { background: var(--forest); color: #fff; border-color: var(--forest-dark); box-shadow: none; }
+  .btn.primary:hover:not(:disabled) { background: var(--forest-dark); }
+  .btn.primary kbd { border-color: rgba(255,255,255,.5); }
+  @media (max-width: 40rem) {
+    .shell { width: min(100% - 1.25rem, 47.5rem); }
+    .hero2 { margin: 1.25rem 0 .875rem; }
+    .dockbar { gap: .5rem; padding: .625rem .75rem; }
+    .dockbar .primary { flex: 1 1 100%; margin-left: 0; justify-content: center; }
+    .big-answer { font-size: 1.0625rem; }
+    .badge { min-width: 4.5rem; flex: 1 1 4.5rem; }
+  }
 </style>
 </head>
 <body>
@@ -352,18 +404,8 @@
       <span class="brand-tile" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 21V10"/><path d="M12 13c-4 0-7-3-7-8 4 0 7 3 7 8z"/><path d="M12 11c0-4 3-7 7-7 0 4-3 7-7 7z"/></svg></span>
       <span data-i18n="brand">KisanRoute</span>
     </div>
-    <span class="pill" id="mode" title="How this server answers" data-i18n-title="mode_help"><i aria-hidden="true"></i><span id="modeText" aria-live="polite" data-i18n="connecting">Connecting…</span></span>
-    <span class="pill" id="corpus" title="What retrieval searches"><span id="corpusText"></span></span>
-    <div class="seg policy-seg" role="group" aria-label="Policy" id="policySeg" data-i18n-aria-label="policy_label">
-      <button type="button" data-p="shipped" aria-pressed="true" title="The router picks the route for each question, with a dose safety check" data-i18n="standard_mode" data-i18n-title="standard_help">Auto-route</button>
-      <button type="button" data-p="calibrated" aria-pressed="false" title="Override: always adds a second-family opinion and abstains below a per-route threshold; costs about 4 times more" data-i18n="dual_check" data-i18n-title="dual_help">Force dual-check (override)</button>
-    </div>
     <div class="bar-spacer"></div>
-    <div class="size-group" role="group" aria-label="Text size" data-i18n-aria-label="text_size">
-      <button type="button" id="fsDown" aria-pressed="false" aria-label="Smaller text" data-i18n-aria-label="smaller_text">A-</button>
-      <button type="button" id="fsMid" aria-pressed="true" aria-label="Default text size" data-i18n-aria-label="default_text">A</button>
-      <button type="button" id="fsUp" aria-pressed="false" aria-label="Larger text" data-i18n-aria-label="larger_text">A+</button>
-    </div>
+    <button class="pill" type="button" id="settingsBtn" aria-haspopup="dialog" aria-controls="drawer" aria-expanded="false" data-i18n="settings">Settings &amp; stats</button>
     <button class="pill lang-btn" type="button" id="langBtn" aria-label="Switch language" title="Switch between English and Hindi" data-i18n-aria-label="switch_language" data-i18n-title="language_help">
       <span data-i18n="lang_toggle">English / हिन्दी</span><span class="caret" aria-hidden="true"></span>
     </button>
@@ -375,59 +417,31 @@
     <button type="button" class="btn" id="clearToken" data-i18n="forget">Forget</button>
   </div>
 </header>
-<div class="caps-line" id="capsLine" aria-live="polite"></div>
-<main class="shell" id="main">
-  <section class="hero" aria-labelledby="heroTitle">
-    <div class="hero-copy">
-      <div class="eyebrow"><span data-i18n="hero_eyebrow">CIB&amp;RC MUP 30.09.2026 - ALL 44 ROWS HUMAN-VERIFIED -</span><span class="hero-cap" id="heroCap"></span></div>
-      <h1 id="heroTitle" data-i18n="hero_title">Check the spray dose before you spray</h1>
-      <p data-i18n="hero_copy">Ask a farm question and see how KisanRoute chooses a response. For pesticide doses, the label table is checked and unknown doses are withheld.</p>
-      <div class="hero-actions">
-        <button type="button" class="btn primary" id="heroAsk"><span data-i18n="ask_route">Ask KisanRoute →</span></button>
-        <button type="button" class="btn outline" id="heroWhy" data-i18n="see_how">See how it works</button>
-      </div>
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" hidden>
+  <div class="drawer-head"><h2 id="drawerTitle" data-i18n="settings">Settings &amp; stats</h2><button type="button" class="btn" id="drawerClose" data-i18n="close">Close</button></div>
+  <div class="drawer-sec"><h3 data-i18n="policy_label">Policy</h3>
+    <div class="seg policy-seg" role="group" aria-label="Policy" id="policySeg" data-i18n-aria-label="policy_label">
+      <button type="button" data-p="shipped" aria-pressed="true" title="The router picks the route for each question, with a dose safety check" data-i18n="standard_mode" data-i18n-title="standard_help">Auto-route</button>
+      <button type="button" data-p="calibrated" aria-pressed="false" title="Override: always adds a second-family opinion and abstains below a per-route threshold; costs about 4 times more" data-i18n="dual_check" data-i18n-title="dual_help">Force dual-check (override)</button>
     </div>
-  </section>
-  <nav class="tabs" role="tablist" aria-label="KisanRoute sections" data-i18n-aria-label="nav_sections">
-    <button type="button" role="tab" id="tabRun" aria-selected="true" aria-controls="viewRun" data-i18n="workbench">Workbench</button>
-    <button type="button" role="tab" id="tabBench" aria-selected="false" aria-controls="viewBench" data-i18n="benchmarks">Benchmarks &amp; Proofs</button>
-  </nav>
-  <section id="viewRun" role="tabpanel" aria-labelledby="tabRun">
-    <div class="workbench">
-      <span class="workbench-emblem" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 21V10"/><path d="M12 13c-4 0-7-3-7-8 4 0 7 3 7 8z"/><path d="M12 11c0-4 3-7 7-7 0 4-3 7-7 7z"/></svg></span>
-      <h2 class="workbench-heading" data-i18n="workbench">Workbench</h2>
-      <div class="dock">
-        <textarea id="q" aria-label="Question" placeholder="Ask a farm question, or pick a preset below" data-i18n-placeholder="question_placeholder" data-i18n-aria-label="question_label">How much imidacloprid 17.8% SL per hectare should I spray on cotton for jassids?</textarea>
-        <div class="dockbar">
-          <button type="button" class="btn" id="mic" disabled aria-label="Record a voice note" data-i18n-aria-label="record_voice">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="micText" data-i18n="voice">Voice</span><span class="st" id="micState" data-i18n="offline">off</span>
-          </button>
-          <button type="button" class="btn" id="photo" disabled aria-label="Upload a leaf photo" data-i18n-aria-label="upload_photo">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3.5"/></svg><span data-i18n="leaf_photo">Leaf photo</span><span class="st" id="photoState" data-i18n="offline">off</span>
-          </button>
-          <input type="file" id="photoFile" accept="image/jpeg,image/png,image/webp" hidden aria-label="Choose a leaf photo" data-i18n-aria-label="choose_photo">
+  </div>
+  <div class="drawer-sec"><h3 data-i18n="text_size">Text size</h3>
+    <div class="size-group" role="group" aria-label="Text size" data-i18n-aria-label="text_size">
+      <button type="button" id="fsDown" aria-pressed="false" aria-label="Smaller text" data-i18n-aria-label="smaller_text">A-</button>
+      <button type="button" id="fsMid" aria-pressed="true" aria-label="Default text size" data-i18n-aria-label="default_text">A</button>
+      <button type="button" id="fsUp" aria-pressed="false" aria-label="Larger text" data-i18n-aria-label="larger_text">A+</button>
+    </div>
+  </div>
+  <div class="drawer-sec"><h3 data-i18n="how_answers">How this server answers</h3>
+    <span class="pill" id="mode" title="How this server answers" data-i18n-title="mode_help"><i aria-hidden="true"></i><span id="modeText" aria-live="polite" data-i18n="connecting">Connecting…</span></span>
+    <span class="pill" id="corpus" title="What retrieval searches"><span id="corpusText"></span></span>
+    <div class="caps-line" id="capsLine" aria-live="polite"></div>
+  </div>
+  <div class="drawer-sec">
           <label class="toggle" title="Compare this answer with one unguarded call to a large model" data-i18n-title="compare_help"><input type="checkbox" id="cmp" checked><span data-i18n="compare_unguarded">Compare vs Unguarded AI</span></label>
-          <button type="button" class="btn primary" id="go" aria-label="Ask KisanRoute" data-i18n-aria-label="ask_route"><span data-i18n="ask_route">Ask KisanRoute →</span><kbd>Ctrl ↵</kbd></button>
-        </div>
-      </div>
-      <p class="helper" data-i18n="input_helper">You can type a question or choose a plain-language example.</p>
-        <div class="presets" id="presets" aria-label="Story presets" data-i18n-aria-label="presets"></div>
-      <div class="watch" id="watch" aria-live="polite"></div>
-    </div>
-    <div id="out" aria-live="polite" aria-atomic="false">
-      <div class="empty-steps" aria-label="How to get started" data-i18n-aria-label="getting_started">
-        <div class="step-card"><span class="step-num">1</span><span data-i18n="step_ask">Ask by text, voice or photo</span></div>
-        <div class="step-card"><span class="step-num">2</span><span data-i18n="step_route">We pick the cheapest safe route</span></div>
-        <div class="step-card"><span class="step-num">3</span><span data-i18n="step_dose">Every spray dose is checked against the label table</span></div>
-      </div>
-    </div>
-    <details class="panel audit-drawer tech-drawer" id="techDrawer">
-      <summary data-i18n="technical_drawer">Technical Audit &amp; Trace</summary>
-      <div class="pb muted" data-i18n="fixed_definition">The comparison uses one call to a large model, without retrieval, a second opinion or a dose check.</div>
-      <h3 data-i18n="needs_matrix">Needs matrix (this session)</h3><div class="tw" id="needs"><div class="empty" data-i18n="run_first">Run a question first.</div></div>
-      <div id="executionSteps"></div>
-      <h3 data-i18n="raw_trace">Raw JSON trace (last reply)</h3>      <pre class="json" id="raw" data-i18n="no_reply">No reply yet.</pre>
-    </details>
+  </div>
+  <div class="drawer-sec">
     <section class="session" aria-labelledby="sessionTitle">
     <h2 class="session-title" id="sessionTitle" data-i18n="session_meter">Session meter</h2>
     <div class="tele" aria-label="Session telemetry" data-i18n-aria-label="session_meter">
@@ -440,6 +454,39 @@
       <div class="tele-card"><span data-i18n="route_mix">Routes: simple / local / higher risk</span><b id="routeMix">0 / 0 / 0</b></div>
     </div>
   </section>
+  </div>
+</aside>
+<main class="shell" id="main">
+  <section class="hero2" aria-labelledby="heroTitle">
+    <h1 id="heroTitle" data-i18n="hero_title">Safe, low-cost farm advice: the right AI for each question</h1>
+  </section>
+  <section id="viewRun" role="tabpanel">
+    <div class="workbench">
+      <div class="dock">
+        <textarea id="q" aria-label="Question" placeholder="Ask a farm question, or pick a preset below" data-i18n-placeholder="question_placeholder" data-i18n-aria-label="question_label">How much imidacloprid 17.8% SL per hectare should I spray on cotton for jassids?</textarea>
+        <div class="dockbar">
+          <button type="button" class="btn" id="mic" disabled aria-label="Record a voice note" data-i18n-aria-label="record_voice">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="micText" data-i18n="voice">Voice</span><span class="st" id="micState" data-i18n="offline">off</span>
+          </button>
+          <button type="button" class="btn" id="photo" disabled aria-label="Upload a leaf photo" data-i18n-aria-label="upload_photo">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3.5"/></svg><span data-i18n="leaf_photo">Leaf photo</span><span class="st" id="photoState" data-i18n="offline">off</span>
+          </button>
+          <input type="file" id="photoFile" accept="image/jpeg,image/png,image/webp" hidden aria-label="Choose a leaf photo" data-i18n-aria-label="choose_photo">
+          <button type="button" class="btn primary" id="go" aria-label="Ask KisanRoute" data-i18n-aria-label="ask_route"><span data-i18n="ask_route">Ask KisanRoute →</span><kbd>Ctrl ↵</kbd></button>
+        </div>
+      </div>
+        <div class="presets" id="presets" aria-label="Story presets" data-i18n-aria-label="presets"></div>
+      <div class="watch" id="watch" aria-live="polite"></div>
+    </div>
+    <div id="out" aria-live="polite" aria-atomic="false">
+    </div>
+    <details class="panel audit-drawer tech-drawer" id="techDrawer">
+      <summary data-i18n="technical_drawer">Technical Audit &amp; Trace</summary>
+      <div class="pb muted" data-i18n="fixed_definition">The comparison uses one call to a large model, without retrieval, a second opinion or a dose check.</div>
+      <h3 data-i18n="needs_matrix">Needs matrix (this session)</h3><div class="tw" id="needs"><div class="empty" data-i18n="run_first">Run a question first.</div></div>
+      <div id="executionSteps"></div>
+      <h3 data-i18n="raw_trace">Raw JSON trace (last reply)</h3>      <pre class="json" id="raw" data-i18n="no_reply">No reply yet.</pre>
+    </details>
 </section>
   <section id="viewBench" role="tabpanel" aria-labelledby="tabBench" hidden>
     <div class="panel">
@@ -462,7 +509,15 @@
       <div class="tw" id="doseTable"></div>
     </div>
   </section>
-  <button type="button" class="why-link" id="whyBtn" aria-expanded="false" aria-controls="whyPanel" data-i18n="why_title">Why use KisanRoute?</button>
+</main>
+<footer>
+  <div class="foot-links">
+    <button type="button" class="linkbtn" id="tabBench" role="tab" aria-selected="false" aria-controls="viewBench" data-i18n="benchmarks">Benchmarks &amp; Proofs</button>
+    <button type="button" class="linkbtn" id="whyBtn" aria-expanded="false" aria-controls="whyPanel" data-i18n="about_link">About</button>
+    <a href="https://github.com/ayushanand27/SNH-26/blob/main/docs/LIMITATIONS.md" rel="noopener" data-i18n="limits_link">Limitations</a>
+    <a href="https://github.com/ayushanand27/SNH-26/blob/main/docs/NUMBERS.md" rel="noopener" data-i18n="sources_link">Sources</a>
+    <a href="https://github.com/ayushanand27/SNH-26" rel="noopener">GitHub</a>
+  </div>
   <section class="why-panel" id="whyPanel" hidden aria-labelledby="whyHeading">
     <h2 id="whyHeading" data-i18n="why_title">Why use KisanRoute?</h2>
     <p title="router" data-i18n="why_intro" data-i18n-title="router_tooltip">KisanRoute is a hackathon prototype that routes farm questions and checks pesticide doses against a label table. It explains what it checked, and when it cannot check a dose it withholds it.</p>
@@ -475,8 +530,8 @@
       <details><summary data-i18n="faq_advice_q">Is this official or a substitute for an agriculture officer?</summary><p data-i18n="faq_advice_a">No. This is a hackathon prototype, not an official government service and not a substitute for an agriculture officer. Follow the product label and ask a qualified local expert.</p></details>
     </div>
   </section>
-</main>
-<footer data-i18n="footer_note">Information only, not agronomy advice. Hackathon prototype, not an official government service.</footer>
+  <p class="foot-note" data-i18n="footer_note">Information only, not agronomy advice. Hackathon prototype, not an official government service.</p>
+</footer>
 <script src="/app.js"></script>
 </body>
 </html>

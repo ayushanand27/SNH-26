@@ -841,7 +841,10 @@ fn workbench_has_no_inline_handlers_html_injection_or_cdn() {
     ] {
         assert!(!lower.contains(attr), "{attr}");
     }
-    assert!(!lower.contains("http://") && !lower.contains("https://"));
+    // No external resource may load. The footer links to this repository's
+    // docs (plain anchors, nothing fetched); nothing else may be absolute.
+    let without_repo_links = lower.replace("https://github.com/ayushanand27/snh-26", "");
+    assert!(!without_repo_links.contains("http://") && !without_repo_links.contains("https://"));
     // The only absolute URL in the script is the SVG namespace (not fetched).
     let urls = js.matches("http").count();
     assert_eq!(urls, js.matches("http://www.w3.org/2000/svg").count());
