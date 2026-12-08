@@ -33,7 +33,15 @@ Follows the slide order in [SNH26_PPT_FORMAT.md](SNH26_PPT_FORMAT.md). Every num
 | Embedding / vector DB | None. BM25 in Rust, in memory |
 | Pipeline | Slide 03; the graph and trace are shown per question in the web page |
 
-Token use and latency per route: not measured for the current design.
+Token use and end-to-end latency, three recorded live runs on the current design (`results/sample_trace.json`, 7 Dec 2026; one run each, not an average, and the gateway was slow that day):
+
+| scenario | model tokens in / out | end-to-end | stop |
+|---|---|---|---|
+| Easy, English voice note (Whisper, then one Gemini answer) | 234 / 124 | 10.2 s | plan_complete |
+| Moderate, photo (Gemini reads the photo, BM25, Gemini answers) | 1,676 / 170 | 17.4 s | dose_gate_blocked |
+| High risk, voice note (retrieve, answer, DeepSeek check, gate) | 1,328 / 2,540 | 32.1 s | dose_gate_blocked |
+
+GPU: none. Per-run totals are the sums of the `tokens_in` / `tokens_out` fields in each trace's events.
 
 ## 05 Impact and demo summary
 - Held-out (D52, 200 fresh questions, Easy and Moderate): shipped design 79.0%, fixed Gemini + gate 79.0%, paired p = 1.000; Easy 83.0% vs 80.0%, Moderate 75.0% vs 78.0% (outside the pre-registered band); 0.0% unsafe doses in both; ₹0.0546 vs ₹0.0569 a question. Edge cases live on the final build: 49 of 49. High risk has no held-out accuracy run.
