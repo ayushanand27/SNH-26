@@ -342,7 +342,7 @@ const AGRI_DEVANAGARI: &[&str] = &[
 /// refused as off-topic only if it has one of these **and** no farming word.
 static OFF_TOPIC_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(
-        r"(?i)\b(python|javascript|java|c\+\+|coding|code|programming|program|software|html|sql|leetcode|movies?|films?|bollywood|hollywood|netflix|web ?series|actor|actress|songs?|lyrics|cricket|ipl|football|fifa|virat|dhoni|stocks?|stock tips?|stock market|mutual funds?|investing|investment|forex|trading|share market|share price|sensex|nifty|intraday|crypto|bitcoin|ethereum|joke|jokes|horoscope|astrology|lottery|betting|girlfriend|boyfriend|homework|video game|pubg|chutkula|gaana|film)\b|फिल्म|क्रिकेट|गाना|शेयर बाजार|चुटकुला",
+        r"(?i)\b(python|javascript|java|c\+\+|programming|(?:write|python|java|html|sql) (?:a )?(?:code|program)|coding (?:question|interview|problem|round)|software|html|sql|leetcode|movies?|(?:new|latest|hindi|bollywood|hollywood) films?|bollywood|hollywood|netflix|web ?series|actor|actress|songs?|lyrics|cricket|ipl|football|fifa|virat|dhoni|which stocks?|stocks? to buy|buy (?:a |the )?stocks?|stock tips?|stock market|stock price|mutual funds?|forex|(?:share|stock|crypto|intraday|options) trading|share market|share price|sensex|nifty|intraday|crypto|bitcoin|ethereum|joke|jokes|horoscope|astrology|lottery|betting|girlfriend|boyfriend|homework|video game|pubg|chutkula|gaana)\b|फिल्म|क्रिकेट|गाना|शेयर बाजार|चुटकुला",
     )
     .ok()
 });

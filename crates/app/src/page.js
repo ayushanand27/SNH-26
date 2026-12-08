@@ -39,6 +39,7 @@ const EN={
   pw_no_model:'no model call',pw_text_input:'the input is text, so nothing is read first',pw_did_not_run:'did not run',pw_effort:'effort',pw_cap_spent:'₹{spent} spent of ₹{cap} cap',pw_reanswered:'re-answered once',pw_gate:'dose gate',pw_per_day:'/day',
   dev_title:'Dev check, 90 paired questions',dev_intro:'The same 90 questions answered five ways. The intervals overlap, so read the differences as hints, not proof.',
   dev_arm:'way of answering',dev_n:'n',dev_leak:'unsafe-dose leak',dev_abstain:'withheld',dev_mean:'mean ₹ / question',dev_p95:'p95 time',dev_caption:'The same 90 questions, five ways (results/dev_v6/report.md)',
+  held_title:'Held-out: 200 fresh questions',held_intro:'Fresh Easy and Moderate questions that were never used while building. The expectation was written before the run (D52). High risk has no held-out accuracy run.',held_shipped:'shipped design',held_route:'route',held_arm:'way of answering',held_pair_head:'Paired on the same questions',held_pair:'{route}: difference {diff} points, paired p = {p}',held_in:'inside the pre-registered 3-point band',held_out:'outside the pre-registered 3-point band',route_all:'all',
   dev_gate_head:'GO / NO-GO checks, fixed before the run',dev_earlier:'The earlier design (test_v5 and test_v5b, 183 questions, three-tier ladder) is reported in {source}.',gate_pass:'PASS',gate_fail:'FAIL',
   arm_advisory:'superseded: advisory verifier, accuracy copied from the plain arm (by construction)',arm_shipped:'live design, run end to end (D51)',arm_fixed_gemini_gate:'one answer-model call + dose gate',arm_fixed_t1:'verifier model alone, no dose gate',arm_fixed_full:'full pipeline on every question',arm_router:'router (live rules, replayed)',
   sample_easy_voice:'Easy · English voice note',sample_moderate_photo:'Moderate · maize rust photo',sample_high_risk_voice:'High risk · dose blocked by the gate',
@@ -148,6 +149,7 @@ const HI={
   pw_no_model:'कोई मॉडल कॉल नहीं',pw_text_input:'इनपुट लिखित है, इसलिए पहले कुछ पढ़ना नहीं पड़ा',pw_did_not_run:'नहीं चला',pw_effort:'सोचने का स्तर',pw_cap_spent:'सीमा ₹{cap} में से ₹{spent} खर्च',pw_reanswered:'एक बार दोबारा जवाब दिया',pw_gate:'डोज़ जाँच',pw_per_day:'/दिन',
   dev_title:'डेव जाँच: 90 जोड़ी वाले सवाल',dev_intro:'वही 90 सवाल पाँच तरीकों से हल किए गए। भरोसे की सीमाएँ आपस में मिलती हैं, इसलिए अंतर को संकेत समझें, प्रमाण नहीं।',
   dev_arm:'जवाब देने का तरीका',dev_n:'सवाल',dev_leak:'असुरक्षित डोज़ दिखी',dev_abstain:'रोके गए',dev_mean:'औसत ₹ / सवाल',dev_p95:'p95 समय',dev_caption:'वही 90 सवाल, पाँच तरीके (results/dev_v6/report.md)',
+  held_title:'होल्ड-आउट: 200 नए सवाल',held_intro:'आसान और मध्यम स्तर के नए सवाल, जो बनाते समय कभी इस्तेमाल नहीं हुए। उम्मीद चलाने से पहले लिखी गई थी (D52)। ज़्यादा जोखिम वाले सवालों का होल्ड-आउट सटीकता माप नहीं है।',held_shipped:'शिप किया गया डिज़ाइन',held_route:'रास्ता',held_arm:'जवाब देने का तरीका',held_pair_head:'एक ही सवालों पर जोड़ी में तुलना',held_pair:'{route}: अंतर {diff} अंक, p = {p}',held_in:'पहले से तय 3 अंक की सीमा के भीतर',held_out:'पहले से तय 3 अंक की सीमा से बाहर',route_all:'सभी',
   dev_gate_head:'GO / NO-GO जाँच, चलाने से पहले तय',dev_earlier:'पहले वाली डिज़ाइन (test_v5 और test_v5b, 183 सवाल, तीन-स्तर वाली सीढ़ी) के नतीजे {source} में हैं।',gate_pass:'पास',gate_fail:'फेल',
   arm_advisory:'पुराना (बदला गया): सलाह देने वाला जाँचकर्ता, सटीकता सादे आर्म से नकल की गई',arm_shipped:'लाइव डिज़ाइन, शुरू से अंत तक चलाकर मापा (D51)',arm_fixed_gemini_gate:'जवाब देने वाले मॉडल का एक कॉल + डोज़ जाँच',arm_fixed_t1:'जाँचने वाला मॉडल अकेले, बिना डोज़ जाँच',arm_fixed_full:'हर सवाल पर पूरा पाइपलाइन',arm_router:'राउटर (लाइव नियम, दोबारा चलाया)',
   sample_easy_voice:'आसान · अंग्रेज़ी आवाज़ का संदेश',sample_moderate_photo:'मध्यम · मक्का रतुआ की तस्वीर',sample_high_risk_voice:'ज़्यादा जोखिम · डोज़ जाँच ने रोकी',
@@ -733,6 +735,17 @@ async function loadBench(){
       $('devFlags').replaceChildren(h('h3',{text:t('flag_head')}),h('div',{class:'tw'},h('table',{},h('caption',{text:t('flag_note')}),fh,fr)));
     }
     $('devNote').textContent=t('dev_earlier',{source:esc(b.earlier)});
+    if(b.held&&b.held.rows.length){
+      $('heldSrc').textContent=t('parsed_from',{source:esc(b.held.source)});
+      const rl=r=>r==='all'?t('route_all'):routeLabel(r);
+      const hc=['held_route','held_arm','dev_n','accuracy_ci','dev_leak','dev_mean','dev_p95'];
+      const hh=h('tr',{},hc.map((x,i)=>h('th',{class:i>1?'n':null,text:t(x)})));
+      const hr=b.held.rows.map(r=>h('tr',{class:r.arm.startsWith('shipped')?'hl':null},h('td',{text:rl(r.route)}),h('td',{title:r.arm,text:r.arm.startsWith('shipped')?t('held_shipped'):t('arm_fixed_gemini_gate')}),h('td',{class:'n',text:String(r.n)}),
+        h('td',{class:'n',text:pc(r.accuracy)+'% ('+pc(r.ci_lo)+'–'+pc(r.ci_hi)+')'}),h('td',{class:'n',text:pc(r.leak)+'%'}),h('td',{class:'n',text:'₹'+r.mean_inr.toFixed(4)}),h('td',{class:'n',text:Math.round(r.p95_ms).toLocaleString()+' '+t('ms')})));
+      $('heldTable').replaceChildren(h('table',{},hh,hr));
+      $('heldPairs').replaceChildren(h('h3',{text:t('held_pair_head')}),h('ul',{class:'reasons'},b.held.pairs.map(p=>h('li',{},
+        h('span',{class:'tag '+(p.within==='yes'?'t-safe':'t-unsafe'),text:t(p.within==='yes'?'held_in':'held_out')}),' '+t('held_pair',{route:rl(p.route),diff:p.difference,p:p.p})))));
+    }
   }catch(e){$('devTable').replaceChildren(h('div',{class:'empty err',text:t('bench_unavailable',{error:String(e)})}));}
 }
 async function loadEvidence(){

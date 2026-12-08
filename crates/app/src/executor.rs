@@ -1425,6 +1425,30 @@ async fn run_plan_from(
                         "verifier off ([verifier] mode = \"off\")".into(),
                     );
                 }
+                // D57: an advisory verdict cannot change an answer whose dose
+                // the gate is about to remove, so that second call is skipped.
+                // The gate node still runs and makes the decision.
+                NodeKind::Verify { .. }
+                    if single_tier
+                        && ctx.settings.verifier_mode() == VerifierMode::Advisory
+                        && ctx.gate.as_ref().is_some_and(|g| {
+                            g.check_with_question(
+                                &answer,
+                                Some(question),
+                                crop_in(question, g).as_deref(),
+                                &ctx.settings.helpline_text,
+                            )
+                            .verdict
+                            .blocks()
+                        }) =>
+                {
+                    t.push_tool(
+                        id,
+                        node.kind.label(),
+                        0.0,
+                        "verifier skipped: the dose gate will remove this dose (advisory verdict could not change it)".into(),
+                    );
+                }
                 NodeKind::Verify { tier } => {
                     let c = ctx
                         .call(

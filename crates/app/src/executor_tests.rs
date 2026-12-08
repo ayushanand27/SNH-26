@@ -1326,6 +1326,43 @@ async fn advisory_verifier_adds_no_caution_when_the_second_model_agrees() {
 }
 
 #[tokio::test]
+async fn advisory_verifier_is_skipped_when_the_gate_will_remove_the_dose() {
+    let (mut ctx, seen) = rejecting_live_ctx(false);
+    ctx.settings.verifier.mode = Some(kisanroute_core::VerifierMode::Advisory);
+    ctx.backend = Backend::with_mock(kisanroute_llm::mock::MockClient::new(
+        |_req: &kisanroute_llm::types::ChatRequest| kisanroute_llm::types::ChatResponse {
+            content: "Spray imidacloprid 17.8% SL at 0.5 ml per litre of water.".to_string(),
+            tokens_in: 100,
+            tokens_out: 50,
+            ms: 10.0,
+            tokens_reasoning: None,
+            cached: false,
+        },
+    ));
+    let t = run(
+        &ctx,
+        "Which spray for jassids on my cotton and how much per litre?",
+    )
+    .await
+    .unwrap();
+    assert_eq!(t.stop_kind, StopKind::DoseGateBlocked, "{}", t.stop_reason);
+    assert!(t.answer.contains("1800-180-1551"), "{}", t.answer);
+    assert!(!t.answer.contains("0.5 ml"), "{}", t.answer);
+    assert!(
+        t.events
+            .iter()
+            .any(|e| e.note.starts_with("verifier skipped")),
+        "{:?}",
+        t.events.iter().map(|e| &e.note).collect::<Vec<_>>()
+    );
+    let judged = seen.lock().unwrap().len();
+    assert_eq!(
+        t.calls, 1,
+        "only the answer call; {judged} requests seen by the old mock"
+    );
+}
+
+#[tokio::test]
 async fn verifier_off_makes_no_verifier_call() {
     let (mut ctx, seen) = rejecting_live_ctx(false);
     ctx.settings.verifier.mode = Some(kisanroute_core::VerifierMode::Off);

@@ -435,6 +435,22 @@ fn unreadable_banned_list_fails_closed() {
 }
 
 #[test]
+fn exam_questions_with_ambiguous_words_are_not_refused() {
+    // Three held-out MCQs (D52) were refused on a bare word: "investment"
+    // (farm accounting), "coding strand" (molecular biology), "training
+    // program" (extension education). Only phrases now refuse (D57).
+    for q in [
+        "Statement I: The rate of return on investment ratio gives the net return on capital for every rupee of average capital invested.",
+        "Conventionally the -10 (5' TATAAT) and -35 (5' TTGACA) regions are denoted in 1. On the same strand which is used a template strand of DNA 2. On the same strand which is used a coding strand of DNA",
+        "Which of the following statement(s) about the purposes of training is(are) true (A) Purpose of training is to increase the knowledge of workers (D) Bringing about a change in trainee attitude can be one of the purposes of a training program",
+        "How thick should the plastic film be for mulching?",
+        "What is the trading margin for onion at the mandi?",
+    ] {
+        assert_ne!(reason(q), Some(RefuseReason::OffTopic), "{q}");
+    }
+}
+
+#[test]
 fn stock_and_investment_questions_are_off_topic() {
     for q in [
         "Which stock should I buy tomorrow?",

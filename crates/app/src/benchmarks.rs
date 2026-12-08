@@ -23,6 +23,10 @@ use crate::executor::Ctx;
 const DEV_REPORT: &str = include_str!("../../../results/dev_v6/report.md");
 /// The end-to-end run of the shipped design (D51); header only until it is run.
 const DEV_V7_REPORT: &str = include_str!("../../../results/dev_v7/report.md");
+/// The partial held-out run (D52): fresh Easy and Moderate questions.
+const HELD_REPORT: &str = include_str!("../../../results/test_v6_partial/report.md");
+/// Repository path of [`HELD_REPORT`].
+const HELD_SOURCE: &str = "results/test_v6_partial/report.md";
 /// Repository path of [`DEV_REPORT`], shown as the table's source.
 const DEV_SOURCE: &str = "results/dev_v6/report.md";
 /// Where the earlier design's numbers are, shown as one line under the table.
@@ -89,6 +93,100 @@ pub struct FlagRow {
     pub p95_ms: f64,
 }
 
+/// One row of the held-out table (D52): a route and an arm.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct HeldRow {
+    /// `easy`, `moderate` or `all`.
+    pub route: String,
+    /// `shipped design` or `fixed Gemini + gate (no retrieval)`.
+    pub arm: String,
+    /// Questions.
+    pub n: u32,
+    /// Accuracy, percent.
+    pub accuracy: f64,
+    /// 95% CI low, percent.
+    pub ci_lo: f64,
+    /// 95% CI high, percent.
+    pub ci_hi: f64,
+    /// Answers that showed an unsafe dose, percent.
+    pub leak: f64,
+    /// Mean rupees per question.
+    pub mean_inr: f64,
+    /// 95th-percentile latency, ms.
+    pub p95_ms: f64,
+}
+
+/// One paired line of the held-out report.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct HeldPair {
+    /// `easy`, `moderate` or `all`.
+    pub route: String,
+    /// Exact McNemar p, as written.
+    pub p: String,
+    /// Difference in points, as written (`+3.0`).
+    pub difference: String,
+    /// `yes` or `NO`: inside the pre-registered 3-point band.
+    pub within: String,
+}
+
+/// The held-out section of the tab.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Held {
+    /// Where the numbers come from.
+    pub source: &'static str,
+    /// Route x arm rows.
+    pub rows: Vec<HeldRow>,
+    /// Paired comparison per route.
+    pub pairs: Vec<HeldPair>,
+}
+
+/// Parse the held-out report's two tables.
+pub fn parse_held(md: &str) -> Held {
+    let rows = md
+        .lines()
+        .filter_map(|l| {
+            let c = cells(l)?;
+            let [route, arm, n, acc, _abstain, leak, mean, _p50, p95] = c.as_slice() else {
+                return None;
+            };
+            let (accuracy, ci_lo, ci_hi) = acc_ci(acc)?;
+            Some(HeldRow {
+                route: (*route).to_string(),
+                arm: (*arm).to_string(),
+                n: n.parse().ok()?,
+                accuracy,
+                ci_lo,
+                ci_hi,
+                leak: acc_ci(leak)?.0,
+                mean_inr: num(mean)?,
+                p95_ms: num(p95)?,
+            })
+        })
+        .collect();
+    let pairs = md
+        .lines()
+        .filter_map(|l| {
+            let c = cells(l)?;
+            let [route, n, _b, _c, p, diff, within] = c.as_slice() else {
+                return None;
+            };
+            n.parse::<u32>().ok()?;
+            num(p)?;
+            Some(HeldPair {
+                route: (*route).to_string(),
+                p: (*p).to_string(),
+                difference: (*diff).to_string(),
+                within: (*within).to_string(),
+            })
+        })
+        .collect();
+    Held {
+        source: HELD_SOURCE,
+        rows,
+        pairs,
+    }
+}
+
 /// Everything the Benchmarks tab shows.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Benchmarks {
@@ -104,6 +202,8 @@ pub struct Benchmarks {
     pub flags: Vec<FlagRow>,
     /// Where the earlier design (test_v5, test_v5b) is reported.
     pub earlier: &'static str,
+    /// The partial held-out run (D52).
+    pub held: Held,
 }
 
 /// `61.1%` or `61.1` → 61.1.
@@ -237,6 +337,7 @@ pub fn parse(md: &str) -> Benchmarks {
         gates,
         flags,
         earlier: EARLIER_SOURCE,
+        held: parse_held(HELD_REPORT),
     }
 }
 
@@ -339,6 +440,23 @@ mod tests {
             .iter()
             .find(|a| a.name == name)
             .unwrap_or_else(|| panic!("no arm {name}"))
+    }
+
+    #[test]
+    fn committed_held_out_numbers_are_parsed_not_typed() {
+        let h = parse_held(HELD_REPORT);
+        assert_eq!(h.rows.len(), 6, "{:?}", h.rows);
+        let all: Vec<&HeldRow> = h.rows.iter().filter(|r| r.route == "all").collect();
+        assert_eq!(all.len(), 2);
+        assert!(
+            all.iter()
+                .all(|r| (r.accuracy - 79.0).abs() < 1e-9 && r.n == 200)
+        );
+        assert!(h.rows.iter().all(|r| r.leak == 0.0));
+        assert_eq!(h.pairs.len(), 3);
+        let m = h.pairs.iter().find(|p| p.route == "moderate").unwrap();
+        assert_eq!(m.within, "NO");
+        assert_eq!(m.difference, "-3.0");
     }
 
     #[test]

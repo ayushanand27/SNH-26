@@ -438,6 +438,12 @@
   </section>
   <section id="viewBench" role="tabpanel" aria-labelledby="tabBench" hidden>
     <div class="panel">
+      <div class="ph"><h2 data-i18n="held_title">Held-out: 200 fresh questions</h2><span class="sub" id="heldSrc"></span></div>
+      <div class="pb muted" data-i18n="held_intro">Fresh Easy and Moderate questions that were never used while building. The expectation was written before the run (D52). High risk has no held-out accuracy run.</div>
+      <div class="tw" id="heldTable"><div class="empty" data-i18n="loading">Loading…</div></div>
+      <div class="pb" id="heldPairs"></div>
+    </div>
+    <div class="panel" style="margin-top:1rem">
       <div class="ph"><h2 data-i18n="dev_title">Dev check, 90 paired questions</h2><span class="sub" id="benchSrc"></span></div>
       <div class="pb muted" data-i18n="dev_intro">The same 90 questions answered five ways. The intervals overlap, so read the differences as hints, not proof.</div>
       <div class="tw" id="devTable"><div class="empty" data-i18n="loading">Loading…</div></div>
