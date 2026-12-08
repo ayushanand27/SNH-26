@@ -15,6 +15,7 @@ fn main() {
     let off = Cutoffs::default();
     let on = Cutoffs {
         fuzzy_devanagari: true,
+        latin_dose_cues: false,
         ..off
     };
     let mut voice = Vec::new();

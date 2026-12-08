@@ -258,6 +258,7 @@ fn config_cutoffs_move_the_route_and_its_reason() {
 fn fuzzy() -> Cutoffs {
     Cutoffs {
         fuzzy_devanagari: true,
+        latin_dose_cues: false,
         ..Cutoffs::default()
     }
 }

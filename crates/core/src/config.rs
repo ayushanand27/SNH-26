@@ -388,6 +388,10 @@ pub struct EstimatorCfg {
     /// `config.live.toml`, so every frozen run routes as it did.
     #[serde(default)]
     pub fuzzy_devanagari: bool,
+    /// D54: Latin-script dose cues and fuzzy pesticide names. `false`
+    /// everywhere except `config.live.toml`.
+    #[serde(default)]
+    pub latin_dose_cues: bool,
 }
 
 fn default_easy_below() -> u32 {
@@ -404,6 +408,7 @@ impl Default for EstimatorCfg {
             easy_below_points: default_easy_below(),
             high_risk_at_points: default_high_risk_at(),
             fuzzy_devanagari: false,
+            latin_dose_cues: false,
         }
     }
 }
@@ -415,6 +420,7 @@ impl EstimatorCfg {
             easy_below_points: self.easy_below_points,
             high_risk_at_points: self.high_risk_at_points,
             fuzzy_devanagari: self.fuzzy_devanagari,
+            latin_dose_cues: self.latin_dose_cues,
         }
     }
 }

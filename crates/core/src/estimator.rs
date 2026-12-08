@@ -377,6 +377,11 @@ pub struct Cutoffs {
     /// [`fold_devanagari`]). Off in `config.toml` and every frozen config,
     /// so their routes are byte-identical to the frozen runs.
     pub fuzzy_devanagari: bool,
+    /// D54: also treat Latin-script dose cues ("kitna dalna per bigha", "ek
+    /// tanki", "gram per litre") and misspelt pesticide names (sound-folded,
+    /// at most one or two edits, also across split words) as dose or
+    /// chemical words. Off in `config.toml` and every frozen config.
+    pub latin_dose_cues: bool,
 }
 
 impl Default for Cutoffs {
@@ -385,6 +390,7 @@ impl Default for Cutoffs {
             easy_below_points: EASY_BELOW_POINTS,
             high_risk_at_points: HIGH_RISK_AT_POINTS,
             fuzzy_devanagari: false,
+            latin_dose_cues: false,
         }
     }
 }
@@ -489,6 +495,11 @@ pub fn estimate_with(question: &str, cut: Cutoffs) -> Estimate {
     }
     if let Some(amount) = find_amount(&tokens) {
         push_unique(&mut dose_hits, &amount);
+    }
+    if cut.latin_dose_cues {
+        for hit in latin_dose_hits(&tokens) {
+            push_unique(&mut dose_hits, &hit);
+        }
     }
     for (said, chemical) in &aliased.hits {
         if said.to_lowercase() == *chemical {
@@ -696,3 +707,124 @@ fn find_amount(tokens: &[String]) -> Option<String> {
 #[cfg(test)]
 #[path = "estimator_tests.rs"]
 mod tests;
+
+// ---------------------------------------------------------------------------
+// D54: Latin-script dose cues and fuzzy pesticide names
+// ---------------------------------------------------------------------------
+
+/// "How much" words in romanised Hindi and English.
+const QTY_WORDS: &[&str] = &[
+    "kitna", "kitni", "kitne", "kitana", "kitani", "kitane", "kitnaa", "quantity", "matra",
+    "maatra", "dosage", "dose",
+];
+/// Prefixes of "put in", "sprinkle", "mix", "apply".
+const ACT_PREFIXES: &[&str] = &[
+    "dal", "daal", "chhidk", "chidk", "chhidak", "chidak", "chhirk", "chirk", "mix", "mila",
+    "lagan", "apply", "spray",
+];
+/// Words for a land area, a spray tank or a volume.
+const UNIT_PREFIXES: &[&str] = &[
+    "bigh", "acre", "acer", "ekad", "hectar", "litr", "litt", "lita", "lite", "ltr", "tank",
+];
+/// Mass and volume units that make a quantity.
+const MASS_UNITS: &[&str] = &[
+    "gram", "grams", "gm", "gms", "ml", "mls", "kg", "kgs", "mili",
+];
+const PER_WORDS: &[&str] = &["per", "prati", "har", "ek", "1"];
+
+fn starts_any(t: &str, prefixes: &[&str]) -> bool {
+    prefixes.iter().any(|p| t.starts_with(p))
+}
+
+/// Lowercase, fold sounds that Hindi speakers and speech-to-text swap
+/// (c/k/q, z/s, y/i, ph/f), drop `h` and repeated letters.
+fn sound_fold(s: &str) -> String {
+    let lower = s.to_lowercase().replace("ph", "f").replace("ck", "k");
+    let mut out = String::new();
+    for c in lower.chars().filter(|c| c.is_ascii_alphabetic()) {
+        let c = match c {
+            'c' | 'q' => 'k',
+            'z' => 's',
+            'y' => 'i',
+            other => other,
+        };
+        if c == 'h' || out.ends_with(c) {
+            continue;
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn edit_distance(a: &[char], b: &[char]) -> usize {
+    let mut prev: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.iter().enumerate() {
+        let mut cur = vec![i + 1];
+        for (j, cb) in b.iter().enumerate() {
+            let sub = prev.get(j).copied().unwrap_or(0) + usize::from(ca != cb);
+            let del = prev.get(j + 1).copied().unwrap_or(0) + 1;
+            let ins = cur.get(j).copied().unwrap_or(0) + 1;
+            cur.push(sub.min(del).min(ins));
+        }
+        prev = cur;
+    }
+    prev.last().copied().unwrap_or(0)
+}
+
+/// The pesticide this (sound-folded) text spells, if it is within one edit
+/// (folded length 7 to 8) or two (9 or more).
+fn fuzzy_chemical(text: &str) -> Option<&'static str> {
+    let t: Vec<char> = sound_fold(text).chars().collect();
+    if t.len() < 7 {
+        return None;
+    }
+    CHEMICALS.iter().copied().find(|c| {
+        let w: Vec<char> = sound_fold(c).chars().collect();
+        if w.len() < 7 {
+            return false;
+        }
+        let allow = if w.len() >= 9 { 2 } else { 1 };
+        w.len().abs_diff(t.len()) <= allow && edit_distance(&t, &w) <= allow
+    })
+}
+
+/// D54 hits: misspelt pesticide names (also split across up to three
+/// words) and "how much / where / per what" dose cues in Latin script.
+fn latin_dose_hits(tokens: &[String]) -> Vec<String> {
+    let mut hits = Vec::new();
+    for n in 1..=3 {
+        for w in tokens.windows(n) {
+            let joined = w.concat();
+            if joined.chars().any(char::is_numeric) {
+                continue;
+            }
+            if let Some(c) = fuzzy_chemical(&joined) {
+                if !CHEMICALS.iter().any(|x| *x == joined) {
+                    push_unique(&mut hits, &format!("{} ~ {c}", w.join(" ")));
+                }
+            }
+        }
+    }
+    for w in tokens.windows(2) {
+        if let [a, b] = w {
+            if matches!(a.as_str(), "keet" | "kit" | "keeta" | "kita") && b.starts_with("nash") {
+                push_unique(&mut hits, &format!("{a} {b} ~ keetnashak"));
+            }
+        }
+    }
+    let qty = tokens.iter().any(|t| QTY_WORDS.contains(&t.as_str()))
+        || tokens
+            .windows(2)
+            .any(|w| matches!(w, [a, b] if a == "how" && b == "much"));
+    let act = tokens.iter().any(|t| starts_any(t, ACT_PREFIXES));
+    let unit = tokens.iter().any(|t| starts_any(t, UNIT_PREFIXES));
+    let mass = tokens.iter().any(|t| MASS_UNITS.contains(&t.as_str()));
+    let per_unit = tokens.windows(2).any(|w| {
+        matches!(w, [a, b] if PER_WORDS.contains(&a.as_str())
+            && (starts_any(b, UNIT_PREFIXES) || MASS_UNITS.contains(&b.as_str())))
+    });
+    if (qty && (act || unit || mass)) || (per_unit && (act || mass)) {
+        hits.push("dose cue (how much / per area or tank)".to_string());
+    }
+    hits
+}

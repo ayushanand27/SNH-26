@@ -277,3 +277,7 @@ high_risk_at_points = 100
 # speech-to-text misspellings still count. false in config.toml and every
 # frozen config, so their routes are unchanged.
 fuzzy_devanagari = true
+# D54: Latin-script dose cues (kitna dalna per bigha, ek tanki, gram per litre)
+# and misspelt pesticide names count as dose or chemical words. false in
+# config.toml and every frozen config.
+latin_dose_cues = true
