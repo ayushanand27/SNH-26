@@ -69,7 +69,7 @@ SRC = [
     ("12", "voice notes and photos in the media evaluation", MED, "Twelve voice notes and twelve photos"),
     ("4 of 12", "photos with the right top-1 disease (n = 12)", MED, "**Top-1 disease match 4/12**"),
     ("0 of 2", "healthy leaves recognised (n = 2)", MED, "**Healthy leaves recognised 0/2**"),
-    ("40 of 44", "dose-table rows checked by a person", "docs/LIMITATIONS.md", "40 of 44 rows are checked"),
+    ("44 of 44", "dose-table rows checked by a person", "docs/LIMITATIONS.md", "44 of 44 rows are checked"),
     ("₹4.00", "per-question rupee cap", "config.live.toml", "max_inr_per_question = 4.0"),
     ("41.5%", "earlier design (test_v5, n = 183): router accuracy", "results/experiment_v5b/derived.md", "| router as shipped | 183 | 41.5% | 0.0% | 52.5%"),
     ("82.0%", "earlier design (test_v5): fixed T3 accuracy", "results/experiment_v5b/derived.md", "| fixed T3 | 183 | 82.0% | 7.7%"),

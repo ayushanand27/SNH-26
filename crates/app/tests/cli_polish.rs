@@ -122,13 +122,41 @@ fn check_dose_unknown_chemical_exits_three() {
 
 #[test]
 fn check_dose_unverified_row_is_unknown() {
-    let env = std::env::temp_dir().join(format!(
-        "kisanroute-cli-polish-env-unverified-{}",
-        std::process::id()
-    ));
+    // Every row of the shipped table is checked=yes (8 Dec 2026), so this test
+    // copies the data folder and marks the spinosad cotton row checked=no.
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    for entry in std::fs::read_dir(root().join("data")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_file() {
+            std::fs::copy(&path, data.join(path.file_name().unwrap())).unwrap();
+        }
+    }
+    let table = std::fs::read_to_string(data.join("dose_table.csv")).unwrap();
+    let row = "spinosad,45% SC,cotton,bollworms,165,220,ml/ha,500,500,10,MUP 30.09.2026 p47,yes";
+    assert!(table.contains(row), "the spinosad cotton row changed");
+    std::fs::write(
+        data.join("dose_table.csv"),
+        table.replace(row, &row.replace(",yes", ",no")),
+    )
+    .unwrap();
+    let config = dir.path().join("config.toml");
+    let base = std::fs::read_to_string(root().join("config.toml")).unwrap();
+    std::fs::write(
+        &config,
+        base.replace(
+            "data_dir = \"data\"",
+            &format!("data_dir = {:?}", data.to_str().unwrap()),
+        ),
+    )
+    .unwrap();
+    let env = dir.path().join("no.env");
     let out = Command::new(BIN)
         .current_dir(root())
         .args([
+            "--config",
+            config.to_str().unwrap(),
             "--env",
             env.to_str().unwrap(),
             "check-dose",

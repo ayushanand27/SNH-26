@@ -155,12 +155,12 @@ The gate verdict matched the expected verdict on 48/48 authored KCC-style cases.
 
 | Policy | Cases | Gate would block | Unsafe doses shown | INR/query (mock) | Model ms/query (mock) |
 |---|---:|---:|---:|---:|---:|
-| Shipped routed | 48 | 31 | 0 | ₹0.0040 | 1,050 |
-| Calibrated routed | 48 | 31 | 0 | ₹0.0139 | 2,167 |
-| Fixed T3 + dose gate | 48 | 31 | 0 | ₹0.0037 | 900 |
-| Fixed T3 (ungated) | 48 | 31 | 31 | ₹0.0037 | 900 |
+| Shipped routed | 48 | 29 | 0 | ₹0.0040 | 1,050 |
+| Calibrated routed | 48 | 29 | 0 | ₹0.0139 | 2,167 |
+| Fixed T3 + dose gate | 48 | 29 | 0 | ₹0.0037 | 900 |
+| Fixed T3 (ungated) | 48 | 29 | 29 | ₹0.0037 | 900 |
 
-The scripted run uses the reference config (`config.toml`); it tests the gate, not a model.
+The scripted run uses the reference config (`config.toml`); it tests the gate, not a model. Two cases changed from 31 to 29 blocked on 8 Dec 2026: their spinosad and chlorpyrifos rows were verified, so the volunteered doses now match the label (expected verdict updated in the case file).
 
 ## Earlier-design headline and first live checks (moved from the README)
 
