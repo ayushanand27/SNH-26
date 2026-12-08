@@ -33,7 +33,7 @@ Reading it:
 
 ## Live results (real models)
 
-Not measured. The live script spends money, so it is yours to run:
+One valid live run, small scale (below). The live script spends money, so it needs `-Confirm`:
 
 ```powershell
 powershell -File scripts\load_test.ps1 -Mode live          # prints the INR cap and expected cost, then stops
@@ -42,12 +42,14 @@ powershell -File scripts\load_test.ps1 -Mode live -Confirm  # 40 Easy questions 
 
 It prints first: expected cost about ₹1.5 to ₹5 (dev mean ₹0.0486 to ₹0.12 a question), worst case ₹4.00 a question (the shipped cap), and the ₹150 daily cap. Paste the output into `results/load/` and the table below.
 
-**A first live attempt on 8 Dec 2026 was invalid and is not recorded.** Every request came back 200 within milliseconds, far too fast for a model call. The server had no provider key, so it handed every question off at once (`no_model_reachable`, no model call, ₹0). I reproduced that signature locally with the key unset. The script now (a) stops before any spend if `VELONA_API_KEY` or `DEEPSEEK_API_KEY` is not set in the shell, (b) reads the server's startup log and stops if it started without keys, (c) records per request the status, stop kind, model calls, INR and milliseconds, and (d) refuses to report a live result unless every request was a 200 with at least one model call and INR above 0 (`--require-model`; it prints INVALID and exits). The cause of the key not reaching the server in that run is not proven; the checks above would have stopped it.
+**Two other live attempts on 8 Dec 2026 are also invalid and are not used.** `live_20261208_0911` ran the same question 40 times, so the on-disk answer cache served it (0.12 s wall, p50 4 ms, cached answers carry the original cost). The script now adds a different note to every question and rejects any request under 300 ms. `live_20261208_0907` and `_0908` stopped on a script bug before any request. **The first live attempt (`live_20261208_0740`) was invalid and is not recorded.** Every request came back 200 within milliseconds, far too fast for a model call. The server had no provider key, so it handed every question off at once (`no_model_reachable`, no model call, ₹0). I reproduced that signature locally with the key unset. The script now (a) stops before any spend if `VELONA_API_KEY` or `DEEPSEEK_API_KEY` is not set in the shell, (b) reads the server's startup log and stops if it started without keys, (c) records per request the status, stop kind, model calls, INR and milliseconds, and (d) refuses to report a live result unless every request was a 200 with at least one model call and INR above 0 (`--require-model`; it prints INVALID and exits). The cause of the key not reaching the server in that run is not proven; the checks above would have stopped it.
 
 | Run | Status split | Req/s | p50 | p95 |
 |---|---|---|---|---|
-| live, Easy, c = 4, n = 40 | not measured | not measured | not measured | not measured |
+| live, Easy, c = 4, n = 40 (`results/load/live_20261208_0913/easy_c4.json`) | 40 of 40 are 200, all `plan_complete`, 1 model call each | 0.37 | 6.1 s | 22.6 s (p99 23.6 s) |
 | live, High risk | not measured | not measured | not measured | not measured |
+
+The valid run: 40 distinct Easy questions, 4 at a time, 107 s wall, spend ₹2.15 reported (mean ₹0.0538 a question), min 3.2 s and max 23.9 s per request. Throughput is set by model latency, not by the server: 4 requests in flight and a 6 s median give about 0.4 req/s. It says nothing about High risk, higher concurrency or the public deployment.
 
 ## Earlier measurement (old design, kept for the record)
 
@@ -55,6 +57,6 @@ It prints first: expected cost about ₹1.5 to ₹5 (dev mean ₹0.0486 to ₹0.
 
 ## What this does not cover
 
-- No live run of the current design under concurrency: provider rate limits, retries and timeouts under load are untested.
+- Live concurrency was tested once: 40 Easy questions at 4 in flight. High risk, higher concurrency, provider rate limits under heavier load and retries are untested.
 - One replica only; no test of scaling out, of the ₹150 daily cap being reached under load, or of the circuit breaker.
 - Python threads on the same machine as the server: client overhead is included in the offline numbers.
