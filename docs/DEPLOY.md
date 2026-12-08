@@ -54,7 +54,9 @@ The Velona key used during development was pasted into chats and logs. Create a 
    powershell -File scripts\smoke_live.ps1 "https://$fqdn"
    ```
 
-   Expect `ok`; capabilities with `"budget_inr_per_question": 4.0`, `"answer_model": "google/gemini-3.8-flash"` and `"corpus"` naming the label table; env entries with `secretRef` and no `value`.
+   **Known smoke result on 8 Dec 2026 (v7, `kisanroute.proudbeach-00e2b0a0.southeastasia.azurecontainerapps.io`):** health, capabilities, easy and high-risk PASS; the moderate check FAILS because the estimator routes that question ("How can I store harvested onions for three months?", hand label moderate) to Easy. That is the documented Moderate recall gap (0 of 14, LIMITATIONS.md), not a deployment fault; the answer was produced and the gate ran. The check was left as written, not loosened.
+
+Expect `ok`; capabilities with `"budget_inr_per_question": 4.0`, `"answer_model": "google/gemini-3.8-flash"` and `"corpus"` naming the label table; env entries with `secretRef` and no `value`.
 
 ## Access and limits
 
