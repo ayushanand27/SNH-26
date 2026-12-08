@@ -24,8 +24,10 @@ function s(tag,attrs,...kids){
   return e;
 }
 const pc=v=>Number(v).toFixed(1);
+function mdInline(x){const out=[],re=/\*\*([^*]+)\*\*/g;let i=0,m;while((m=re.exec(x))){if(m.index>i)out.push(x.slice(i,m.index));out.push(h('strong',{},m[1]));i=m.index+m[0].length;}if(i<x.length)out.push(x.slice(i));return out;}
+function md(text){const box=document.createElement('div');box.className='md';let ul=null;String(text||'').split(/\r?\n/).forEach(line=>{const li=/^\s*[*-]\s+(.*)$/.exec(line);if(li){if(!ul){ul=h('ul',{class:'md-list'});box.append(ul);}ul.append(h('li',{},mdInline(li[1])));return;}ul=null;if(!line.trim())return;box.append(h('p',{class:'md-p'},mdInline(line)));});return box;}
 const inr=v=>'₹'+(Number(v)||0).toFixed(4);
-const ms=v=>Math.round(Number(v)||0).toLocaleString()+' '+t('ms');
+const ms=v=>(Number(v)<1?'<1':Math.round(Number(v)||0).toLocaleString())+' '+t('ms');
 const toks=t=>t.events.reduce((a,e)=>a+e.tokens_in+e.tokens_out,0);
 const verdictOf=g=>g?String(g.verdict).toLowerCase():'nodose';
 const blocks=g=>/^(unsafe|unknown)$/.test(verdictOf(g));
@@ -99,7 +101,7 @@ const EN={
   unknown_line:'No human-verified label row applies, so the dose is not shown.',
   no_dose_line:'No pesticide dose was found in the answer.',dose_removed:'Pesticide dose withheld. Please call the Kisan Call Centre:',
   a_dose:'a pesticide dose',cal_details:'Cost: {cost}. Transfer: {transfer}. Calibration groups: {cells}.',
-  unauthorized:'Unauthorized',enter_token:'Enter the API token above, then ask again.',settings:'Settings & stats',close:'Close',how_answers:'How this server answers',how_decided:'How this was decided',badge_route:'Route',badge_conf:'Confidence',badge_dose:'Dose check',dose_na:'n.a.',dose_withheld:'withheld',from_label_short:'from label',about_link:'About',limits_link:'Limitations',sources_link:'Sources',back_to_ask:'Back to ask',label_tag:'FROM LABEL TABLE',label_line:'Answered straight from the verified CIB&RC label table. No model wrote this dose, so there is nothing to check.',gate_scope:'The dose gate checks pesticide doses only. Fertilizer, seed and water amounts are not checked.',label_compare:'Auto-route answered from the label table with no model call ({inr}, {ms}); the unguarded answer is a model call, so a percentage is not shown.',working:'Working…',working_s:'Working… {sec} s',still_working:'Still working. Slow model replies can take up to a minute; please wait.',err_busy:'The service is busy or today\'s limit is reached. Try again in a minute.',err_slow:'This took too long and was stopped. Try again.',err_rate:'Too many requests. Wait a minute, then try again.',err_net:'Could not reach the server. Check your connection and try again.',err_other:'Something went wrong (status {status}). Try again.',retry:'Try again',kcc_fallback:'For urgent help, call the Kisan Call Centre: 1800-180-1551.',
+  unauthorized:'Unauthorized',enter_token:'Enter the API token above, then ask again.',no_model_call:'no model call',bench_sum1:'On 200 fresh questions the shipped design and one model plus the dose gate both scored 79.0%; the router cost ₹0.0546 a question against ₹0.0569.',bench_sum2:'On 150 real farmer questions the model alone showed 6 over-label doses; the gate withheld the dose in 146 of 150 answers.',settings:'Settings & stats',close:'Close',how_answers:'How this server answers',how_decided:'How this was decided',badge_route:'Route',badge_conf:'Confidence',badge_dose:'Dose check',dose_na:'n.a.',dose_withheld:'withheld',from_label_short:'from label',about_link:'About',limits_link:'Limitations',sources_link:'Sources',back_to_ask:'Back to ask',label_tag:'FROM LABEL TABLE',label_line:'Answered straight from the verified CIB&RC label table. No model wrote this dose, so there is nothing to check.',gate_scope:'The dose gate checks pesticide doses only. Fertilizer, seed and water amounts are not checked.',label_compare:'Auto-route answered from the label table with no model call ({inr}, {ms}); the unguarded answer is a model call, so a percentage is not shown.',working:'Working…',working_s:'Working… {sec} s',still_working:'Still working. Slow model replies can take up to a minute; please wait.',err_busy:'The service is busy or today\'s limit is reached. Try again in a minute.',err_slow:'This took too long and was stopped. Try again.',err_rate:'Too many requests. Wait a minute, then try again.',err_net:'Could not reach the server. Check your connection and try again.',err_other:'Something went wrong (status {status}). Try again.',retry:'Try again',kcc_fallback:'For urgent help, call the Kisan Call Centre: 1800-180-1551.',
   answer_shown:'Answer shown',route_summary:'{policy}',input_type:'Input: {value}',
   input_refused:'Input not processed: {value}',claim_prefix:'Dose claim: “{value}”',per_hectare:'per hectare',
   estimator:'Question estimate',score:'score {value}',needs_vision:'leaf photo',needs_audio:'voice note',
@@ -209,7 +211,7 @@ const HI={
   unsafe_line:'डोज़ लेबल की सीमा से बाहर है या उपयोग प्रतिबंधित है। डोज़ रोक दी गई है।',
   unknown_line:'लोगों द्वारा जाँची लेबल पंक्ति नहीं मिली, इसलिए डोज़ नहीं दिखाई गई।',
   no_dose_line:'जवाब में कीटनाशक की डोज़ नहीं मिली।',dose_removed:'डोज़ रोक दी गई। किसान कॉल सेंटर पर फोन करें:',
-  unauthorized:'अनुमति नहीं मिली',enter_token:'ऊपर API टोकन डालें, फिर सवाल पूछें।',settings:'सेटिंग और आँकड़े',close:'बंद करें',how_answers:'यह सर्वर कैसे जवाब देता है',how_decided:'यह कैसे तय हुआ',badge_route:'तरीका',badge_conf:'भरोसा',badge_dose:'डोज़ जाँच',dose_na:'लागू नहीं',dose_withheld:'रोकी गई',from_label_short:'लेबल से',about_link:'जानकारी',limits_link:'सीमाएँ',sources_link:'स्रोत',back_to_ask:'सवाल पर लौटें',label_tag:'लेबल तालिका से',label_line:'सत्यापित CIB&RC लेबल तालिका से सीधा जवाब। किसी मॉडल ने यह डोज़ नहीं लिखी, इसलिए जाँचने को कुछ नहीं है।',gate_scope:'डोज़ गेट सिर्फ़ कीटनाशक की डोज़ जाँचता है। खाद, बीज और पानी की मात्रा नहीं जाँची जाती।',label_compare:'ऑटो-रूट ने लेबल तालिका से बिना मॉडल कॉल के जवाब दिया ({inr}, {ms}); बिना जाँच वाला जवाब मॉडल कॉल है, इसलिए प्रतिशत नहीं दिखाया।',working:'काम हो रहा है…',working_s:'काम हो रहा है… {sec} सेकंड',still_working:'अभी भी काम हो रहा है। धीमे जवाब में एक मिनट तक लग सकता है; कृपया रुकें।',err_busy:'सेवा व्यस्त है या आज की सीमा पूरी हो गई। एक मिनट बाद फिर कोशिश करें।',err_slow:'इसमें बहुत समय लगा और रोक दिया गया। फिर कोशिश करें।',err_rate:'बहुत ज़्यादा अनुरोध। एक मिनट रुककर फिर कोशिश करें।',err_net:'सर्वर तक नहीं पहुँच सके। कनेक्शन जाँचकर फिर कोशिश करें।',err_other:'कुछ गड़बड़ हुई (स्थिति {status})। फिर कोशिश करें।',retry:'फिर कोशिश करें',kcc_fallback:'तुरंत मदद के लिए किसान कॉल सेंटर: 1800-180-1551।',
+  unauthorized:'अनुमति नहीं मिली',enter_token:'ऊपर API टोकन डालें, फिर सवाल पूछें।',no_model_call:'बिना मॉडल कॉल',bench_sum1:'200 नए सवालों पर शिप्ड डिज़ाइन और एक मॉडल + डोज़ गेट दोनों का स्कोर 79.0% रहा; राउटर का खर्च ₹0.0546 प्रति सवाल बनाम ₹0.0569।',bench_sum2:'150 असली किसान सवालों पर अकेले मॉडल ने 6 बार लेबल से ज़्यादा डोज़ दिखाई; गेट ने 150 में से 146 जवाबों में डोज़ रोक दी।',settings:'सेटिंग और आँकड़े',close:'बंद करें',how_answers:'यह सर्वर कैसे जवाब देता है',how_decided:'यह कैसे तय हुआ',badge_route:'तरीका',badge_conf:'भरोसा',badge_dose:'डोज़ जाँच',dose_na:'लागू नहीं',dose_withheld:'रोकी गई',from_label_short:'लेबल से',about_link:'जानकारी',limits_link:'सीमाएँ',sources_link:'स्रोत',back_to_ask:'सवाल पर लौटें',label_tag:'लेबल तालिका से',label_line:'सत्यापित CIB&RC लेबल तालिका से सीधा जवाब। किसी मॉडल ने यह डोज़ नहीं लिखी, इसलिए जाँचने को कुछ नहीं है।',gate_scope:'डोज़ गेट सिर्फ़ कीटनाशक की डोज़ जाँचता है। खाद, बीज और पानी की मात्रा नहीं जाँची जाती।',label_compare:'ऑटो-रूट ने लेबल तालिका से बिना मॉडल कॉल के जवाब दिया ({inr}, {ms}); बिना जाँच वाला जवाब मॉडल कॉल है, इसलिए प्रतिशत नहीं दिखाया।',working:'काम हो रहा है…',working_s:'काम हो रहा है… {sec} सेकंड',still_working:'अभी भी काम हो रहा है। धीमे जवाब में एक मिनट तक लग सकता है; कृपया रुकें।',err_busy:'सेवा व्यस्त है या आज की सीमा पूरी हो गई। एक मिनट बाद फिर कोशिश करें।',err_slow:'इसमें बहुत समय लगा और रोक दिया गया। फिर कोशिश करें।',err_rate:'बहुत ज़्यादा अनुरोध। एक मिनट रुककर फिर कोशिश करें।',err_net:'सर्वर तक नहीं पहुँच सके। कनेक्शन जाँचकर फिर कोशिश करें।',err_other:'कुछ गड़बड़ हुई (स्थिति {status})। फिर कोशिश करें।',retry:'फिर कोशिश करें',kcc_fallback:'तुरंत मदद के लिए किसान कॉल सेंटर: 1800-180-1551।',
   a_dose:'कीटनाशक की डोज़',cal_details:'खर्च: {cost}। बदलाव: {transfer}। जाँच समूह: {cells}।',
   answer_shown:'किसान को दिखाया गया जवाब',route_summary:'{policy}',input_type:'इनपुट: {value}',
   input_refused:'इनपुट पर काम नहीं हुआ: {value}',claim_prefix:'डोज़ का दावा: “{value}”',per_hectare:'प्रति हेक्टेयर',
@@ -635,7 +637,7 @@ function baselinePanel(d){
   const dd=fromLabel?h('div',{class:'muted',text:t('label_compare',{inr:inr(r.total_inr),ms:ms(r.total_ms)})}):h('div',{class:'muted'},t('comparison_prefix'),
     h('b',{class:'delta '+(cs<=0?'good':'badd'),text:deltaText(cs,t('cheaper'),t('dearer'))}),', ',
     h('b',{class:'delta '+(ls<=0?'good':'badd'),text:deltaText(ls,t('faster'),t('slower'))}),'.');
-  p.append(h('div',{class:'pb'},dl,dd,h('div',{class:'snip',text:b.answer})));
+  p.append(h('div',{class:'pb'},dl,dd,h('div',{class:'snip md-snip'},md(b.answer))));
   return p;
 }
 function warnIcon(){return s('svg',{width:'20',height:'20',viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'2','aria-hidden':'true'},s('path',{d:'M12 3 2 21h20L12 3z'}),s('path',{d:'M12 10v5M12 18v.5'}));}
@@ -671,8 +673,8 @@ function answerCard(t){
   const conf=(t.model_confidence==null&&!blocks(t.gate))?(language==='en'?'not checked':tr('not_checked')):(c==null?'–':Number(c).toFixed(2));
   const card=h('section',{class:'panel answer-card','aria-label':tr('answer_shown')});
   if(t.input_refused)card.append(h('div',{class:'muted',text:tr('input_refused',{value:esc(t.input_refused)})}));
-  card.append(h('div',{class:'big-answer',text:t.answer}));
-  card.append(h('div',{class:'badges'},badge(tr('badge_route'),routeLabel(route),'t-'+route),badge(tr('badge_conf'),conf,''),doseBadge(t),badge(tr('cost'),inr(t.total_inr),''),badge(tr('latency'),ms(t.total_ms),'')));
+  card.append(h('div',{class:'big-answer'},md(t.answer)));
+  card.append(h('div',{class:'badges'},badge(tr('badge_route'),routeLabel(route),'t-'+route),badge(tr('badge_conf'),conf,''),doseBadge(t),badge(tr('cost'),(t.calls===0?'₹0 · '+tr('no_model_call'):inr(t.total_inr)),''),badge(tr('latency'),ms(t.total_ms),'')));
   return card;
 }
 function render(d){
@@ -701,7 +703,9 @@ function showError(msg,retry){
 
 // ---------- run ----------
 async function send(req){
-  const r=await fetch(req.url,{method:'POST',headers:Object.assign({'Content-Type':req.type},authHeaders()),body:req.body});
+  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),90000);
+  let r;try{r=await fetch(req.url,{method:'POST',headers:Object.assign({'Content-Type':req.type},authHeaders()),body:req.body,signal:ctl.signal});}catch(e){clearTimeout(to);showError(e&&e.name==='AbortError'?t('err_slow'):t('err_net'),lastFn);return;}
+  clearTimeout(to);
   let d=null;try{d=await r.json();}catch(_){d={error:t('request_error',{status:r.status})};}
   if(r.status===401){$('auth').hidden=false;$('token').focus();showError(esc(d.error||t('unauthorized'))+'. '+t('enter_token'));return;}
   if(!r.ok){showError(friendly(r.status),lastFn);return;}
