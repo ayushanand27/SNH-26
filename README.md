@@ -21,6 +21,7 @@ SpectoV National Hackathon SNH'26, AI track, problem **SNH-AI-02 NeuroRoute** (R
 
 - **Routes each question** (text, Hindi/Hinglish, voice or photo) as Easy, Moderate or High risk and spends only that much: one Gemini call, retrieval, or a second-model check on High risk.
 - **Gates every dose.** A pesticide dose reaches the farmer only if it matches one of 44 label rows checked by a person against the CIB&RC list; otherwise it is withheld and the Kisan Call Centre (1800-180-1551) is shown. A single named pesticide is answered straight from the label table, with no model call.
+- **Escalates once when unsure.** An Easy or Moderate answer whose dose was withheld, or whose check confidence is low, is re-run on the next route inside the same cap; the trace shows both runs (added 8 Dec, not in the measured results).
 - **Logs the cost of every step**: tokens, ms and ₹ per node, a ₹4 per-question cap and a ₹150 daily cap, and a typed reason for every stop.
 
 ## Problem statement checklist
