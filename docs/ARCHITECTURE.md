@@ -21,6 +21,7 @@ The repo is a Cargo workspace with three crates. Each crate has one job.
 | `kisanroute` | `crates/app` | The binary: CLI commands, DAG executor, HTTP server (axum) | Yes | Yes |
 
 Why split it this way:
+
 - Core has no network and no async, so its tests run in seconds and are fully repeatable. Every number in the README can be checked against a test there.
 - The LLM crate hides the provider behind one trait (`LlmClient`). Tests and the offline demo swap in `MockClient`.
 - The app is thin. It wires core and llm together. Logic that can be tested lives in core.
@@ -93,6 +94,7 @@ flowchart LR
 ```
 
 Step by step:
+
 1. **Estimate.** `estimate_with(question, cutoffs)` returns features, a score, a route and plain-English reasons. Any dose or chemical mention forces `HighRisk`.
 2. **Plan.** `plan_for(estimate, settings)` returns the route's DAG; `graph::compose` checks it against hard rules (exactly one Stop, a dose gate where one is needed, a verifier that is not the answering tier, the ₹ cap) and records why each node is there.
 3. **Execute.** The executor walks the DAG. Retrieve calls BM25 locally. Answer and Verify call models with the route's `max_tokens` and `reasoning_effort` (`[compute]`). DoseGate runs locally.

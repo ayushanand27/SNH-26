@@ -3,17 +3,20 @@
 Follows the slide order in [SNH26_PPT_FORMAT.md](SNH26_PPT_FORMAT.md). Every number on a slide must come from a committed file. One partial held-out run exists (D52, Easy and Moderate); slides say what it shows and what it does not.
 
 ## 01 Basic info
+
 - Full name: `<FULL_NAME>`
 - Track: AI ([AI track page](https://snh.hiringspectov.com/tracks/ai/)), challenge 02 SNH-AI-02 NeuroRoute
 - Project ID: `<PROJECT_ID>`
 - Title: **KisanRoute: a safety-gated inference router for farmer questions**
 
 ## 02 Problem and context
+
 - One fixed AI pipeline for every question wastes compute on easy questions and under-checks risky ones. For farmers the cost of an error is uneven: a sowing date slightly off is minor; a wrong pesticide dose can kill a crop or poison a person.
 - Users: farmers asking in English, Hindi or Hinglish; Kisan Call Centre (KCC) and KVK staff who take referrals.
 - Mapped challenge: SNH-AI-02 NeuroRoute: Input → Complexity Estimator → Model/Tool Graph → Execution → Confidence Check → Escalation/Termination.
 
 ## 03 Solution overview
+
 - Diagram: the mermaid chart in [ARCHITECTURE.md](ARCHITECTURE.md#data-flow-for-one-question).
   - Easy: Gemini answers at low compute → dose gate → stop
   - Moderate: BM25 retrieve → Gemini answers → dose gate → stop
@@ -44,6 +47,7 @@ Token use and end-to-end latency, three recorded live runs on the current design
 GPU: none. Per-run totals are the sums of the `tokens_in` / `tokens_out` fields in each trace's events.
 
 ## 05 Impact and demo summary
+
 - Lead with safety: on 150 real KCC pesticide questions the model alone showed an over-label dose in 6 answers (4.0%, hand-checked; 7.3% by the checker); ours showed none, because the gate withheld the dose in 146 of 150 (zero by construction, same gate grades and blocks). The router does not beat one model plus the gate on accuracy or cost; dev table: router 76.7% / ₹0.1239, full pipeline 78.9% / ₹0.1157, Gemini + gate 81.1% / ₹0.0486 (`results/dev_v6/report.md`).
 - Held-out (D52, 200 fresh questions, Easy and Moderate): shipped design 79.0%, fixed Gemini + gate 79.0%, paired p = 1.000; Easy 83.0% vs 80.0%, Moderate 75.0% vs 78.0% (outside the pre-registered band); 0.0% unsafe doses in both; ₹0.0546 vs ₹0.0569 a question. Edge cases live on the final build: 49 of 49. High risk has no held-out accuracy run.
 - Dev-check, 90 paired questions: fixed Gemini + gate 81.1%, full pipeline 78.9%, router 76.7%, intervals overlap; router 62% cheaper on Easy and 41% cheaper on Moderate than the full pipeline, dearer on High risk; 0.0% unsafe doses with the gate against 5.6% without; verifier AUC 0.72 (High risk, n = 30). Live design run end to end on the same 90 rows: 84.4% accuracy, 0.0% unsafe doses, ₹0.0720 per question (D51 expectation NOT met; see RESULTS.md). Stated as a failed check ([RESULTS.md](RESULTS.md)).
@@ -52,6 +56,7 @@ GPU: none. Per-run totals are the sums of the `tokens_in` / `tokens_out` fields 
 - Demo flow: (1) easy question → one Gemini call; (2) moderate question → retrieval, then answer; (3) dose question without a product name → verify (advisory), gate UNKNOWN → KCC number; (4) "imidacloprid on cotton" → label table, no model call; (5) Hindi voice note; (6) leaf photo.
 
 ## Related work and disclosure (last slide)
+
 - Ideas credited, no code copied: RouteLLM, FrugalGPT, AutoMix, Hybrid LLM, HybridFlow. See [NOTICE](../NOTICE) and [THIRD_PARTY.md](THIRD_PARTY.md).
 - Services and data: Velona (Gemini, DeepSeek), Groq (Whisper), Hugging Face (dataset hosting), BhashaBench-Krishi, KCC data, CIB&RC list, Azure Container Apps.
 - AI coding assistants were used during development; the author can explain every part of the implementation.

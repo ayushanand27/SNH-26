@@ -3,6 +3,7 @@
 This file explains each number the system computes. Each section gives the formula, then a worked example.
 
 Rules for this file:
+
 - Prices and rates in the worked examples come from the frozen reference config `config.toml` (Groq's models page and Wise, 1 Dec 2026), so the examples stay reproducible. The live prices are in `config.live.toml` and [MODELS.md](MODELS.md); the formulas are the same.
 - Where a module's constants are not final yet, the section says "see <file>" and gives the formula only.
 - Some examples need token counts or accuracies we have not measured yet. Those are marked **illustrative**. They show the arithmetic. They are not results.
@@ -123,6 +124,7 @@ The safety floor matters: a dose question always takes the HighRisk route, whate
 Worked example (**illustrative weights**: 0.1 per word, 1 for every other feature, only to show the arithmetic):
 
 Question: "What is the dose of imidacloprid for cotton per acre?"
+
 - Features: words = 10, dose_or_chemical = 1, multi_part = 0, numeric = 0, domain_terms = 2 (cotton, imidacloprid), has_devanagari = 0
 - score = 0.1 × 10 + 1 × 1 + 1 × 0 + 1 × 0 + 1 × 2 + 1 × 0 = 1 + 1 + 2 = 4.0
 - dose_or_chemical is yes, so the route is **HighRisk**, whatever the cut-off.
@@ -170,6 +172,7 @@ Worked example (**illustrative**: 1,000 in and 500 out per call):
 *Illustrative only.* This table predates decision D27 and the removal of T2. The shipped plans are Easy: Answer(T1) → Stop; Moderate: Retrieve → Answer(T1) → EvidenceCheck → Stop (the check is code, no model call); HighRisk: Retrieve → Answer(T3) → Verify(T1) → DoseGate → Stop. Live traces on 6 Dec 2026 show planned budgets of ₹0.0152 for Easy and ₹0.0610 for Moderate, escalation reserve included.
 
 Two things this example shows:
+
 - In HighRisk, the T2 verify call is about 86% of the cost (0.25858 / 0.30014).
 - Three T1 calls (₹0.06234) cost more than one T3 call (₹0.04156) at the same token counts. So the self-check only saves money if T1 uses fewer tokens than T3 in practice, or if fewer samples are used. We must check this on real call logs, not assume it.
 

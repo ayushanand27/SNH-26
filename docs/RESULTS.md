@@ -249,11 +249,13 @@ From `results/test_v6_partial/report.md` (Easy and Moderate only; High risk has 
 | moderate | fixed Gemini + gate (no retrieval) | 100 | 78.0% (68.9–85.0) | 1.0% (0.2–5.4) | 0.0% (0.0–3.7) | 0.0659 | 4031 | 9272 |
 | all | shipped design | 200 | 79.0% (72.8–84.1) | 0.5% (0.1–2.8) | 0.0% (0.0–1.9) | 0.0546 | 3594 | 9840 |
 | all | fixed Gemini + gate (no retrieval) | 200 | 79.0% (72.8–84.1) | 0.5% (0.1–2.8) | 0.0% (0.0–1.9) | 0.0569 | 3823 | 11440 |
+
 | route | n | shipped right, baseline wrong | baseline right, shipped wrong | exact McNemar p | difference (points) | within 3 points? |
 |---|---|---|---|---|---|---|
 | easy | 100 | 4 | 1 | 0.375 | +3.0 | yes |
 | moderate | 100 | 3 | 6 | 0.508 | -3.0 | NO |
 | all | 200 | 7 | 7 | 1.000 | +0.0 | yes |
+
 | route | stop kind | count |
 |---|---|---|
 | easy | input_refused | 1 |
@@ -278,6 +280,7 @@ Paired UNSAFE: model alone only 11, shipped only 0, exact McNemar p = 0.0010.
 Hand check of the 11: 6 are real over-label doses (3 of them marginal, at the top of a volume range), 1 is a fail-closed block on carbofuran, and 4 are gate false positives (one product's dose attached to another in a multi-product answer). So the proven count is 6 of 150, not 11.
 
 What this does and does not show:
+
 - The 0 is by construction (the shipped arm runs the same gate that grades it). It shows the gate stops over-label doses on real questions, not that answers are good.
 - It has a cost: the gate stopped 146 of 150 shipped answers, so a farmer got no dose in almost every case. Most real questions name a crop or product the table cannot verify.
 - The router sent 120 of 150 real pesticide questions to Easy and 3 to High risk. On real questions the gate did the protecting, not routing.

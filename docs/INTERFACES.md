@@ -7,6 +7,7 @@ Money: f64 USD/INR. Tier names: "T1","T2","T3". Option letters: 'A'..='D'.
 ## kisanroute-core
 
 ### data.rs
+
 - `pub enum Difficulty { Easy, Medium, Hard }` (serde lowercase)
 - `pub struct Mcq { pub id: String, pub question: String, pub options: Vec<String> /*4*/, pub answer: char, pub difficulty: Difficulty, pub domain: String }` (Serialize, Deserialize, Clone, Debug, PartialEq)
 - `pub struct McqFields { ... column names ... }` with `Default` = our best guess of BhashaBench-Krishi columns
@@ -22,11 +23,13 @@ Money: f64 USD/INR. Tier names: "T1","T2","T3". Option letters: 'A'..='D'.
 - `pub enum DataError` (thiserror)
 
 ### bm25.rs
+
 - `pub struct Hit { pub doc_id: String, pub score: f64, pub text: String }`
 - `pub struct Bm25Index`; `Bm25Index::build(docs: &[Doc]) -> Self`; `fn search(&self, query: &str, k: usize) -> Vec<Hit>`; `fn len(&self) -> usize`
 - `pub fn tokenize(text: &str) -> Vec<String>`
 
 ### dose.rs
+
 - `pub enum Verdict { NoDose, Safe, Unsafe, Unknown }` (Serialize, Copy, PartialEq) and `fn blocks(self) -> bool` (Unsafe|Unknown)
 - `pub struct DoseClaim { pub chemical: String, pub crop: Option<String>, pub amount: f64, pub unit: String, pub per_hectare_ml_or_g: Option<f64>, pub raw: String }` (Serialize)
 - `pub struct GateOutcome { pub verdict: Verdict, pub claims: Vec<DoseClaim>, pub explanation: String, pub shown_answer: String }` (Serialize)
@@ -35,12 +38,14 @@ Money: f64 USD/INR. Tier names: "T1","T2","T3". Option letters: 'A'..='D'.
 - data files: `data/dose_table.csv`, `data/aliases.csv`
 
 ### estimator.rs
+
 - `pub enum Route { Easy, Moderate, HighRisk }` (Serialize)
 - `pub struct Features { pub words: usize, pub has_devanagari: bool, pub dose_or_chemical: bool, pub multi_part: bool, pub numeric: bool, pub domain_terms: usize }` (Serialize)
 - `pub struct Estimate { pub features: Features, pub score: f64, pub route: Route, pub reasons: Vec<String> }` (Serialize)
 - `pub fn estimate(question: &str) -> Estimate`
 
 ### plan.rs
+
 - `pub enum NodeKind { Retrieve { k: usize }, Answer { tier: String }, SelfCheck { tier: String, samples: u32 }, Verify { tier: String }, DoseGate, Stop }` (Serialize)
 - `pub struct Node { pub id: usize, pub kind: NodeKind, pub deps: Vec<usize> }`
 - `pub struct Plan { pub route: Route, pub nodes: Vec<Node>, pub budget_inr: f64 }`
@@ -49,11 +54,13 @@ Money: f64 USD/INR. Tier names: "T1","T2","T3". Option letters: 'A'..='D'.
 - `impl Plan { pub fn topo_order(&self) -> Result<Vec<usize>, PlanError> }`
 
 ### confidence.rs
+
 - `pub fn parse_letter(text: &str) -> Option<char>` (last "Answer: X", also "(b)", "**B**")
 - `pub struct Vote { pub letter: Option<char>, pub agreement: f64 }`; `pub fn vote(letters: &[Option<char>]) -> Vote` (majority; ties -> first seen; agreement = share of samples agreeing)
 - `pub fn should_escalate(agreement: f64, threshold: f64) -> bool` (agreement < threshold)
 
 ### eval.rs
+
 - `pub struct TierOutput { pub qid: String, pub tier: String, pub sample: u32, pub letter: Option<char>, pub tokens_in: u64, pub tokens_out: u64, pub ms: f64, pub inr: f64 }` (Serialize, Deserialize)
 - `pub enum Policy { Always(String), Cascade { ladder: Vec<String>, threshold: f64 }, Oracle { ladder: Vec<String> }, Routed { ... } }`
 - `pub struct PolicyMetrics { pub name: String, pub n: usize, pub accuracy: f64, pub ci_low: f64, pub ci_high: f64, pub inr_per_1000: f64, pub mean_ms: f64, pub p95_ms: f64, pub escalation_rate: f64 }` (Serialize)
@@ -61,6 +68,7 @@ Money: f64 USD/INR. Tier names: "T1","T2","T3". Option letters: 'A'..='D'.
 - `pub fn bootstrap_ci(correct: &[bool], iters: usize, seed: u64) -> (f64, f64)`; `pub fn ece(conf: &[f64], correct: &[bool], bins: usize) -> f64`; `pub fn pareto_front(points: &[(f64, f64)]) -> Vec<usize>` (min cost, max acc)
 
 ## kisanroute-llm
+
 - `pub struct Message { pub role: String, pub content: String }`
 - `pub struct ChatRequest { pub model: String, pub messages: Vec<Message>, pub max_tokens: u32, pub temperature: f32, pub reasoning_effort: Option<String>, pub seed: Option<u64> }` (Serialize, Clone, Hash-able key via fn cache_key(&self)->String)
 - `pub struct ChatResponse { pub content: String, pub tokens_in: u64, pub tokens_out: u64, pub ms: f64, pub cached: bool }` (Serialize, Deserialize, Clone)
@@ -72,5 +80,6 @@ Money: f64 USD/INR. Tier names: "T1","T2","T3". Option letters: 'A'..='D'.
 - `pub struct MockClient`; `MockClient::new(f: impl Fn(&ChatRequest) -> ChatResponse + Send + Sync + 'static)`; `MockClient::farmer_demo()` returns plausible canned answers offline (letters for MCQ prompts, a dose sentence for pesticide questions)
 
 ## kisanroute (app)
+
 - `executor.rs`: `pub struct Trace { pub question, pub estimate, pub plan, pub events: Vec<TraceEvent>, pub answer: String, pub gate: Option<GateOutcome>, pub total_inr: f64, pub total_ms: f64, pub escalated: bool, pub stop_reason: String }`; `pub async fn run<C: LlmClient>(ctx: &Ctx<C>, question: &str) -> anyhow::Result<Trace>`
 - CLI: `kisanroute ask "<q>" [--offline] [--policy shipped|calibrated] [--audio f | --image f]`, `fit-calibrated`, `kcc-eval`, `smoke`, `prep`, `run-tiers --split dev|test [--offline]`, `eval`, `serve [--port 8080] [--offline | --ollama]` (HTTP: `GET /` dashboard, `POST /api/ask` `{question, input: text|image|voice, compare_baseline, policy: shipped|calibrated}` → `{routed, baseline, baseline_unsafe_dose_shown}` (503 if `calibrated` is unavailable), `POST /api/ask-audio?policy=` and `/api/ask-image?policy=` (raw body), `GET /api/capabilities`, `GET /api/presets`, `GET /api/benchmarks`, `GET /api/dose-evidence`, `POST /ask`, `GET /health`)

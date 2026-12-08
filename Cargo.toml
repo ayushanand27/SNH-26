@@ -10,6 +10,11 @@ version = "1.0.0"
 edition = "2024"
 license = "MIT"
 rust-version = "1.85"
+repository = "https://github.com/ayushanand27/SNH-26"
+homepage = "https://kisanroute.proudbeach-00e2b0a0.southeastasia.azurecontainerapps.io"
+readme = "README.md"
+keywords = ["llm", "router", "agriculture", "pesticide", "inference"]
+categories = ["command-line-utilities", "web-programming::http-server"]
 
 [workspace.dependencies]
 kisanroute-core = { path = "crates/core" }

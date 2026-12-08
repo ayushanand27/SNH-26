@@ -12,11 +12,13 @@ KisanRoute is not tied to Velona. Each tier talks to any OpenAI-compatible
    - `model`: the id exactly as your gateway spells it (ids differ per gateway)
    - `price_in_per_1m_usd`, `price_out_per_1m_usd`: your gateway's prices
 3. Set the key and run:
-   ```
+
+   ```text
    set LLM_API_KEY=your-key
    cargo run --release -p kisanroute -- --config config.mine.toml doctor
    cargo run --release -p kisanroute -- --config config.mine.toml ask "..."
    ```
+
    (Linux/macOS: `export LLM_API_KEY=...`.)
 
 ## Rules that stay fixed

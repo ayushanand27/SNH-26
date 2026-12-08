@@ -16,9 +16,9 @@ Start with the root [README](../README.md). Everything below is grouped by the q
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Crates, modules, data flow, trace format |
 | [INTERFACES.md](INTERFACES.md) | Module contracts |
 | [CALCULATIONS.md](CALCULATIONS.md) | Every formula with a worked example (cost, confidence, ECE, bootstrap) |
-| [DOSE_GATE.md](DOSE_GATE.md), [DOSE_EVIDENCE.md](DOSE_EVIDENCE.md) | The safety gate and the label evidence behind its table |
+| [DOSE_GATE.md](DOSE_GATE.md), [DOSE_EVIDENCE.md](DOSE_EVIDENCE.md), [DOSE_REVIEW_SHEET.csv](DOSE_REVIEW_SHEET.csv) | The safety gate, the label evidence behind its table, and the row review sheet |
 | [GUARDRAILS.md](GUARDRAILS.md) | Input and output guards |
-| [MEDIA_EVAL.md](MEDIA_EVAL.md) | Twelve voice notes and twelve photos through the live build |
+| [MEDIA_EVAL.md](MEDIA_EVAL.md), [MEDIA_EVAL_TABLES.md](MEDIA_EVAL_TABLES.md) | Twelve voice notes and twelve photos through the live build, with the generated tables |
 | [THREE_TIER.md](THREE_TIER.md), [LIVE_POLICIES.md](LIVE_POLICIES.md) | Optional policies (three-tier, calibrated), voice and photo input |
 
 ## Evidence
@@ -26,6 +26,8 @@ Start with the root [README](../README.md). Everything below is grouped by the q
 | Doc | Read it for |
 |-----|-------------|
 | [RESULTS.md](RESULTS.md) | Current results, each with its source file |
+| [NUMBERS.md](NUMBERS.md) | Every headline number and the file and line it comes from |
+| [IMPACT.md](IMPACT.md) | Who it helps and what is measured, scoped to the evidence |
 | [LIMITATIONS.md](LIMITATIONS.md) | What is not shown, failure modes, prior art |
 | [EVIDENCE_SIGNAL.md](EVIDENCE_SIGNAL.md) | Dev measurements behind the current design (D47, D48) |
 | [EXPERIMENT_V5.md](EXPERIMENT_V5.md), [EXPERIMENT.md](EXPERIMENT.md), [EXPERIMENT_V4.md](EXPERIMENT_V4.md) | Pre-registered protocols (test_v5, test_v3, test_v4) |
@@ -38,6 +40,7 @@ Start with the root [README](../README.md). Everything below is grouped by the q
 | Doc | Read it for |
 |-----|-------------|
 | [CLI.md](CLI.md) | Every command and flag |
+| [PROVIDERS.md](PROVIDERS.md) | Using another OpenAI-compatible provider |
 | [DEPLOY.md](DEPLOY.md) | Docker and Azure Container Apps; redeploy with a new key |
 
 ## Project and submission

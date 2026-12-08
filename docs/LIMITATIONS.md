@@ -32,7 +32,7 @@ What this project does not show, where it can fail, and what others already do. 
 - **Service limits.** The live config caps ₹4.00 per question and ₹150 per day; 4 asks run at once (`server::MAX_IN_FLIGHT`), one replica. At the daily cap the server answers 503 "service limit reached". Load numbers: `results/load/`, [LOAD_TEST.md](LOAD_TEST.md).
 - **Rupee figures are modelled.** The ledger multiplies tokens by list prices in the config (read 1 Dec 2026, ₹92.35 per $). The real bill is the gateway dashboard. `config.toml` keeps the frozen reference prices for offline tests and the frozen v1 to v4 replays.
 - **Kimi (T3) is configured but unused live.** It stays for the frozen experiments and `just reproduce`; it is validated on 15 dev rows only.
-- **Keys.** Keys were pasted into chats and logs during development. The exposed Velona key must be replaced before the redeploy; the steps use a new key stored as a secret ([DEPLOY.md](DEPLOY.md)). The public URL still runs an earlier build.
+- **Keys.** Keys were pasted into chats and logs during development. The deployed app (8 Dec 2026) reads its keys from Azure Container Apps secrets, not from the image ([DEPLOY.md](DEPLOY.md)). Revoking the older exposed key is the owner's action and is not recorded in this repo.
 
 ## Failure modes of KisanRoute itself
 
@@ -53,6 +53,7 @@ What this project does not show, where it can fail, and what others already do. 
 Known weaknesses of existing farmer advisory products and LLM routers, the evidence for each, and how KisanRoute responds.
 
 How to read the evidence column:
+
 - Claims come from `docs/notes/research.md` (desk research, 1 Dec 2026) and the earlier design notes. Numbers are the authors' own claims, not our measurements.
 - **Unverified** means we have the source link but have not re-read the exact passage. Check before quoting it to a judge.
 - "Not publicly described" means we found no public mention. It does not prove the feature is absent.
@@ -100,6 +101,7 @@ Being honest here protects us in judging.
 - BM25 retrieval: standard.
 
 What we think is new in combination, and must prove with numbers:
+
 1. A unit-aware pesticide dose gate (ml/L, per acre, per tank to label units, crop registration check) that escalation cannot override.
 2. An audit of the gate against hand labels: wrong doses passed by no check, by an LLM-only check, and by table plus LLM.
 3. A per-node rupee ledger that counts reasoning tokens, failed calls and verifier calls, shown as INR per 1,000 questions on a Pareto chart.

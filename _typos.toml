@@ -1,0 +1,13 @@
+# Intentional words: Hindi/Hinglish transliterations in the dose parser and
+# guards, test fixtures, and "look-alikes".
+[default.extend-words]
+haa = "haa"
+thak = "thak"
+sade = "sade"
+ful = "ful"
+abd = "abd"
+alikes = "alikes"
+unparseable = "unparseable"
+
+[files]
+extend-exclude = ["data/", "results/", "target/", "fuzz/", "*.jsonl", "*.csv", "Cargo.lock"]

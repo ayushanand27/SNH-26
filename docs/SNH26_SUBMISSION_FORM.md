@@ -1,6 +1,6 @@
 # SNH'26 submission form
 
-Fields of the submission form at https://snh.hiringspectov.com/submission/. **Deadline: 8 December 2026 (extended).**
+Fields of the submission form at <https://snh.hiringspectov.com/submission/>. **Deadline: 8 December 2026 (extended).**
 
 | Field | Notes |
 |-------|-------|

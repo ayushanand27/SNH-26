@@ -16,6 +16,7 @@ Written after the test_v3 result and before any v4 router row was produced. At t
 **What changes.** test_v3 showed the shipped router at 35.3% accuracy and 44.3% abstention, with 0.0% leakage coming from the dose gate (see `results/experiment_v3_clean/derived.md`). A second router policy, **RouteLite**, was frozen in commit `4ab0644` (`routing.lite = true`, shipped as `config.lite.toml`) before any v4 router output. It keeps T1 to T3 escalation on Moderate, drops the HighRisk verify call and the post-escalation recheck, and removes refusal on confidence or evidence alone. The dose gate and output guard are unchanged.
 
 **Arms on test_v4 after this amendment.**
+
 1. Router as shipped (`config.toml`), exactly as registered above. Run second, reusing the recorded fixed-arm rows (copy `replay.jsonl` and `calls.jsonl` into a new `--out` directory and pass `--resume`).
 2. **RouteLite** (`config.lite.toml`), added by this amendment. Run first, in `results/experiment_v4_lite`.
 3. Fixed T1, fixed T3, fixed T3+verify, as registered.

@@ -4,10 +4,16 @@ Notable project changes are recorded here. Entries describe capabilities
 present in the repository; benchmark figures and other measured claims remain
 in their committed result files.
 
-## [Unreleased]
+## [1.0.0-snh26] - 2026-12-08
+
+SNH'26 submission build (tag `v1.0.0-snh26`). The public demo runs on Azure Container Apps; the image deployed is recorded in [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ### Added
 
+- Web page redesign: one headline, ask box and preset chips first; answer card with one badge row (route, confidence, dose check, ₹, ms); "How this was decided" panel (auto-open on High risk presets); Settings drawer; footer links; favicon and meta/OG tags; no sideways scroll at 375 px.
+- Answer-first rendering: the Unguarded comparison loads afterwards in its own request; live "Working… N s" counter, 90 s client timeout with Retry, friendly error text with the Kisan Call Centre number.
+- BANNED badge (read from the label-lookup trace), "withheld (not verified)" dose badge, verifier row "skipped (dose gate already withholding)", plain-text stop reasons, safe Markdown rendering of answers.
+- Repo checks: `_typos.toml`, `.markdownlint.json`, `.gitleaksignore` (one test-only fake key).
 - Partial held-out run on fresh Easy and Moderate questions (D52, `results/test_v6_partial/`), shown first in the dashboard Benchmarks tab.
 - `kcc-heldout`: real KCC farmer pesticide questions, shipped design against the answering model alone with no gate (D56); questions frozen with a SHA-256 before the run.
 - Typed `budget` stop kind (D55); emergency and crisis input handling with no model call (D53); Latin-script dose cues and fuzzy pesticide names in the estimator (D54).
@@ -26,7 +32,7 @@ in their committed result files.
 
 - Docker build: the reports compiled into the binary are now in the build context.
 
-## [1.0.0-snh26] - 2026-12-07
+## [1.0.0-rc.1] - 2026-12-07 (untagged pre-release state)
 
 ### Added
 
@@ -41,7 +47,7 @@ in their committed result files.
 
 - README rewritten as a one-screen front page; demo script and submission form rewritten for the live design.
 
-## Before 1.0.0-snh26
+## Before 1.0.0-rc.1
 
 ### Added
 

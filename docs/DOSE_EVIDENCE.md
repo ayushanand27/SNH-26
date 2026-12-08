@@ -1,4 +1,4 @@
-# Dose row evidence (top 8 rows from VERIFY_DOSE_ROWS.md)
+# Dose row evidence (top 8 rows)
 
 **What this is:** an AI-assisted comparison of the eight priority rows in `data/dose_table.csv` against the official CIB&RC list. It is evidence for a person to check, not a verification. Under D31 only a person sets `checked=yes`.
 

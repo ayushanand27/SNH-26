@@ -2,7 +2,7 @@
 
 The image serves the web page and API with `config.live.toml` (copied to `/app/config.toml`): Gemini 3.8 Flash answers every route, DeepSeek v4.1 Flash verifies High-risk answers, the dose gate runs on every route, ₹4.00 per-question cap, ₹150 daily cap. The High-risk verifier is advisory (a disagreement adds a KVK/KCC caution; the answer is not withheld) and `data/raw/` is not in the image, so retrieval searches the dose label table rows, not the KCC corpus. `GET /api/capabilities` reports the cap, the corpus and the models that are live.
 
-**Not done yet:** the public URL still runs an earlier build. Steps below redeploy it. They are written down, not run.
+Deployed 8 Dec 2026. The steps below produced the public demo; live smoke result below.
 
 ## Before you redeploy: use a new key
 

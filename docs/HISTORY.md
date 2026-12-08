@@ -24,7 +24,6 @@ The fresh held-out router-versus-fixed-pipeline experiment is pre-registered
 in [docs/EXPERIMENT.md](EXPERIMENT.md); its test_v4 replication is
 pre-registered in [docs/EXPERIMENT_V4.md](EXPERIMENT_V4.md).
 
-
 ## Table 1 — Live held-out routing (test_v3)
 
 The pre-registered split has 201 questions, with 67 in each route class. The split hash and full report are in [`results/experiment_v3_clean/results.md`](../results/experiment_v3_clean/results.md). Accuracy intervals are Wilson 95% CIs. Cost and mean-latency differences are arm minus fixed T3, with paired-bootstrap 95% CIs (2,000 resamples).
@@ -38,14 +37,12 @@ The pre-registered split has 201 questions, with 67 in each route class. The spl
 
 The router had zero observed unsafe-dose leaks, but it did not beat fixed T3 on raw accuracy, mean cost, or mean latency. It was cheaper/faster for Easy questions (₹0.0044 vs ₹0.0127 per question; p50/p95 501/1,182 vs 604/1,605 ms). For Moderate questions it was costlier/slower (₹0.0280 vs ₹0.0162; 1,603/2,923 vs 717/1,785 ms). This is a safety trade-off, not an all-metrics win.
 
-
 ## Example traces from earlier builds
 
 - **Cheap tier:** “What is the sowing time for rabi maize in Bihar?” took the Easy route on the live deployment (6 Dec 2026): one T1 call, no check, 586 ms server time, stop reason `plan_complete`. The confidence field reads 1.00 only because no check ran; the page prints “not checked”.
 - **Escalation and gate:** “Leaves of my tomato are curling and yellow, what disease is it and how to manage?” took the Moderate route. T1 answered, the evidence check scored support 0.14 and confidence 0.36, below the 0.8 threshold, so it escalated to T3 and a T1 recheck agreed. The answer quoted imidacloprid doses for tomato; the dose table lists imidacloprid for chilli, cotton and rice only, so the gate returned UNKNOWN, withheld the dose and handed off to KCC. 3 calls, ₹0.034, 2,141 ms (step times are the recorded call times; the live replies came from the response cache).
 
 The tomato trace is committed as [`results/sample_trace.json`](../results/sample_trace.json) and is the example the dashboard shows before the first question. These are examples, not additional benchmark rows. The older [`results/demo_traces.json`](../results/demo_traces.json) (1 Dec 2026) was recorded with an earlier graph that ran a T1 self-check on Easy and Moderate, so do not quote it.
-
 
 ## test_v2: live 2-tier router vs fixed pipelines and offline cross-family policies
 
@@ -143,6 +140,7 @@ Paired bootstrap against fixed T3 (2,000 resamples, seed 42; same questions draw
 The tuned router matches the safe pipeline's wrong rate with 1.9 pts more right answers, but costs 37% more per 1,000 questions; against fixed T3 its cost ratio is 1.797 (1.768–1.828) and accuracy −15.8 pts (−23.4 to −9.0). Platt scaling fitted on dev lowered calibration error on test (ECE 0.317 → 0.161 for the agreement signal, 0.198 → 0.144 after the verifier) but did not remove it: T3 was right less often on test than on dev at every raw confidence.
 
 **What this means, plainly.**
+
 - No routed policy beats the best fixed pipeline on cost and accuracy together. One T3 call with no checks is the most accurate (61.4%) and nearly the cheapest, but 38.6% of its answers are wrong and nothing stops them.
 - Every way we found to cut wrong answers (verifier, T1/T3 agreement, thresholds) also cuts right answers, because the verifier and the agreement signal reject many correct T3 answers.
 - The counterfactual router's cost difference from fixed T3 is not significant (interval crosses 1).
