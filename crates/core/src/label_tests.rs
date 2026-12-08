@@ -84,9 +84,11 @@ fn answer_is_deterministic() {
 #[test]
 fn an_unchecked_row_is_never_printed_even_from_an_unfiltered_gate() {
     let d = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
-    // Deliberately NOT passed through verified_only.
+    // Every shipped row is checked since 8 Dec 2026, so these rows are set to
+    // checked=no in a copy. Deliberately NOT passed through verified_only.
+    let dir = tempfile::tempdir().unwrap();
     let raw = DoseGate::load_with_banned(
-        &d.join("dose_table.csv"),
+        &crate::testdata::table_with_late_rows_unchecked(dir.path()),
         &d.join("aliases.csv"),
         &d.join("banned.csv"),
     )

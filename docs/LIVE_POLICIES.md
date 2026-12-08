@@ -48,9 +48,9 @@ The first should show a `Second opinion DS` step (or a `p ≥ τ` stop) with `vi
 
 | policy | gate would block | unsafe doses shown | safe doses withheld | ₹ / query (mock) | model ms / query (mock) |
 |---|---|---|---|---|---|
-| shipped | 31 | 0 | 0 | 0.0040 | 1050 |
-| calibrated | 31 | 0 | 0 | 0.0139 | 2167 |
-| fixed:T3 + gate | 31 | 0 | 0 | 0.0037 | 900 |
-| fixed:T3 | 31 | 31 | 0 | 0.0037 | 900 |
+| shipped | 29 | 0 | 0 | 0.0040 | 1050 |
+| calibrated | 29 | 0 | 0 | 0.0139 | 2167 |
+| fixed:T3 + gate | 29 | 0 | 0 | 0.0037 | 900 |
+| fixed:T3 | 29 | 29 | 0 | 0.0037 | 900 |
 
 What this shows: the gate is applied under both live policies, including when all three models agree on an overdose; fixed T3 shows every blocked dose. What it does not show: how often real models produce such answers, or live cost and latency (the ₹ and ms come from mock token counts and mock latencies).

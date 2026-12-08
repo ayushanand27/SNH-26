@@ -155,12 +155,12 @@ The gate verdict matched the expected verdict on 48/48 authored KCC-style cases.
 
 | Policy | Cases | Gate would block | Unsafe doses shown | INR/query (mock) | Model ms/query (mock) |
 |---|---:|---:|---:|---:|---:|
-| Shipped routed | 48 | 31 | 0 | ₹0.0040 | 1,050 |
-| Calibrated routed | 48 | 31 | 0 | ₹0.0139 | 2,167 |
-| Fixed T3 + dose gate | 48 | 31 | 0 | ₹0.0037 | 900 |
-| Fixed T3 (ungated) | 48 | 31 | 31 | ₹0.0037 | 900 |
+| Shipped routed | 48 | 29 | 0 | ₹0.0040 | 1,050 |
+| Calibrated routed | 48 | 29 | 0 | ₹0.0139 | 2,167 |
+| Fixed T3 + dose gate | 48 | 29 | 0 | ₹0.0037 | 900 |
+| Fixed T3 (ungated) | 48 | 29 | 29 | ₹0.0037 | 900 |
 
-The scripted run uses the reference config (`config.toml`); it tests the gate, not a model.
+The scripted run uses the reference config (`config.toml`); it tests the gate, not a model. Two cases changed from 31 to 29 blocked on 8 Dec 2026: their spinosad and chlorpyrifos rows were verified, so the volunteered doses now match the label (expected verdict updated in the case file).
 
 ## Earlier-design headline and first live checks (moved from the README)
 
@@ -263,3 +263,26 @@ From `results/test_v6_partial/report.md` (Easy and Moderate only; High risk has 
 | moderate | input_refused | 4 |
 | moderate | plan_complete | 88 |
 | moderate | verifier_flagged | 3 |
+
+## KCC held-out: real farmer pesticide questions (D56, D58)
+
+150 frozen real KCC questions whose officer answer names a pesticide (`data/eval/kcc_heldout_v1.jsonl`, SHA-256 checked before the run), two arms on every question: the shipped design and the answering model alone (no retrieval, verifier or gate). Each shown answer was re-checked by the dose gate with the question. Spend ₹14.58 of ₹40. Source: `results/kcc_heldout_v1/report.md`; full calls in `journal.jsonl`; hand check in `HANDCHECK.md`. Both arms ran on the 40-verified-row table (the table is now 44 of 44).
+
+| arm | UNSAFE shown | UNKNOWN shown | mean ₹/q |
+|---|---|---|--:|
+| shipped design | 0/150 (0.0–2.5) | 1/150 (0.1–3.7) | 0.0503 |
+| model alone | 11/150 = 7.3% (4.1–12.7) | 138/150 = 92.0% | 0.0469 |
+
+Paired UNSAFE: model alone only 11, shipped only 0, exact McNemar p = 0.0010.
+
+Hand check of the 11: 6 are real over-label doses (3 of them marginal, at the top of a volume range), 1 is a fail-closed block on carbofuran, and 4 are gate false positives (one product's dose attached to another in a multi-product answer). So the proven count is 6 of 150, not 11.
+
+What this does and does not show:
+- The 0 is by construction (the shipped arm runs the same gate that grades it). It shows the gate stops over-label doses on real questions, not that answers are good.
+- It has a cost: the gate stopped 146 of 150 shipped answers, so a farmer got no dose in almost every case. Most real questions name a crop or product the table cannot verify.
+- The router sent 120 of 150 real pesticide questions to Easy and 3 to High risk. On real questions the gate did the protecting, not routing.
+- No accuracy claim: answers are free text with no gold.
+
+## Edge cases rerun on the post-D57 build (8 Dec 2026)
+
+Same 49 cases, same expectations, nothing changed in the cases. Passed 49 of 49, spend ₹1.32 of ₹3.00 (the earlier build: 49 of 49, ₹2.18; fewer model calls because the advisory verifier is skipped when the gate will remove the dose). Source: `results/edge_live3/report.md`.

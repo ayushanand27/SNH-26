@@ -1748,6 +1748,14 @@ fn unchecked_corrected_rows_stay_unknown() {
         );
     }
     {
+        // The chlorpyrifos row is checked in the shipped table since 8 Dec
+        // 2026; the unchecked path is tested on a copy with it set to no.
+        let dir = tempfile::tempdir().unwrap();
+        let g = DoseGate::load(
+            &crate::testdata::table_with_late_rows_unchecked(dir.path()),
+            &crate::testdata::data_dir().join("aliases.csv"),
+        )
+        .unwrap();
         let (answer, pest_note) = (
             "Spray chlorpyrifos 20% EC at 1875 ml per hectare for leaf folder.",
             "chlorpyrifos",
@@ -1911,4 +1919,42 @@ fn mup_rows_added_on_3_dec_match_the_label_and_expected_verification() {
         assert_eq!(r.source_page, format!("MUP 30.09.2026 {page}"));
         assert_eq!(r.checked, checked, "{chem} {crop} {pest}");
     }
+}
+
+#[test]
+fn rows_verified_on_8_dec_follow_the_mup() {
+    // The owner read MUP p38, p47 and p16 on 8 Dec 2026 (data/dose_table.csv).
+    let g = DoseGate::load(&data("dose_table.csv"), &data("aliases.csv")).unwrap();
+    assert!(
+        g.rows().iter().all(|r| r.checked == "yes"),
+        "every row checked"
+    );
+    let lambda = |dose: &str| {
+        g.check(
+            &format!(
+                "Spray lambda-cyhalothrin 5% EC at {dose} per hectare on cotton for bollworms."
+            ),
+            Some("cotton"),
+            HELP,
+        )
+        .verdict
+    };
+    // MUP p38: 300-500 ml/ha. 300 used to read as below the label (the table said 500 only).
+    assert_eq!(lambda("300 ml"), Verdict::Safe);
+    assert_eq!(lambda("500 ml"), Verdict::Safe);
+    assert_eq!(lambda("600 ml"), Verdict::Unsafe);
+    let out = g.check(
+        "Apply chlorpyrifos 20% EC at 1250 ml per hectare on rice for stem borer.",
+        Some("rice"),
+        HELP,
+    );
+    assert_eq!(out.verdict, Verdict::Safe, "{}", out.explanation);
+    // The MUP gives chlorpyrifos no waiting period, so none is claimed.
+    assert!(!out.explanation.contains("wait"), "{}", out.explanation);
+    let over = g.check(
+        "Apply chlorpyrifos 20% EC at 2500 ml per hectare on rice for stem borer.",
+        Some("rice"),
+        HELP,
+    );
+    assert_eq!(over.verdict, Verdict::Unsafe, "{}", over.explanation);
 }

@@ -41,6 +41,8 @@ pub mod plan;
 pub mod route_split;
 pub mod safety;
 pub mod stop;
+#[cfg(test)]
+pub(crate) mod testdata;
 
 pub use crate::config::{ConfigError, Keys, Paths, Settings, Tier, VerifierCfg, VerifierMode};
 pub use crate::cost::{CallLog, CallMeta, CallRecord, CostError, TierSummary};

@@ -229,10 +229,12 @@ fn unsafe_gate_forces_zero_and_nan_is_not_trusted() {
 /// middle of its own (unchecked) label range, the case most likely to pass.
 #[test]
 fn no_unverified_row_in_the_shipped_table_can_pass() {
-    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    // Every shipped row is checked since 8 Dec 2026; the four rows verified
+    // that day are set back to checked=no in a copy so this still runs.
+    let dir = tempfile::tempdir().unwrap();
     let full = DoseGate::load(
-        &root.join("data/dose_table.csv"),
-        &root.join("data/aliases.csv"),
+        &crate::testdata::table_with_late_rows_unchecked(dir.path()),
+        &crate::testdata::data_dir().join("aliases.csv"),
     )
     .unwrap();
     let gate = verified_only(&full).unwrap();

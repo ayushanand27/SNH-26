@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""I3: write docs/DOSE_REVIEW_SHEET.csv, the 40 checked rows of data/dose_table.csv for a re-check.
+"""I3: write docs/DOSE_REVIEW_SHEET.csv, the checked rows of data/dose_table.csv for a re-check.
 
 Read-only on the table. `date_checked` is the window the table's own header gives; per-row dates were not
 recorded. The last three columns are empty on purpose. A re-check by the project owner is not an
