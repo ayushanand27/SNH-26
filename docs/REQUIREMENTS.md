@@ -1,6 +1,6 @@
 # Requirements: SNH-AI-02 NeuroRoute
 
-How each requirement of the problem statement maps to this repo. The statement in full is in [PROBLEM.md](PROBLEM.md); the hackathon rules and judging weights are in [SNH26_RULES.md](SNH26_RULES.md). Rows describe the current build: `config.live.toml`, decision D48 in [DECISIONS.md](DECISIONS.md). Every command runs offline (canned mock answers, no key, no network), so it shows routing and trace shape, not live quality, latency or billing.
+How each requirement of the problem statement maps to this repo. The statement in full is in [PROBLEM.md](PROBLEM.md); the hackathon rules and judging weights are in [SNH26_RULES.md](SNH26_RULES.md). Rows describe the current build: `config.live.toml`, decision D48 in [DECISIONS.md](DECISIONS.md). Every command runs offline (canned mock answers, no key, no network), so it shows routing and trace shape, not live quality, latency or billing. The AI track page (https://snh.hiringspectov.com/tracks/ai/, read 8 Dec 2026) lists the same six expected outputs for NeuroRoute as section 3 below; it adds no other requirement.
 
 ## The statement in one paragraph
 

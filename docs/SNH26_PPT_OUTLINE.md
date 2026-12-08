@@ -4,7 +4,7 @@ Follows the slide order in [SNH26_PPT_FORMAT.md](SNH26_PPT_FORMAT.md). Every num
 
 ## 01 Basic info
 - Full name: `<FULL_NAME>`
-- Track: AI
+- Track: AI ([AI track page](https://snh.hiringspectov.com/tracks/ai/)), challenge 02 SNH-AI-02 NeuroRoute
 - Project ID: `<PROJECT_ID>`
 - Title: **KisanRoute: a safety-gated inference router for farmer questions**
 
