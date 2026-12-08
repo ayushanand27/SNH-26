@@ -47,7 +47,9 @@ It prints first: expected cost about ₹1.5 to ₹5 (dev mean ₹0.0486 to ₹0.
 | Run | Status split | Req/s | p50 | p95 |
 |---|---|---|---|---|
 | live, Easy, c = 4, n = 40 (`results/load/live_20261208_0913/easy_c4.json`) | 40 of 40 are 200, all `plan_complete`, 1 model call each | 0.37 | 6.1 s | 22.6 s (p99 23.6 s) |
-| live, High risk | not measured | not measured | not measured | not measured |
+| live, High risk, c = 4, n = 40 (`results/load/live_20261208_1304/high_risk_c4.json`) | **INVALID**: 38 of 40 are 200 (all `dose_gate_blocked`), 2 are 504 at the 60 s server timeout | 0.27 | 6.1 s | 43.5 s (of the 38 that answered) |
+
+**High-risk live runs, 8 Dec 2026: not a valid measurement, reported as it came.** Two runs (`live_20261208_1259`, `live_20261208_1304`), each 40 distinct questions at 4 in flight, each ended with exactly 2 requests answered 504 after the 60 s server timeout (a model call plus its retry ran past 60 s). The 38 that answered cost ₹2.28 in total (mean ₹0.057 a question, both runs ₹2.27 to ₹2.28) with p50 about 6 s and p95 43 to 49 s. The script marks both INVALID because a request was not a 200, so these are not a throughput claim and not a "pass". What they do show: 5% of High-risk requests exceeded 60 s under provider slowness, on both runs.
 
 The valid run: 40 distinct Easy questions, 4 at a time, 107 s wall, spend ₹2.15 reported (mean ₹0.0538 a question), min 3.2 s and max 23.9 s per request. Throughput is set by model latency, not by the server: 4 requests in flight and a 6 s median give about 0.4 req/s. It says nothing about High risk, higher concurrency or the public deployment.
 
@@ -57,6 +59,6 @@ The valid run: 40 distinct Easy questions, 4 at a time, 107 s wall, spend ₹2.1
 
 ## What this does not cover
 
-- Live concurrency was tested once: 40 Easy questions at 4 in flight. High risk, higher concurrency, provider rate limits under heavier load and retries are untested.
+- Live concurrency was tested validly once: 40 Easy questions at 4 in flight. High risk was run twice and both runs were invalid (2 of 40 hit the 60 s server timeout). Higher concurrency, provider rate limits under heavier load and retries are untested.
 - One replica only; no test of scaling out, of the ₹150 daily cap being reached under load, or of the circuit breaker.
 - Python threads on the same machine as the server: client overhead is included in the offline numbers.
