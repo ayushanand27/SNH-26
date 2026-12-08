@@ -363,6 +363,111 @@ pub fn make_split_v6_partial(raw_dir: &Path, splits_dir: &Path) -> anyhow::Resul
     Ok(())
 }
 
+/// Fresh Easy rows wanted in `test_v6_easy` (D59).
+pub const TEST_V6_EASY_N: usize = 300;
+/// Seed of `test_v6_easy` (D59); differs from `TEST_V6_PARTIAL_SEED`.
+pub const TEST_V6_EASY_SEED: u64 = 20261209;
+
+/// Freeze `test_v6_easy` (D59): 300 fresh BBK MCQs the current estimator routes
+/// Easy, not in any committed or local split under `splits_dir` (by id and
+/// normalised text) and not in `test_v6_partial.ids.txt`. Needs the local
+/// `test_v6_partial.jsonl` too, so the text check covers it.
+///
+/// # Errors
+/// Fails, writing nothing, if fewer than 300 fresh Easy rows exist, if the
+/// local `test_v6_partial.jsonl` or its ids file is missing, or if raw inputs are missing.
+pub fn make_split_v6_easy(raw_dir: &Path, splits_dir: &Path) -> anyhow::Result<()> {
+    let rows = candidates(raw_dir)?;
+    for f in ["test_v6_partial.jsonl", "test_v6_partial.ids.txt"] {
+        if !splits_dir.join(f).exists() {
+            bail!("{f} missing in {}: nothing written", splits_dir.display());
+        }
+    }
+    let mut ids = std::collections::HashSet::new();
+    let mut texts = std::collections::HashSet::new();
+    let mut used = Vec::new();
+    for entry in std::fs::read_dir(splits_dir)? {
+        let path = entry?.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
+            continue;
+        }
+        for row in read_jsonl::<SplitRow>(&path)? {
+            ids.insert(row.id);
+            texts.insert(text_key(&row.question));
+        }
+        used.push(
+            path.file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default()
+                .to_string(),
+        );
+    }
+    for line in std::fs::read_to_string(splits_dir.join("test_v6_partial.ids.txt"))?.lines() {
+        if !line.starts_with('#') && !line.trim().is_empty() {
+            ids.insert(line.trim().to_string());
+        }
+    }
+    used.sort();
+    let mut seen_ids = std::collections::HashSet::new();
+    let mut seen_texts = std::collections::HashSet::new();
+    let mut pool = Vec::new();
+    for row in rows.into_iter().filter(|r| r.source == "bbk") {
+        let key = text_key(&row.question);
+        if ids.contains(&row.id)
+            || texts.contains(&key)
+            || !seen_ids.insert(row.id.clone())
+            || !seen_texts.insert(key)
+        {
+            continue;
+        }
+        if row.route.as_str() == "easy" {
+            pool.push(row);
+        }
+    }
+    println!(
+        "fresh Easy rows after leaving out {} splits: {}",
+        used.len(),
+        pool.len()
+    );
+    if pool.len() < TEST_V6_EASY_N {
+        bail!(
+            "only {} fresh Easy rows, need {TEST_V6_EASY_N}: nothing written",
+            pool.len()
+        );
+    }
+    let key = |r: &SplitRow| {
+        use sha2::{Digest, Sha256};
+        hex::encode(Sha256::digest(
+            format!("{TEST_V6_EASY_SEED}|easy|{}|{}", r.source, r.id).as_bytes(),
+        ))
+    };
+    pool.sort_by(|a, b| key(a).cmp(&key(b)).then_with(|| a.id.cmp(&b.id)));
+    let picked: Vec<SplitRow> = pool.into_iter().take(TEST_V6_EASY_N).collect();
+    let hash = freeze(splits_dir, "test_v6_easy", &picked, false)?;
+    let meta = serde_json::json!({
+        "seed": TEST_V6_EASY_SEED,
+        "sampling": "sha256(seed|easy|source|id), ascending, tie by id",
+        "n": picked.len(),
+        "excluded_splits": used,
+        "test_v6_easy_sha256": hash,
+    });
+    std::fs::write(
+        splits_dir.join("test_v6_easy.json"),
+        format!("{}\n", serde_json::to_string_pretty(&meta)?),
+    )?;
+    let idlines: Vec<String> = picked.iter().map(|r| r.id.clone()).collect();
+    std::fs::write(
+        splits_dir.join("test_v6_easy.ids.txt"),
+        format!(
+            "# ids only; question text is licensed BhashaBench-Krishi and is not committed.\n# sha256 of the full split file is in test_v6_easy.jsonl.sha256\n{}\n",
+            idlines.join("\n")
+        ),
+    )?;
+    println!("{}", route_counts(&picked));
+    println!("test_v6_easy.jsonl sha256 {hash}");
+    Ok(())
+}
+
 fn make_fresh_test_split(
     raw_dir: &Path,
     splits_dir: &Path,

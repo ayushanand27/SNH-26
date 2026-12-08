@@ -188,13 +188,18 @@ async fn run_heldout(
         ctx.settings.budget.max_inr_per_question = cap_q;
         println!("real spend in the journals: ₹{spent:.2} of ₹{budget_inr:.2}");
     }
-    let md = heldout_report(&rows, &a, &b, spent, budget_inr)?;
+    let name = split
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default();
+    let md = heldout_report(name, &rows, &a, &b, spent, budget_inr)?;
     fs::write(out.join("report.md"), &md)?;
     println!("{md}");
     Ok(())
 }
 
 fn heldout_report(
+    name: &str,
     rows: &[SplitRow],
     a: &HashMap<String, RouterRow>,
     b: &HashMap<String, RouterRow>,
@@ -212,11 +217,21 @@ fn heldout_report(
     let mut o = String::new();
     writeln!(
         o,
-        "# Partial held-out run: test_v6_partial (Easy and Moderate only)\n"
+        "# Partial held-out run: {name} ({})\n",
+        if name == "test_v6_easy" {
+            "Easy only, D59"
+        } else {
+            "Easy and Moderate only"
+        }
     )?;
+    let note = if name == "test_v6_easy" {
+        "Pre-registered in D59 before any run: cost per question of the shipped design against fixed Gemini + gate (no retrieval), paired bootstrap 95% interval of the ratio, and accuracy difference; thresholds and the verdict are in `analysis.md` (`scripts/analyze_v6_easy.py`). No tuning afterwards. The 3-point and McNemar columns below are the D52 template and are not the D59 criterion."
+    } else {
+        "Pre-registered in D52 before any run: accuracy of the shipped design within 3 points of fixed Gemini + gate on each route; the retrieval effect is the paired comparison below, reported either way; no tuning afterwards. **High risk has no fresh rows, so there is no held-out run of High risk.**"
+    };
     writeln!(
         o,
-        "Split `data/splits/test_v6_partial.jsonl` ({} rows). Pairs completed: {} of {}. Real spend ₹{spent:.2} (cap ₹{cap:.2}). Pre-registered in D52 before any run: accuracy of the shipped design within 3 points of fixed Gemini + gate on each route; the retrieval effect is the paired comparison below, reported either way; no tuning afterwards. **High risk has no fresh rows, so there is no held-out run of High risk.** Same grader as the dev arms.\n",
+        "Split `data/splits/{name}.jsonl` ({} rows). Pairs completed: {} of {}. Real spend ₹{spent:.2} (cap ₹{cap:.2}). {note} Same grader as the dev arms.\n",
         rows.len(),
         sa.len(),
         rows.len()
@@ -324,7 +339,7 @@ pub async fn run_cli(
     if split
         .file_stem()
         .and_then(|s| s.to_str())
-        .is_some_and(|s| s.starts_with("test_v6_partial"))
+        .is_some_and(|s| s.starts_with("test_v6_partial") || s == "test_v6_easy")
     {
         return run_heldout(ctx, split, out, budget_inr, run).await;
     }

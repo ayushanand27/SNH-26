@@ -37,3 +37,5 @@ data/eval/*.mp3
 # D52: question text is licensed (BhashaBench-Krishi); commit only the ids and the sha256
 data/splits/test_v6_partial.json
 data/splits/test_v6_partial.jsonl
+data/splits/test_v6_easy.json
+data/splits/test_v6_easy.jsonl
