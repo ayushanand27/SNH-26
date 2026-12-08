@@ -30,7 +30,7 @@ secrecy = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 thiserror = "2"
-toml = "0.8"
+toml = "1.2"
 # dev-only
 approx = "0.5"
 pretty_assertions = "1"
