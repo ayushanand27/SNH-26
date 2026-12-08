@@ -1,0 +1,141 @@
+{
+ "question": "Which pesticide should I spray for aphids in my mustard and how much per acre?",
+ "policy": "routed",
+ "estimate": {
+  "features": {
+   "words": 15,
+   "has_devanagari": false,
+   "dose_or_chemical": true,
+   "multi_part": true,
+   "numeric": false,
+   "domain_terms": 1
+  },
+  "score": 1.4,
+  "route": "high_risk",
+  "reasons": [
+   "dose/chemical words [pesticide, spray, dose cue (how much / per area or tank)]: +1.00, and safety floor: always high risk",
+   "pest/disease words [aphids]: 1 counted Ã— 0.15 = +0.15",
+   "more than one question (1 '?', 2 question words): +0.25",
+   "score 1.40 (1.00 or more) â†’ high_risk"
+  ]
+ },
+ "plan": {
+  "route": "high_risk",
+  "nodes": [
+   {
+    "id": 0,
+    "kind": {
+     "type": "retrieve",
+     "k": 5
+    },
+    "deps": []
+   },
+   {
+    "id": 1,
+    "kind": {
+     "type": "answer",
+     "tier": "T2"
+    },
+    "deps": [
+     0
+    ]
+   },
+   {
+    "id": 2,
+    "kind": {
+     "type": "verify",
+     "tier": "T1"
+    },
+    "deps": [
+     1
+    ]
+   },
+   {
+    "id": 3,
+    "kind": {
+     "type": "dose_gate"
+    },
+    "deps": [
+     2
+    ]
+   },
+   {
+    "id": 4,
+    "kind": {
+     "type": "stop"
+    },
+    "deps": [
+     3
+    ]
+   }
+  ],
+  "budget_inr": 0.398952,
+  "graph_decisions": [
+   {
+    "node": "Retrieve k=5",
+    "included": true,
+    "reason": "ground the answer in KCC passages"
+   },
+   {
+    "node": "Answer T2",
+    "included": true,
+    "reason": "tier chosen by route and by what the cap allows"
+   },
+   {
+    "node": "Verify T1",
+    "included": true,
+    "reason": "a different model checks a high-risk answer"
+   },
+   {
+    "node": "DoseGate",
+    "included": true,
+    "reason": "a chemical or dose is named: no dose is shown unless a checked label row allows it"
+   },
+   {
+    "node": "Stop",
+    "included": true,
+    "reason": "end; return the answer or hand off to KCC"
+   },
+   {
+    "node": "EvidenceCheck",
+    "included": false,
+    "reason": "evidence overlap does not separate right from wrong on dev (docs/EVIDENCE_SIGNAL.md)"
+   },
+   {
+    "node": "graph",
+    "included": true,
+    "reason": "chose route template: worst case â‚¹0.69 fits"
+   }
+  ]
+ },
+ "events": [],
+ "answer": "Our advisor can't be reached right now, so we won't guess. Please call the Kisan Call Centre at 1800-180-1551 (toll free) or ask your nearest Krishi Vigyan Kendra (KVK).",
+ "gate": null,
+ "confidence": 0.0,
+ "model_confidence": null,
+ "evidence_support": null,
+ "input_refused": null,
+ "output_issues": [],
+ "abstention": null,
+ "provider_failure": true,
+ "total_inr": 0.0,
+ "budget_limit_inr": null,
+ "total_ms": 0.0,
+ "wall_ms": 18038.7884,
+ "calls": 0,
+ "escalated": false,
+ "stop_reason": "no model reachable",
+ "stop_kind": "no_model_reachable",
+ "path": [],
+ "input": "text",
+ "needs": {
+  "vision": false,
+  "audio": false,
+  "retrieval": true,
+  "tool": true,
+  "verify": true,
+  "budget_inr": 4.0,
+  "max_steps": 5
+ },
+ "calibrated": null
+}
