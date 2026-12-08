@@ -1,0 +1,4 @@
+[2m2026-12-08T03:37:22.616803Z[0m [32m INFO[0m [2mkisanroute[0m[2m:[0m dose table: only verified rows are used [3mverified[0m[2m=[0m40 [3mrows[0m[2m=[0m44
+[2m2026-12-08T03:37:22.882733Z[0m [32m INFO[0m [2mkisanroute[0m[2m:[0m providers configured [3mproviders[0m[2m=[0mOpenAI-compatible (keys loaded, [REDACTED]), fallback Ollama llama3.1:8b at http://localhost:11434
+[2m2026-12-08T03:37:22.884688Z[0m [32m INFO[0m [2mkisanroute[0m[2m:[0m instance capabilities [3mcapabilities[0m[2m=[0mvoice: live | photo: live | policy: shipped (calibrated: unavailable)
+[2m2026-12-08T03:37:22.886479Z[0m [32m INFO[0m [2mkisanroute::server[0m[2m:[0m KisanRoute server listening [3maddress[0m[2m=[0m127.0.0.1:18080 [3mapi_token[0m[2m=[0m"off"

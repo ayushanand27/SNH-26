@@ -1,0 +1,300 @@
+{
+ "question": "easy",
+ "n": 40,
+ "concurrency": 4,
+ "status": {
+  "200": 40
+ },
+ "wall_s": 107.109,
+ "req_per_s": 0.37,
+ "p50_ms_200": 6098.998999994365,
+ "p95_ms_200": 22566.082875005668,
+ "p99_ms_200": 23604.902397997794,
+ "stop_kinds": {
+  "plan_complete": 40
+ },
+ "spend_inr_reported": 2.1516,
+ "requests": [
+  {
+   "code": 200,
+   "ms": 4348.8,
+   "stop_kind": "plan_complete",
+   "inr": 0.0398,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 5273.7,
+   "stop_kind": "plan_complete",
+   "inr": 0.0445,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 7270.0,
+   "stop_kind": "plan_complete",
+   "inr": 0.0439,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 7300.9,
+   "stop_kind": "plan_complete",
+   "inr": 0.0445,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 3396.2,
+   "stop_kind": "plan_complete",
+   "inr": 0.0478,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 3799.1,
+   "stop_kind": "plan_complete",
+   "inr": 0.0525,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 4533.8,
+   "stop_kind": "plan_complete",
+   "inr": 0.0464,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 4874.8,
+   "stop_kind": "plan_complete",
+   "inr": 0.0406,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 5384.5,
+   "stop_kind": "plan_complete",
+   "inr": 0.0525,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 5007.0,
+   "stop_kind": "plan_complete",
+   "inr": 0.0445,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 5795.6,
+   "stop_kind": "plan_complete",
+   "inr": 0.0525,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 7762.1,
+   "stop_kind": "plan_complete",
+   "inr": 0.1573,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 3754.6,
+   "stop_kind": "plan_complete",
+   "inr": 0.0465,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 3477.1,
+   "stop_kind": "plan_complete",
+   "inr": 0.052,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 3791.3,
+   "stop_kind": "plan_complete",
+   "inr": 0.0462,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 3926.2,
+   "stop_kind": "plan_complete",
+   "inr": 0.0437,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 3585.9,
+   "stop_kind": "plan_complete",
+   "inr": 0.042,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 22534.7,
+   "stop_kind": "plan_complete",
+   "inr": 0.0437,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 23888.0,
+   "stop_kind": "plan_complete",
+   "inr": 0.0492,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 13574.0,
+   "stop_kind": "plan_complete",
+   "inr": 0.0495,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 3726.2,
+   "stop_kind": "plan_complete",
+   "inr": 0.0426,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 3212.5,
+   "stop_kind": "plan_complete",
+   "inr": 0.0459,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 4250.1,
+   "stop_kind": "plan_complete",
+   "inr": 0.0459,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 11660.9,
+   "stop_kind": "plan_complete",
+   "inr": 0.0429,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 6402.4,
+   "stop_kind": "plan_complete",
+   "inr": 0.0473,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 3330.4,
+   "stop_kind": "plan_complete",
+   "inr": 0.0467,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 21190.9,
+   "stop_kind": "plan_complete",
+   "inr": 0.0512,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 21419.0,
+   "stop_kind": "plan_complete",
+   "inr": 0.0492,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 23162.2,
+   "stop_kind": "plan_complete",
+   "inr": 0.0672,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 18806.0,
+   "stop_kind": "plan_complete",
+   "inr": 0.042,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 3591.2,
+   "stop_kind": "plan_complete",
+   "inr": 0.0503,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 22381.1,
+   "stop_kind": "plan_complete",
+   "inr": 0.0489,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 17047.6,
+   "stop_kind": "plan_complete",
+   "inr": 0.0465,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 18603.0,
+   "stop_kind": "plan_complete",
+   "inr": 0.0877,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 8710.2,
+   "stop_kind": "plan_complete",
+   "inr": 0.0484,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 3580.3,
+   "stop_kind": "plan_complete",
+   "inr": 0.0415,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 19422.6,
+   "stop_kind": "plan_complete",
+   "inr": 0.0448,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 22299.6,
+   "stop_kind": "plan_complete",
+   "inr": 0.042,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 12352.7,
+   "stop_kind": "plan_complete",
+   "inr": 0.0453,
+   "calls": 1
+  },
+  {
+   "code": 200,
+   "ms": 21301.5,
+   "stop_kind": "plan_complete",
+   "inr": 0.1758,
+   "calls": 1
+  }
+ ],
+ "mean_inr_per_request": 0.0538
+}
