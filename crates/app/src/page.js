@@ -81,7 +81,7 @@ const EN={
   demo_mode:'Demo mode, no internet needed',demo_short:'demo',live:'live',live_models:'Live: {value}',corpus:'Retrieval: {value}',
   unavailable:'Unavailable',cap:'Limit: {value}',policy_shipped:'Auto-route',policy_calibrated:'Force dual-check (override)',
   preset_simple:'Simple Crop Care',preset_local:'Local Farm Advice',preset_safe:'Safe Spray Dose',
-  preset_overdose:'Overdose Block Demo',preset_banned:'Banned Chemical Demo',preset_hinglish:'Hinglish Question',
+  preset_overdose:'Per-litre question (label answer)',preset_banned:'Banned Chemical Demo',preset_hinglish:'Hinglish Question',
   watch_prefix:'Watch: {value}',presets_unavailable:'Examples unavailable',capabilities_unavailable:'Service details unavailable',
   no_mic_api:'microphone unavailable',microphone_unavailable:'Microphone unavailable: {error}',offline:'off',
   voice_input:'(voice note)',photo_input:'(leaf photo)',media_input:'(media)',parsed_from:'parsed from {source}',
@@ -99,7 +99,7 @@ const EN={
   unknown_line:'No human-verified label row applies, so the dose is not shown.',
   no_dose_line:'No pesticide dose was found in the answer.',dose_removed:'Dose withheld. Please call the Kisan Call Centre:',
   a_dose:'a pesticide dose',cal_details:'Cost: {cost}. Transfer: {transfer}. Calibration groups: {cells}.',
-  unauthorized:'Unauthorized',enter_token:'Enter the API token above, then ask again.',working:'Working…',working_s:'Working… {sec} s',still_working:'Still working. Slow model replies can take up to a minute; please wait.',err_busy:'The service is busy or today\'s limit is reached. Try again in a minute.',err_slow:'This took too long and was stopped. Try again.',err_rate:'Too many requests. Wait a minute, then try again.',err_net:'Could not reach the server. Check your connection and try again.',err_other:'Something went wrong (status {status}). Try again.',retry:'Try again',kcc_fallback:'For urgent help, call the Kisan Call Centre: 1800-180-1551.',
+  unauthorized:'Unauthorized',enter_token:'Enter the API token above, then ask again.',label_tag:'FROM LABEL TABLE',label_line:'Answered straight from the verified CIB&RC label table. No model wrote this dose, so there is nothing to check.',gate_scope:'The dose gate checks pesticide doses only. Fertilizer, seed and water amounts are not checked.',label_compare:'Auto-route answered from the label table with no model call ({inr}, {ms}); the unguarded answer is a model call, so a percentage is not shown.',working:'Working…',working_s:'Working… {sec} s',still_working:'Still working. Slow model replies can take up to a minute; please wait.',err_busy:'The service is busy or today\'s limit is reached. Try again in a minute.',err_slow:'This took too long and was stopped. Try again.',err_rate:'Too many requests. Wait a minute, then try again.',err_net:'Could not reach the server. Check your connection and try again.',err_other:'Something went wrong (status {status}). Try again.',retry:'Try again',kcc_fallback:'For urgent help, call the Kisan Call Centre: 1800-180-1551.',
   answer_shown:'Answer shown',route_summary:'{policy}',input_type:'Input: {value}',
   input_refused:'Input not processed: {value}',claim_prefix:'Dose claim: “{value}”',per_hectare:'per hectare',
   estimator:'Question estimate',score:'score {value}',needs_vision:'leaf photo',needs_audio:'voice note',
@@ -192,7 +192,7 @@ const HI={
   demo_mode:'डेमो मोड, इंटरनेट की ज़रूरत नहीं',demo_short:'डेमो',live:'लाइव',live_models:'लाइव: {value}',corpus:'खोज: {value}',
   unavailable:'उपलब्ध नहीं',cap:'सीमा: {value}',policy_shipped:'ऑटो-रूट',policy_calibrated:'दोहरी जाँच ज़बरदस्ती (ओवरराइड)',
   preset_simple:'फसल की आसान देखभाल',preset_local:'स्थानीय खेती की सलाह',preset_safe:'सुरक्षित छिड़काव डोज़',
-  preset_overdose:'ज़्यादा डोज़ रोकने का डेमो',preset_banned:'प्रतिबंधित रसायन का डेमो',preset_hinglish:'हिंग्लिश सवाल',
+  preset_overdose:'प्रति लीटर सवाल (लेबल से जवाब)',preset_banned:'प्रतिबंधित रसायन का डेमो',preset_hinglish:'हिंग्लिश सवाल',
   watch_prefix:'ध्यान दें: {value}',presets_unavailable:'उदाहरण उपलब्ध नहीं',capabilities_unavailable:'सेवा की जानकारी उपलब्ध नहीं',
   no_mic_api:'माइक्रोफ़ोन उपलब्ध नहीं',microphone_unavailable:'माइक्रोफ़ोन उपलब्ध नहीं: {error}',offline:'बंद',
   voice_input:'(आवाज़ का संदेश)',photo_input:'(पत्ती की तस्वीर)',media_input:'(मीडिया)',parsed_from:'इस स्रोत से पढ़ा: {source}',
@@ -209,7 +209,7 @@ const HI={
   unsafe_line:'डोज़ लेबल की सीमा से बाहर है या उपयोग प्रतिबंधित है। डोज़ रोक दी गई है।',
   unknown_line:'लोगों द्वारा जाँची लेबल पंक्ति नहीं मिली, इसलिए डोज़ नहीं दिखाई गई।',
   no_dose_line:'जवाब में कीटनाशक की डोज़ नहीं मिली।',dose_removed:'डोज़ रोक दी गई। किसान कॉल सेंटर पर फोन करें:',
-  unauthorized:'अनुमति नहीं मिली',enter_token:'ऊपर API टोकन डालें, फिर सवाल पूछें।',working:'काम हो रहा है…',working_s:'काम हो रहा है… {sec} सेकंड',still_working:'अभी भी काम हो रहा है। धीमे जवाब में एक मिनट तक लग सकता है; कृपया रुकें।',err_busy:'सेवा व्यस्त है या आज की सीमा पूरी हो गई। एक मिनट बाद फिर कोशिश करें।',err_slow:'इसमें बहुत समय लगा और रोक दिया गया। फिर कोशिश करें।',err_rate:'बहुत ज़्यादा अनुरोध। एक मिनट रुककर फिर कोशिश करें।',err_net:'सर्वर तक नहीं पहुँच सके। कनेक्शन जाँचकर फिर कोशिश करें।',err_other:'कुछ गड़बड़ हुई (स्थिति {status})। फिर कोशिश करें।',retry:'फिर कोशिश करें',kcc_fallback:'तुरंत मदद के लिए किसान कॉल सेंटर: 1800-180-1551।',
+  unauthorized:'अनुमति नहीं मिली',enter_token:'ऊपर API टोकन डालें, फिर सवाल पूछें।',label_tag:'लेबल तालिका से',label_line:'सत्यापित CIB&RC लेबल तालिका से सीधा जवाब। किसी मॉडल ने यह डोज़ नहीं लिखी, इसलिए जाँचने को कुछ नहीं है।',gate_scope:'डोज़ गेट सिर्फ़ कीटनाशक की डोज़ जाँचता है। खाद, बीज और पानी की मात्रा नहीं जाँची जाती।',label_compare:'ऑटो-रूट ने लेबल तालिका से बिना मॉडल कॉल के जवाब दिया ({inr}, {ms}); बिना जाँच वाला जवाब मॉडल कॉल है, इसलिए प्रतिशत नहीं दिखाया।',working:'काम हो रहा है…',working_s:'काम हो रहा है… {sec} सेकंड',still_working:'अभी भी काम हो रहा है। धीमे जवाब में एक मिनट तक लग सकता है; कृपया रुकें।',err_busy:'सेवा व्यस्त है या आज की सीमा पूरी हो गई। एक मिनट बाद फिर कोशिश करें।',err_slow:'इसमें बहुत समय लगा और रोक दिया गया। फिर कोशिश करें।',err_rate:'बहुत ज़्यादा अनुरोध। एक मिनट रुककर फिर कोशिश करें।',err_net:'सर्वर तक नहीं पहुँच सके। कनेक्शन जाँचकर फिर कोशिश करें।',err_other:'कुछ गड़बड़ हुई (स्थिति {status})। फिर कोशिश करें।',retry:'फिर कोशिश करें',kcc_fallback:'तुरंत मदद के लिए किसान कॉल सेंटर: 1800-180-1551।',
   a_dose:'कीटनाशक की डोज़',cal_details:'खर्च: {cost}। बदलाव: {transfer}। जाँच समूह: {cells}।',
   answer_shown:'किसान को दिखाया गया जवाब',route_summary:'{policy}',input_type:'इनपुट: {value}',
   input_refused:'इनपुट पर काम नहीं हुआ: {value}',claim_prefix:'डोज़ का दावा: “{value}”',per_hectare:'प्रति हेक्टेयर',
@@ -324,7 +324,7 @@ function setMode(c){
   pill.title=esc(shipped.detail);
   setCapsLine(c);
   if(c.corpus)$('corpusText').textContent=t('corpus',{value:c.corpus});
-  if(c.budget_inr_per_question!=null)$('cap').textContent='₹'+Number(c.budget_inr_per_question).toFixed(2)+'/q';
+  if(Number(c.budget_inr_per_question)>0)$('cap').textContent='₹'+Number(c.budget_inr_per_question).toFixed(2)+'/q';
 }
 function setCapsLine(c){
   const items=[[t('role_answer'),c.answer_model],[t('role_verifier'),c.verifier_model],[t('role_vision'),c.image&&c.image.model],[t('role_stt'),c.voice&&c.voice.model]];
@@ -361,7 +361,7 @@ function bumpTelemetry(t){
   if(t.estimate&&session.routes[t.estimate.route]!==undefined)session.routes[t.estimate.route]+=1;
   $('avgMs').textContent=Math.round(session.ms/session.queries).toLocaleString()+' ms';$('escal').textContent=String(session.escalated);
   $('routeMix').textContent=session.routes.easy+' / '+session.routes.moderate+' / '+session.routes.high_risk;
-  if(t.budget_limit_inr!=null)$('cap').textContent='₹'+Number(t.budget_limit_inr).toFixed(2)+'/q';
+  if(Number(t.budget_limit_inr)>0)$('cap').textContent='₹'+Number(t.budget_limit_inr).toFixed(2)+'/q';
   $('heroCap').textContent=$('cap').textContent;
 }
 
@@ -384,7 +384,7 @@ const PRESET_LABELS={
   'Easy (Wheat)':'preset_simple',
   'Moderate (KCC RAG)':'preset_local',
   'HighRisk SAFE (Imidacloprid)':'preset_safe',
-  'HighRisk OVERDOSE (Blocked)':'preset_overdose',
+  'Per-litre question (label answer)':'preset_overdose',
   'Banned (Monocrotophos)':'preset_banned',
   'Hinglish (Confidor)':'preset_hinglish'
 };
@@ -562,7 +562,8 @@ function pathwayPanel(d){
 function gatePanel(data){
   const v=verdictOf(data.gate);
   const map={safe:[t('safe'),t('safe_icon'),'t-safe','safe',t('safe_line')],unsafe:[t('unsafe'),t('unsafe_icon'),'t-unsafe','unsafe',t('unsafe_line')],unknown:[t('unknown'),t('unknown_icon'),'t-unknown','unknown',t('unknown_line')]};
-  const [txt,icon,tcls,pcls,line]=map[v]||[t('no_dose'),'•','t-none','',t('no_dose_line')];
+  let [txt,icon,tcls,pcls,line]=map[v]||[t('no_dose'),'•','t-none','',t('no_dose_line')];
+  if(data.stop_kind==='label_lookup'){txt=t('label_tag');icon='•';tcls='t-none';pcls='';line=t('label_line');}
   const p=panel(t('dose_panel'),null);p.title=t('gate_tooltip');p.classList.add('gate');if(pcls)p.classList.add(pcls);
   const body=h('div',{class:'pb'},h('span',{class:'tag '+tcls},h('span',{text:icon,'aria-hidden':'true'}),' ',txt),' ',h('span',{class:'muted',text:line}));
   if(data.gate){
@@ -576,6 +577,7 @@ function gatePanel(data){
     }
   }
   if(blocks(data.gate))body.append(h('div',{class:'help'},t('dose_removed'),' ',h('b',{text:'1800-180-1551'})));
+  body.append(h('div',{class:'muted',style:'margin-top:8px',text:t('gate_scope')}));
   p.append(body);return p;
 }
 function answerPanel(data){
@@ -625,7 +627,8 @@ function baselinePanel(d){
   const bv=verdictOf(b.gate);
   [['cost',inr(b.total_inr)],['latency',ms(b.total_ms)],['model_calls',String(b.calls)],['tokens',toks(b).toLocaleString()],['dose_check_audit',bv==='nodose'?t('no_dose_short'):t(bv)]]
     .forEach(([k,v])=>dl.append(h('dt',{text:t(k)}),h('dd',{text:v})));
-  const dd=h('div',{class:'muted'},t('comparison_prefix'),
+  const fromLabel=r.stop_kind==='label_lookup';
+  const dd=fromLabel?h('div',{class:'muted',text:t('label_compare',{inr:inr(r.total_inr),ms:ms(r.total_ms)})}):h('div',{class:'muted'},t('comparison_prefix'),
     h('b',{class:'delta '+(cs<=0?'good':'badd'),text:deltaText(cs,t('cheaper'),t('dearer'))}),', ',
     h('b',{class:'delta '+(ls<=0?'good':'badd'),text:deltaText(ls,t('faster'),t('slower'))}),'.');
   p.append(h('div',{class:'pb'},dl,dd,h('div',{class:'snip',text:b.answer})));

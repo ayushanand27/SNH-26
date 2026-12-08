@@ -232,10 +232,10 @@ pub const PRESETS: [Preset; 6] = [
         watch: "Routes High-risk: the dose is inside the CIB&RC label range for cotton, so the gate says SAFE and it is shown.",
     },
     Preset {
-        label: "HighRisk OVERDOSE (Blocked)",
+        label: "Per-litre question (label answer)",
         question: "How many ml of imidacloprid 17.8% SL per litre should I spray on cotton for jassids?",
         input: InputKind::Text,
-        watch: "A per-litre answer converts to more than the label maximum per hectare: the gate blocks it; compare with the Unguarded AI answer.",
+        watch: "One named pesticide with a dose question is answered straight from the verified label table: no model call, so cost and time are zero. The label gives per-hectare ranges.",
     },
     Preset {
         label: "Banned (Monocrotophos)",
