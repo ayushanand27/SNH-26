@@ -14,7 +14,7 @@ SNH'26 · Problem **SNH-AI-02 NeuroRoute** · AI track · Ayush Anand, Manipal U
 
 </div>
 
-![KisanRoute web page: Farmer view with the ask box and four example questions](docs/assets/home_desktop.png)
+![KisanRoute Farmer view: a Hinglish overdose question gets a red "Do not use 5 ml per litre" banner and the label dose, with no model call](docs/assets/home_desktop.png)
 
 ## What it does
 
@@ -30,7 +30,7 @@ SNH'26 · Problem **SNH-AI-02 NeuroRoute** · AI track · Ayush Anand, Manipal U
 | Complexity estimator | Rules score each question Easy, Moderate or High risk, with reasons | `crates/core/src/estimator.rs` |
 | Dynamic execution graph | A plan (DAG) per route; nodes added at run time are logged with why | `crates/core/src/plan.rs`, `crates/core/src/graph.rs` |
 | Model selection | Gemini 3.8 Flash answers; a named pesticide is answered from the label table with no model | `config.live.toml` `[routing]`, `crates/core/src/label.rs` |
-| Retrieval decision | Easy skips; Moderate and High risk retrieve KCC passages (BM25) | `crates/core/src/bm25.rs`, `crates/core/src/needs.rs` |
+| Retrieval decision | Easy skips; Moderate and High risk retrieve with BM25 (the live image searches the label-table rows; local runs use the KCC corpus) | `crates/core/src/bm25.rs`, `crates/core/src/needs.rs` |
 | Confidence scoring | `min(judge, evidence, gate)`; capped at 0.4 when the second model disagrees | `crates/core/src/safety.rs`, `crates/core/src/confidence.rs` |
 | Verification (second model) | DeepSeek v4.1 Flash checks High-risk answers, advisory | `crates/app/src/executor.rs` (Verify node) |
 | Escalation + human hand-off | Easy or Moderate re-run once on the next route if a dose is withheld or confidence is low; else KVK / 1800-180-1551 | `crates/app/src/executor.rs` (`escalate_route`) |
