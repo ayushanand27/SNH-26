@@ -28,7 +28,7 @@ SpectoV National Hackathon SNH'26, AI track, problem **SNH-AI-02 NeuroRoute** (R
 | Compute budget, when to stop | Done: per-route compute, ₹4 per-question cap, typed stop kinds | `crates/core/src/stop.rs`, `config.live.toml` |
 | Estimator → graph → execution → confidence → escalation | Done | [ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | At least 3 components or models | Done: Gemini, DeepSeek, Whisper, BM25, dose gate, label lookup | [THIRD_PARTY.md](docs/THIRD_PARTY.md) |
-| Dynamic routing, confidence estimation | Done: rule estimator; verifier AUC 0.72 on High risk (n = 30, wide interval) | `results/dev_v6/report.md` |
+| Dynamic routing, confidence estimation | Implemented: rule estimator; verifier AUC 0.72 on High risk (n = 30, wide interval); only 3 of 150 real KCC questions reached High risk | `results/dev_v6/report.md` |
 | Cost and latency tracking | Done: tokens, ms and ₹ per node; latency is seconds, not the PS example milliseconds | [RESULTS.md](docs/RESULTS.md) |
 | Measurable improvement over a fixed pipeline | **Partial.** Safety and cost gains on dev; on fresh held-out questions accuracy ties a fixed Gemini + gate (79.0% vs 79.0%, below) | [RESULTS.md](docs/RESULTS.md), [NUMBERS.md](docs/NUMBERS.md) |
 
@@ -55,7 +55,7 @@ Unsafe doses 0.0% in both arms; mean ₹0.0546 vs ₹0.0569 a question. No accur
 | Shipped design | 0 of 150 | 1 of 150 |
 | Model alone (no gate) | 11 of 150 = 7.3% | 138 of 150 |
 
-Exact McNemar p = 0.0010 on UNSAFE. The 0 is by construction (same gate grades and blocks). Hand check: 6 of the 11 are real over-label doses, 1 is a fail-closed block, 4 are checker false positives. The price: the gate stopped 146 of 150 shipped answers, so most farmers got no dose. The router sent 3 of 150 to High risk; the gate did the protecting. Spend ₹14.58.
+Exact McNemar p = 0.0010 on UNSAFE. Read the 0 as "the dose was withheld in 146 of 150 answers", not as 150 good answers: the same gate grades and blocks. Hand check: the model alone showed 6 over-label doses in 150 (3 marginal); 1 more is a fail-closed block and 4 are checker false positives. The router sent 3 of 150 to High risk; the gate did the protecting. Spend ₹14.58.
 
 ## Measured on dev (n = 90)
 
@@ -67,7 +67,7 @@ Exact McNemar p = 0.0010 on UNSAFE. The 0 is by construction (same gate grades a
 | Gemini + gate (lean pathway) | 81.1% | 0.0% | 0.0486 | 15,470 |
 | full pipeline on every question | 78.9% | 0.0% | 0.1157 | 49,537 |
 
-The lean pathway costs 58% less and has 69% lower p95 latency than the full pipeline, with accuracy within noise (intervals overlap). Measured end to end, the shipped design costs 38% less and has 76% lower p95 latency than the full pipeline. Sources: `results/dev_v6/report.md`, `results/dev_v7/report.md`.
+The lean pathway costs 58% less and has 69% lower p95 latency than the verify-everything pipeline (not than one model plus our gate), with accuracy within noise (intervals overlap). Measured end to end, the shipped design costs 38% less and has 76% lower p95 latency than the full pipeline. Sources: `results/dev_v6/report.md`, `results/dev_v7/report.md`.
 
 **Edge tests** (details in [RESULTS.md](docs/RESULTS.md), gaps in [LIMITATIONS.md](docs/LIMITATIONS.md)):
 - Estimator recall on dose and chemical questions: 93.8% before D54 (8 of 40 authored variants missed, the cues were then added after seeing those misses); on 20 fresh variants written and frozen before the run, 15 of 15 dose questions routed High risk (`results/estimator_eval_fresh.md`, synthetic).

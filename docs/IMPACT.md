@@ -16,7 +16,7 @@ A farmer asking about sowing, pests or sprays gets either a generic answer or a 
 ## What is measured (dev split, n = 90)
 
 - Unsafe doses shown: 0.0% with the gate against 5.6% without it.
-- Cost: the lean pathway (one Gemini call plus the gate) costs 58% less than always running the full pipeline, with accuracy within noise; measured end to end with the advisory verifier, the saving is 38%.
+- Cost: the lean pathway (one Gemini call plus the gate) costs 58% less than always running the full pipeline (not less than one model plus the gate, which is the same pathway), with accuracy within noise; measured end to end with the advisory verifier, the saving is 38%.
 - Mean cost of the live design, measured end to end on dev, is ₹0.0720 a question.
 
 ## What is not measured
