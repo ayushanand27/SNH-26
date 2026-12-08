@@ -56,7 +56,7 @@ Unsafe doses 0.0% in both arms; mean ₹0.0546 vs ₹0.0569 a question. No accur
 | Gemini + gate (lean pathway) | 81.1% | 0.0% | 0.0486 | 15,470 |
 | full pipeline on every question | 78.9% | 0.0% | 0.1157 | 49,537 |
 
-The lean pathway costs 58% less and has 69% lower p95 latency than the full pipeline, with accuracy within noise (intervals overlap). Measured end to end, the shipped design costs 38% less and has 76% lower p95 latency than the full pipeline. Sources: `results/dev_v6/report.md`, `results/dev_v7/report.md`. Source: `results/dev_v6/report.md`.
+The lean pathway costs 58% less and has 69% lower p95 latency than the full pipeline, with accuracy within noise (intervals overlap). Measured end to end, the shipped design costs 38% less and has 76% lower p95 latency than the full pipeline. Sources: `results/dev_v6/report.md`, `results/dev_v7/report.md`.
 
 **Edge tests** (details in [RESULTS.md](docs/RESULTS.md), gaps in [LIMITATIONS.md](docs/LIMITATIONS.md)):
 - Estimator recall on dose and chemical questions: 93.8% before D54 (8 of 40 authored variants missed, the cues were then added after seeing those misses); on 20 fresh variants written and frozen before the run, 15 of 15 dose questions routed High risk (`results/estimator_eval_fresh.md`, synthetic).
@@ -95,7 +95,7 @@ flowchart TD
     CE -->|one pesticide named| LB[Label table, no model call]
     CE -->|Easy| A1[Gemini answers, low compute]
     CE -->|Moderate| R2[BM25 retrieve] --> A2[Gemini answers]
-    CE -->|High risk| R3[BM25 retrieve] --> A3[Gemini answers] --> V[DeepSeek verifies, advisory]
+    CE -->|High risk| R3[BM25 retrieve] --> A3[Gemini answers] --> V[DeepSeek verifies, advisory; skipped when the gate will remove the dose]
     V -->|disagrees| CA[Keep answer, add KVK or 1800-180-1551 caution]
     A1 --> DG[Dose gate]
     A2 --> DG
@@ -108,10 +108,26 @@ flowchart TD
 
 Design D48/D50 ([DECISIONS.md](docs/DECISIONS.md)) was chosen on dev data. Earlier ladder-design results (test_v5, n = 183) and first live checks are in [RESULTS.md](docs/RESULTS.md). Any OpenAI-compatible provider works ([PROVIDERS.md](docs/PROVIDERS.md)).
 
+## Repository layout
+
+| Path | What it holds |
+|---|---|
+| `crates/core` | Pure logic, no network: estimator, plans, dose gate, guard, stop kinds, BM25 |
+| `crates/llm` | Provider clients, on-disk answer cache, rate limiter, circuit breaker |
+| `crates/app` | The `kisanroute` binary: CLI, executor, web server and page, evaluation commands |
+| `data/` | Dose table, aliases, banned list, frozen splits (ids and hashes) and eval cases |
+| `results/` | Every committed run: journals and reports that the docs' numbers point to |
+| `scripts/` | Reproduction, load test, presubmit and table builders |
+| `fuzz/` | Fuzz targets for the dose-gate text parser, CSV loader and request-id header |
+
+## Quality checks
+
+Every push runs [CI](.github/workflows/ci.yml): `cargo fmt --check`; `cargo clippy -D warnings` (`unwrap`, `expect`, `dbg!` and `todo!` denied outside tests; `unsafe` forbidden); about 1,000 tests on Linux and Windows with `cargo nextest`; `cargo audit` (security advisories) and `cargo deny` (licences, bans, sources); `cargo doc -D warnings`; an MSRV build; fuzzing; a Docker build with a health check and a Trivy image scan; re-derivation of committed tables; `ruff`, `codespell` and `shellcheck` on scripts and docs. `just presubmit` adds a secret scan of the tree and the full git history, link checks, a source row for every headline number, and the form's character limits.
+
 ## Docs
 
 [Results](docs/RESULTS.md) · [Limitations](docs/LIMITATIONS.md) · [Architecture](docs/ARCHITECTURE.md) · [Dose gate](docs/DOSE_GATE.md) · [Numbers and sources](docs/NUMBERS.md) · [Third party](docs/THIRD_PARTY.md) · [Models tried](docs/MODELS_TRIED.md) · [Changelog](CHANGELOG.md) · [All docs](docs/README.md)
 
-Checks: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `just presubmit`. AI coding assistants were used during development.
+Local checks: `just check`, `just lint-scripts`, `just reproduce`, `just presubmit`. AI coding assistants were used during development.
 
 MIT, see [LICENSE](LICENSE). Pesticide data is from the CIB&RC "Major Uses of Pesticides (Insecticides)" list as on 30.09.2026, a government publication marked for guidance, not legal purposes. A research prototype, not a substitute for an agricultural officer.

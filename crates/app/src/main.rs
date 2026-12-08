@@ -581,8 +581,36 @@ fn classify_error(error: &anyhow::Error, context: ErrorContext) -> ExitCode {
     ExitCode::Internal
 }
 
-#[tokio::main]
-async fn main() -> ProcessExitCode {
+/// Stack for the thread that drives the CLI. Windows gives the main thread
+/// 1 MiB, and a debug build of the command dispatch future overflowed it
+/// (CI, 8 Dec 2026); 16 MiB on every platform keeps debug and release alike.
+const MAIN_STACK_BYTES: usize = 16 * 1024 * 1024;
+
+fn main() -> ProcessExitCode {
+    let driver = std::thread::Builder::new()
+        .name("kisanroute-main".into())
+        .stack_size(MAIN_STACK_BYTES)
+        .spawn(|| {
+            tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .map(|rt| rt.block_on(Box::pin(async_main())))
+        });
+    match driver.map(std::thread::JoinHandle::join) {
+        Ok(Ok(Ok(code))) => code,
+        Ok(Ok(Err(e))) => {
+            eprintln!("Error: could not start the async runtime: {e}");
+            ExitCode::Internal.process()
+        }
+        Ok(Err(_)) => ExitCode::Internal.process(),
+        Err(e) => {
+            eprintln!("Error: could not start the main thread: {e}");
+            ExitCode::Internal.process()
+        }
+    }
+}
+
+async fn async_main() -> ProcessExitCode {
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
         Err(error) => {
@@ -599,7 +627,7 @@ async fn main() -> ProcessExitCode {
         }
     };
     let error_context = error_context(&cli.cmd);
-    match run(cli).await {
+    match Box::pin(run(cli)).await {
         Ok(code) => code.process(),
         Err(error) => {
             eprintln!("Error: {error:#}");

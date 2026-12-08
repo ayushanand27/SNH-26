@@ -57,6 +57,20 @@ jobs:
       - name: Check documentation links
         run: python3 scripts/check_links.py
 
+  lint-scripts:
+    name: Lint scripts and spelling
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install linters
+        run: pip install --quiet ruff codespell shellcheck-py
+      - name: Ruff (Python scripts; ruff.toml)
+        run: ruff check scripts
+      - name: Codespell (docs, code, scripts; .codespellrc)
+        run: codespell README.md docs crates scripts
+      - name: ShellCheck (warnings and errors)
+        run: shellcheck -S warning scripts/*.sh
+
   rustdoc:
     runs-on: ubuntu-latest
     env:

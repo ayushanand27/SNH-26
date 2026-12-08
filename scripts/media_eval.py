@@ -158,7 +158,6 @@ def build():
     yn = lambda b: "yes" if b else "no"
     for r in p:
         o.append(f"| {r['i']} | {r['label']} | {yn(r['healthy'])} | {r['route']} | {r['stop']} | {r['gate']} | {yn(r['top1'])} | {yn(r['anywhere'])} | {r['describe_ms']} | {r['inr']:.3f} | {r['node']:.1f} | {r['wall']:.1f} |")
-    dis = [r for r in p if not r["healthy"]]
     hl = [r for r in p if r["healthy"]]
     o += ["", f"Describe node present in {sum(r['describe'] for r in p)}/12 graphs. Top-1 disease match {sum(r['top1'] for r in p)}/12; label anywhere in the answer {sum(r['anywhere'] for r in p)}/12; "
           f"healthy leaves recognised {sum(r['top1'] or r['anywhere'] for r in hl)}/{len(hl)}. Mean ₹ {sum(r['inr'] for r in p)/12:.3f}; mean node time {sum(r['node'] for r in p)/12:.1f} s; mean recorded wall {sum(r['wall'] for r in p)/12:.1f} s.", ""]

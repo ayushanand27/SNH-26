@@ -1,0 +1,5 @@
+[codespell]
+# Romanised Hindi and domain words that are not typos (saade, haa, bu for "bigha unit").
+ignore-words-list = crate,ser,te,ue,nd,ans,mis,oder,ba,fo,ot,thi,hel,lite,dum,datas,sade,bu,haa,abd,optiona,unparseable
+skip = *.jsonl,*.json,*.csv,*.lock,*.svg,target,data,cache,results,fuzz/corpus,*.js
+quiet-level = 3

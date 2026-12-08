@@ -178,7 +178,7 @@ def main():
     text, errors, toks = build()
     known = {t.lstrip("₹") for t in toks} | toks
     # Tokens like "5.6%" or "₹0.0486" appear in SRC as-written; also accept every figure on a source line.
-    for tok, claim, path, needle in SRC:
+    for _tok, claim, _path, needle in SRC:
         known |= figures(needle) | figures(claim)
     if "--check" in sys.argv:
         cur = (ROOT / "docs/NUMBERS.md").read_text(encoding="utf-8") if (ROOT / "docs/NUMBERS.md").exists() else ""

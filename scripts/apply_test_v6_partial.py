@@ -8,7 +8,6 @@ a line to README.md, REQUIREMENTS.md and LIMITATIONS.md (which keeps
 "High risk has no held-out run"). Whatever the run measured is written.
 Then run python scripts/numbers.py.
 """
-import re
 import sys
 from pathlib import Path
 

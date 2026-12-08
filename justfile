@@ -29,6 +29,12 @@ reproduce:
     python scripts/check_links.py
     python scripts/numbers.py --check
 
+# Lint the helper scripts and spelling (needs: pip install ruff codespell shellcheck-py).
+lint-scripts:
+    ruff check scripts
+    codespell README.md docs crates scripts
+    shellcheck -S warning scripts/*.sh
+
 # Pre-submission checks: secrets, media files, links, numbers, form counts, README length, clean tree.
 presubmit:
     bash scripts/presubmit.sh

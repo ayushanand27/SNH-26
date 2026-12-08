@@ -4,7 +4,7 @@
 Offline, no API. Needs data/raw/kcc_raw.jsonl for passage text.
 Port of crates/core/src/evidence.rs::support and bm25::tokenize.
 """
-import json,re,sys
+import json,re
 STOP=set("a about an and are as at be by can do does for from has have how i if in into is it its me my of on or our should so that the their then this to was we what when which with".split())
 FILL=set("also answer any been but correct each may more not only option other such than these they use used using you your".split())
 def wc(c): return c.isalnum() or ('ऀ'<=c<='ॿ' and c not in '।॥॰')

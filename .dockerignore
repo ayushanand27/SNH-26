@@ -10,3 +10,13 @@ results/*
 mutants.out
 mutants.out.old
 **/*.pdf
+# Reports compiled into the binary (include_str! in crates/app/src/benchmarks.rs).
+!results/dev_v6/
+results/dev_v6/*
+!results/dev_v6/report.md
+!results/dev_v7/
+results/dev_v7/*
+!results/dev_v7/report.md
+!results/test_v6_partial/
+results/test_v6_partial/*
+!results/test_v6_partial/report.md

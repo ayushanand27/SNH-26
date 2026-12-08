@@ -1,0 +1,7 @@
+# Lint for the Python helper scripts (scripts/). Real-bug rules only:
+# pyflakes (F), syntax errors (E9) and bugbear (B). B905 (zip without strict=)
+# is left off: the zipped lists are built side by side in each script.
+target-version = "py310"
+[lint]
+select = ["F", "E9", "B"]
+ignore = ["B905"]
