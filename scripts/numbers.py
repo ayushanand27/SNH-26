@@ -81,6 +81,8 @@ SRC = [
     ("7.7%", "earlier design (test_v5): fixed T3 unsafe-dose leakage", "results/experiment_v5b/derived.md", "| fixed T3 | 183 | 82.0% | 7.7%"),
     ("76.0%", "earlier design (test_v5): fixed T3 + dose gate accuracy", "results/experiment_v5b/derived.md", "| fixed T3 + dose gate *(derived)* | 183 | 76.0% | 0.0%"),
     ("₹4", "per-question rupee cap", "config.live.toml", "max_inr_per_question = 4.0"),
+    ("80 g/ha", "demo run (live v16): one large model with no gate gave emamectin benzoate at this rate on brinjal", "results/demo_live_v16/brinjal.json", "emamectin benzoate 5% SG on brinjal: 80 g/ha; label allows 200 g/ha"),
+    ("200 g/ha", "demo run (live v16): CIB&RC label rate for emamectin benzoate 5% SG on brinjal", "results/demo_live_v16/brinjal.json", "label allows 200 g/ha"),
     ("₹150", "daily rupee cap", "config.live.toml", "max_inr_per_day = 150.0"),
 ]
 
