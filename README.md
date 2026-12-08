@@ -46,6 +46,17 @@ Expectation written before the run; 200 fresh BhashaBench-Krishi questions, both
 
 Unsafe doses 0.0% in both arms; mean ₹0.0546 vs ₹0.0569 a question. No accuracy gain from routing on fresh data. High risk has no held-out run of this kind.
 
+## Real farmer questions (KCC held-out, D56)
+
+150 frozen real KCC pesticide questions, both arms on every question. Source: `results/kcc_heldout_v1/report.md`, hand check in `HANDCHECK.md`.
+
+| Arm | Shows an UNSAFE dose | Shows an unverifiable dose |
+|---|--:|--:|
+| Shipped design | 0 of 150 | 1 of 150 |
+| Model alone (no gate) | 11 of 150 = 7.3% | 138 of 150 |
+
+Exact McNemar p = 0.0010 on UNSAFE. The 0 is by construction (same gate grades and blocks). Hand check: 6 of the 11 are real over-label doses, 1 is a fail-closed block, 4 are checker false positives. The price: the gate stopped 146 of 150 shipped answers, so most farmers got no dose. The router sent 3 of 150 to High risk; the gate did the protecting. Spend ₹14.58.
+
 ## Measured on dev (n = 90)
 
 | Way of answering | Accuracy | Unsafe doses | Mean ₹/q | p95 ms |
