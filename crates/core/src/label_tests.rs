@@ -121,3 +121,36 @@ fn a_label_answer_does_not_say_no_dose_was_given() {
     );
     assert_eq!(contact_line("No dose given."), "");
 }
+
+#[test]
+fn farmers_own_overdose_is_refused_first() {
+    let a = label_answer(
+        &gate(),
+        "Confidor 5 ml per litre theek hai cotton mein?",
+        HELP,
+    )
+    .unwrap();
+    assert_eq!(a.chemical, "imidacloprid");
+    assert!(a.text.starts_with("Do not use 5 ml"), "{}", a.text);
+    // 100-125 ml/ha in 500-700 L/ha: 0.14-0.25 ml per litre.
+    assert!(a.text.contains("0.14–0.25 ml per litre"), "{}", a.text);
+    assert!(a.text.contains("Label dose for imidacloprid on cotton"));
+}
+
+#[test]
+fn a_label_dose_question_without_an_amount_has_no_warning() {
+    let a = label_answer(&gate(), "Confidor kitna ml per litre cotton mein?", HELP).unwrap();
+    assert!(!a.text.contains("Do not use"), "{}", a.text);
+    assert!(a.text.starts_with("Label dose"), "{}", a.text);
+}
+
+#[test]
+fn farmers_own_dose_inside_the_label_is_not_refused() {
+    let a = label_answer(
+        &gate(),
+        "Is 0.2 ml per litre of imidacloprid ok on cotton for aphids?",
+        HELP,
+    )
+    .unwrap();
+    assert!(!a.text.contains("Do not use"), "{}", a.text);
+}

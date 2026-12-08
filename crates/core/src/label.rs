@@ -21,7 +21,7 @@
 //! high end the lowest. Example: imidacloprid 17.8% SL on cotton, 100–125 ml/ha
 //! in 500–700 L/ha is 40.5–50.6 ml per acre, or 0.14–0.25 ml per litre.
 
-use crate::dose::{DoseGate, DoseRow};
+use crate::dose::{DoseGate, DoseRow, Verdict};
 
 /// Hectares in one acre.
 pub const HA_PER_ACRE: f64 = 0.404_686;
@@ -198,7 +198,10 @@ pub fn label_answer(gate: &DoseGate, question: &str, helpline: &str) -> Option<L
     }
     let rows = narrow(&rows, &q);
     let shown: Vec<&DoseRow> = rows.iter().copied().take(MAX_ROWS).collect();
-    let mut text = format!("Label dose for {chemical} on {crop_name} (CIB&RC, for guidance):\n");
+    let mut text = own_dose_line(gate, question, chemical, &crop_name, &shown);
+    text.push_str(&format!(
+        "Label dose for {chemical} on {crop_name} (CIB&RC, for guidance):\n"
+    ));
     for r in &shown {
         text.push_str(&line(r));
         text.push('\n');
@@ -216,6 +219,78 @@ pub fn label_answer(gate: &DoseGate, question: &str, helpline: &str) -> Option<L
         kind: LabelKind::Dose,
         rows_used: shown.len(),
     })
+}
+
+/// The farmer's own amount, checked against the label before the label
+/// rows: "Do not use 5 ml/l. The label is 0.14–0.25 ml per litre ..." when it
+/// is over the label, a "could not check" line when it cannot be matched,
+/// nothing when it matches or no amount was given.
+fn own_dose_line(
+    gate: &DoseGate,
+    question: &str,
+    chemical: &str,
+    crop: &str,
+    rows: &[&DoseRow],
+) -> String {
+    let own = gate.check_with_question(question, None, Some(crop), "");
+    let Some(claim) = own.claims.iter().find(|c| c.chemical == chemical) else {
+        return String::new();
+    };
+    let raw = claim.raw.trim();
+    let u = rows.first().map_or("ml", |r| unit_of(r));
+    // Per litre of spray water, from rows that state a water volume.
+    let per_litre: Vec<(f64, f64)> = rows
+        .iter()
+        .filter_map(|r| match (r.water_l_min, r.water_l_max) {
+            (Some(lo), Some(hi)) if lo > 0.0 && hi > 0.0 => {
+                Some((r.dose_min / hi, r.dose_max / lo))
+            }
+            _ => None,
+        })
+        .collect();
+    let ha_lo = rows
+        .iter()
+        .map(|r| r.dose_min)
+        .fold(f64::INFINITY, f64::min);
+    let ha_hi = rows.iter().map(|r| r.dose_max).fold(0.0, f64::max);
+    let l_lo = per_litre.iter().map(|p| p.0).fold(f64::INFINITY, f64::min);
+    let l_hi = per_litre.iter().map(|p| p.1).fold(0.0, f64::max);
+    // The farmer's amount in the label's own terms, when the unit matches.
+    let own_amount = claim.amount;
+    let unit = claim.unit.to_ascii_lowercase();
+    let same_kind = unit.starts_with(u);
+    let over = if !same_kind {
+        None
+    } else if unit.ends_with("/l") && !per_litre.is_empty() {
+        Some(own_amount > l_hi)
+    } else if let Some(tank) = unit
+        .strip_prefix(&format!("{u} per "))
+        .and_then(|t| t.strip_suffix(" l tank"))
+        .and_then(|n| n.trim().parse::<f64>().ok())
+        .filter(|n| *n > 0.0 && !per_litre.is_empty())
+    {
+        Some(own_amount / tank > l_hi)
+    } else if unit.ends_with("/acre") {
+        Some(own_amount / HA_PER_ACRE > ha_hi)
+    } else if unit.ends_with("/ha") {
+        Some(own_amount > ha_hi)
+    } else {
+        None
+    };
+    let label = if per_litre.is_empty() {
+        format!("{} {u} per hectare", range(ha_lo, ha_hi))
+    } else {
+        format!("{} {u} per litre of spray water", range(l_lo, l_hi))
+    };
+    match (over, own.verdict) {
+        (Some(true), _) | (None, Verdict::Unsafe) => {
+            format!("Do not use {raw}. The label for {chemical} on {crop} is {label}.\n\n")
+        }
+        (Some(false), _) | (None, Verdict::Safe | Verdict::NoDose) => String::new(),
+        (None, Verdict::Unknown) => format!(
+            "We could not check {raw} against the label. Use the label dose below, not your amount.\n\n"
+        ),
+    }
 }
 
 #[cfg(test)]

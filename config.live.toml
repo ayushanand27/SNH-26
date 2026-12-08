@@ -228,6 +228,10 @@ verifier = "T1"
 # Legacy switch used only with [verifier] mode = "withhold" (the frozen
 # router); the live product uses the advisory verifier below.
 verifier_withholds = false
+# 8 Dec: an Easy or Moderate answer that ends with a withheld dose or a low
+# check confidence is re-run once on the next route up, inside the same cap.
+# Not part of any held-out run.
+route_escalation = true
 # A check at or above this confidence stops without escalating. Judge and
 # recheck votes are 0 or 1; for evidence, 0.8 means support 0.32.
 confidence_threshold = 0.8

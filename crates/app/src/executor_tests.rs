@@ -1464,3 +1464,95 @@ fn unreadable_verifier_caution_says_unverified_not_disagreed() {
     assert!(!super::VERIFIER_UNREADABLE_CAUTION.contains("disagreed"));
     assert!(super::VERIFIER_UNREADABLE_CAUTION.contains("1800-180-1551"));
 }
+
+fn overdose_mock() -> Backend {
+    Backend::with_mock(kisanroute_llm::MockClient::new(|_| {
+        kisanroute_llm::ChatResponse {
+            content: "Spray imidacloprid 17.8 SL @ 50 ml per litre of water.".into(),
+            tokens_in: 10,
+            tokens_out: 12,
+            ms: 1.0,
+            tokens_reasoning: None,
+            cached: false,
+        }
+    }))
+}
+
+#[tokio::test]
+async fn withheld_dose_on_easy_escalates_once_to_moderate() {
+    let mut ctx = offline_ctx();
+    ctx.settings.routing.route_escalation = true;
+    ctx.backend = overdose_mock();
+    let t = run(&ctx, DEMO_QUESTIONS[0]).await.unwrap();
+    let e = t.escalation.as_ref().expect("escalated");
+    assert_eq!(e.from_route, "easy");
+    assert_eq!(e.to_route, "moderate");
+    assert!(e.reason.contains("withheld"), "{}", e.reason);
+    // The re-answer still overdoses: hand-off, never a second escalation.
+    assert_eq!(e.outcome, "handoff");
+    assert!(t.escalated);
+    assert_eq!(t.estimate.route, Route::Moderate);
+    assert!(t.answer.contains("1800-180-1551"), "{}", t.answer);
+    assert!(!t.answer.contains("50 ml"), "{}", t.answer);
+    // Both runs' calls and costs are in the one trace.
+    assert!(t.calls >= 2, "{}", t.calls);
+    assert!((t.total_inr - (e.first_inr + e.second_inr)).abs() < 1e-9);
+}
+
+#[tokio::test]
+async fn clean_easy_answer_does_not_escalate() {
+    let mut ctx = offline_ctx();
+    ctx.settings.routing.route_escalation = true;
+    let t = run(&ctx, DEMO_QUESTIONS[0]).await.unwrap();
+    assert!(t.escalation.is_none());
+    assert!(!t.escalated);
+    assert_eq!(t.calls, 1);
+}
+
+#[tokio::test]
+async fn escalation_is_off_unless_configured() {
+    let mut ctx = offline_ctx();
+    ctx.backend = overdose_mock();
+    let t = run(&ctx, DEMO_QUESTIONS[0]).await.unwrap();
+    assert!(t.escalation.is_none());
+    assert_eq!(t.estimate.route, Route::Easy);
+}
+
+#[tokio::test]
+async fn escalation_stops_at_the_question_cap() {
+    let mut ctx = offline_ctx();
+    ctx.backend = overdose_mock();
+    // The smallest cap at which the first run still answers: the re-run,
+    // which starts with the first run's spend, cannot fit under it.
+    let (mut lo, mut hi) = (0.0_f64, ctx.settings.budget.max_inr_per_question);
+    for _ in 0..40 {
+        let mid = f64::midpoint(lo, hi);
+        ctx.settings.budget.max_inr_per_question = mid;
+        let t = run(&ctx, DEMO_QUESTIONS[0]).await.unwrap();
+        if t.abstention.is_none() {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    ctx.settings.budget.max_inr_per_question = hi;
+    ctx.settings.routing.route_escalation = true;
+    let t = run(&ctx, DEMO_QUESTIONS[0]).await.unwrap();
+    let e = t.escalation.as_ref().expect("escalation recorded");
+    assert_eq!(e.outcome, "cap");
+    assert_eq!(t.estimate.route, Route::Easy);
+    assert!(t.total_inr <= ctx.settings.budget.max_inr_per_question + 1e-9);
+    assert!(!t.answer.contains("50 ml"), "{}", t.answer);
+}
+
+#[test]
+fn high_risk_never_escalates_a_route() {
+    assert_eq!(super::next_route(Route::HighRisk), None);
+    assert_eq!(super::next_route(Route::Easy), Some(Route::Moderate));
+    assert_eq!(super::next_route(Route::Moderate), Some(Route::HighRisk));
+}
+
+#[test]
+fn flagged_confidence_is_below_medium() {
+    const { assert!(super::FLAGGED_CONFIDENCE < 0.5) };
+}

@@ -98,7 +98,7 @@ const EN={
   sec_run:'This run',sec_decisions:'Pathway decisions',sec_compare:'Compared with a single AI call',rec_tag:'Recorded',rec_tabs:'Recorded runs (7 Dec, not a live call)',route_easy:'Easy',route_moderate:'Moderate',route_high_risk:'High-risk',
   view_farmer:'Farmer',view_expert:'Expert',view_label:'View',farm_title:'Ask your farm question',farm_sub:'Get a safe answer. Pesticide doses are checked against the government label.',
   speak_btn:'Speak',ask_btn:'Ask',card_wheat:'Wheat sowing',card_leaf:'Leaf disease',card_dose:'Spray dose',card_banned:'Banned chemical',examples_h:'Try an example',
-  ban_green:'Dose matches the government label',ban_amber:'Dose not verified: we removed it. Call Kisan Call Centre 1800-180-1551',ban_red:'BANNED: do not buy or spray',dose_shown:'this dose',ban_over:'Do not use {value}: it is outside the government label range. Call 1800-180-1551.',conf_unverified:'second check unreadable, unverified',
+  ban_green:'Dose matches the government label',ban_amber:'Dose not verified: we removed it. Call Kisan Call Centre 1800-180-1551',ban_red:'BANNED: do not buy or spray',dose_shown:'this dose',esc_line:'Escalated {from} → {to}: {why}. First run {a}; re-run {b}.',esc_cap:'Stopped at the ₹4 cap; first answer kept.',esc_handoff:'Still not safe to answer: confirm with your KVK or call 1800-180-1551.',esc_answered:'The re-run answer is shown.',ban_over:'Do not use {value}: it is outside the government label range. Call 1800-180-1551.',conf_unverified:'second check unreadable, unverified',
   hindi_soon:'Hindi answer coming soon',expert_link:'How did KisanRoute decide? (Expert view)',farmer_link:'Back to Farmer view',
   conf_low:'Low',conf_med:'Medium',conf_high:'High',cmp_btn_label:'Compare with a single AI call',
   latency:'Response time',tokens:'Tokens',cost:'Cost',confidence:'Confidence',not_checked:'not checked',
@@ -217,7 +217,7 @@ const HI={
   sec_run:'यह रन',sec_decisions:'रास्ते के फैसले',sec_compare:'एक AI कॉल से तुलना',rec_tag:'रिकॉर्डेड',rec_tabs:'रिकॉर्ड किए रन (7 दिसंबर, लाइव कॉल नहीं)',route_easy:'आसान',route_moderate:'मध्यम',route_high_risk:'ज़्यादा जोखिम',
   view_farmer:'किसान',view_expert:'विशेषज्ञ',view_label:'दृश्य',farm_title:'अपना खेती का सवाल पूछें',farm_sub:'सुरक्षित जवाब पाएँ। कीटनाशक की मात्रा सरकारी लेबल से जाँची जाती है।',
   speak_btn:'बोलिए',ask_btn:'पूछें',card_wheat:'गेहूँ की बुवाई',card_leaf:'पत्ती की बीमारी',card_dose:'छिड़काव की मात्रा',card_banned:'प्रतिबंधित रसायन',examples_h:'उदाहरण आज़माएँ',
-  ban_green:'मात्रा सरकारी लेबल से मेल खाती है',ban_amber:'मात्रा जाँची नहीं गई, इसलिए हटा दी। किसान कॉल सेंटर 1800-180-1551 पर फ़ोन करें',ban_red:'प्रतिबंधित: न खरीदें, न छिड़कें',dose_shown:'यह मात्रा',ban_over:'{value} इस्तेमाल न करें: यह सरकारी लेबल की सीमा से बाहर है। 1800-180-1551 पर कॉल करें।',conf_unverified:'दूसरी जाँच पढ़ी नहीं गई, अपुष्ट',
+  ban_green:'मात्रा सरकारी लेबल से मेल खाती है',ban_amber:'मात्रा जाँची नहीं गई, इसलिए हटा दी। किसान कॉल सेंटर 1800-180-1551 पर फ़ोन करें',ban_red:'प्रतिबंधित: न खरीदें, न छिड़कें',dose_shown:'यह मात्रा',esc_line:'{from} से {to} पर बढ़ाया: {why}। पहला रन {a}; दोबारा {b}।',esc_cap:'₹4 सीमा पर रुका; पहला जवाब रखा।',esc_handoff:'अब भी सुरक्षित जवाब नहीं: KVK से पूछें या 1800-180-1551 पर कॉल करें।',esc_answered:'दोबारा चलाया जवाब दिखाया गया है।',ban_over:'{value} इस्तेमाल न करें: यह सरकारी लेबल की सीमा से बाहर है। 1800-180-1551 पर कॉल करें।',conf_unverified:'दूसरी जाँच पढ़ी नहीं गई, अपुष्ट',
   hindi_soon:'हिंदी जवाब जल्द आएगा',expert_link:'KisanRoute ने कैसे तय किया? (विशेषज्ञ दृश्य)',farmer_link:'किसान दृश्य पर वापस',
   conf_low:'कम',conf_med:'मध्यम',conf_high:'ज़्यादा',cmp_btn_label:'एक AI कॉल से तुलना करें',
   latency:'जवाब का समय',tokens:'टोकन',cost:'खर्च',confidence:'भरोसे का स्तर',not_checked:'जाँच नहीं हुई',
@@ -793,7 +793,13 @@ function routeBar(t){
   return h('section',{class:'route-bar'},
     h('span',{class:'route-chip t-'+r,text:routeLabel(r)}),
     h('p',{class:'route-why',text:routeWhy(t)}),
-    h('span',{class:'route-meta',text:rupees(t.total_inr)+' · '+secs(t.total_ms)+' · '+callsText(t.calls)}));
+    h('span',{class:'route-meta',text:rupees(t.total_inr)+' · '+secs(t.total_ms)+' · '+callsText(t.calls)}),
+    escLine(t));
+}
+function escLine(t){
+  const e=t.escalation;if(!e)return null;
+  const txt=tr('esc_line',{from:routeLabel(esc(e.from_route)),to:routeLabel(esc(e.to_route)),why:String(e.reason||''),a:rupees(e.first_inr)+' · '+secs(e.first_ms),b:rupees(e.second_inr)+' · '+secs(e.second_ms)})+' '+tr(e.outcome==='cap'?'esc_cap':e.outcome==='handoff'?'esc_handoff':'esc_answered');
+  return h('p',{class:'route-esc',text:txt});
 }
 function sumEv(evs){return evs.reduce((a,e)=>({ms:a.ms+(Number(e.ms)||0),inr:a.inr+(Number(e.inr)||0)}),{ms:0,inr:0});}
 function pick(t,re){return (t.events||[]).filter(e=>re.test(String(e.step||'')));}
@@ -831,7 +837,7 @@ function confPill(t){
 }
 function dosePill(t){
   if(isBanned(t))return pill(tr('badge_dose'),tr('banned'),'bad');
-  if(t.stop_kind==='label_lookup')return pill(tr('badge_dose'),tr('from_label_short'),'ok');
+  if(t.stop_kind==='label_lookup')return ownOver(t)?pill(tr('badge_dose'),tr('unsafe'),'bad'):pill(tr('badge_dose'),tr('from_label_short'),'ok');
   const v=verdictOf(t.gate);
   if(withheld(t.gate))return pill(tr('badge_dose'),tr('withheld_caps'),'warn');
   if(v==='safe')return pill(tr('badge_dose'),tr('safe'),'ok');
@@ -867,11 +873,16 @@ function hindiish(q){
   if(/[\u0900-\u097F]/.test(q))return true;
   return /\b(kya|kitna|kitne|kaise|kab|kyun|kyu|mein|me|ke liye|ka|ki|ko|hai|hain|nahi|karu|karun|karna|chahiye|batao|bataiye|fasal|khet|dawai|davai|chhidkav|sawal|per acre|bigha)\b/i.test(q);
 }
+const ownOver=t=>/^Do not use /.test(String(t.answer||''));
+const ownUnchecked=t=>/^We could not check /.test(String(t.answer||''));
+const firstLine=a=>String(a||'').split('\n')[0];
 function farmBanner(t){
   const v=verdictOf(t.gate);
   let cls=null,key=null;
   if(isBanned(t)){cls='sb-bad';key='ban_red';}
   else if(v==='unsafe'){cls='sb-bad';key='ban_over';}
+  else if(t.stop_kind==='label_lookup'&&ownOver(t)){const el=h('div',{class:'safety-banner sb-bad',role:'status'});el.append(firstLine(t.answer));return el;}
+  else if(t.stop_kind==='label_lookup'&&ownUnchecked(t)){cls='sb-warn';key='ban_amber';}
   else if(t.stop_kind==='label_lookup'||v==='safe'){cls='sb-ok';key='ban_green';}
   else if(withheld(t.gate)){cls='sb-warn';key='ban_amber';}
   if(!cls)return null;

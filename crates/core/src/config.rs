@@ -231,6 +231,12 @@ pub struct Routing {
     /// a signal with dev AUC below 0.65 may not withhold.
     #[serde(default = "default_true")]
     pub verifier_withholds: bool,
+    /// Live product only (default false, so no frozen run changes): when an
+    /// Easy or Moderate answer ends with a withheld dose or a low check
+    /// confidence, run once more on the next route up (Easy to Moderate,
+    /// Moderate to High risk) within the same per-question budget.
+    #[serde(default)]
+    pub route_escalation: bool,
     /// RouteLite (off by default): keeps T1 → T3 escalation on Moderate but
     /// drops the HighRisk verify call, the post-escalation recheck and the
     /// confidence/evidence abstention. The dose gate and the output guard
@@ -312,6 +318,7 @@ impl Default for Routing {
             answer_by_dev_accuracy: false,
             answer_tier: String::new(),
             verifier_withholds: true,
+            route_escalation: false,
             retrieval: true,
             confidence_threshold: default_confidence_threshold(),
             retrieve_k: default_retrieve_k(),

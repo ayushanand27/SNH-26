@@ -257,6 +257,30 @@ pub struct Trace {
     /// Compute the routed answer call used (max tokens, reasoning effort).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub compute: Option<RouteCompute>,
+    /// Set when the question was re-run once on the next route up.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub escalation: Option<RouteEscalation>,
+}
+
+/// One route escalation: why, where from and to, and what each run cost.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct RouteEscalation {
+    /// Route of the first run.
+    pub from_route: String,
+    /// Route of the re-run.
+    pub to_route: String,
+    /// Why the first run was not accepted.
+    pub reason: String,
+    /// Cost of the first run in rupees.
+    pub first_inr: f64,
+    /// Time of the first run in ms.
+    pub first_ms: f64,
+    /// Cost of the re-run in rupees.
+    pub second_inr: f64,
+    /// Time of the re-run in ms.
+    pub second_ms: f64,
+    /// `answered`, `handoff` (still withheld or flagged: KVK / 1800-180-1551) or `cap`.
+    pub outcome: String,
 }
 
 /// Max tokens and reasoning effort for the answer call on `route`: the
@@ -716,8 +740,123 @@ pub async fn run_input(ctx: &Ctx, question: &str, kind: InputKind) -> anyhow::Re
     let est = estimate_with(question, ctx.settings.estimator.cutoffs());
     let plan = decide(&est, &ctx.settings);
     let res = run_plan(ctx, question, est.clone(), plan.clone(), "routed").await;
-    kcc_if_no_provider(res, question, "routed", est, plan, started)
+    let res = kcc_if_no_provider(res, question, "routed", est.clone(), plan, started)
+        .map(|t| with_budget(t, &ctx.settings));
+    match res {
+        Ok(first) if ctx.settings.routing.route_escalation => {
+            Ok(escalate_route(ctx, question, est, first, started).await)
+        }
+        other => other,
+    }
+}
+
+/// The next route up, or `None` from High risk.
+fn next_route(r: Route) -> Option<Route> {
+    match r {
+        Route::Easy => Some(Route::Moderate),
+        Route::Moderate => Some(Route::HighRisk),
+        Route::HighRisk => None,
+    }
+}
+
+fn route_name(r: Route) -> &'static str {
+    match r {
+        Route::Easy => "easy",
+        Route::Moderate => "moderate",
+        Route::HighRisk => "high_risk",
+    }
+}
+
+/// Why a finished Easy or Moderate run should be re-run one route up, if it
+/// should: a withheld dose, or a judge or evidence confidence under the
+/// threshold. `None` for High risk, a refusal, an abstention, a label answer
+/// or a provider failure.
+fn route_escalation_reason(ctx: &Ctx, t: &Trace) -> Option<String> {
+    next_route(t.estimate.route)?;
+    if t.input_refused.is_some()
+        || t.abstention.is_some()
+        || t.provider_failure
+        || t.stop_kind == StopKind::LabelLookup
+    {
+        return None;
+    }
+    if t.gate.as_ref().is_some_and(|g| g.verdict.blocks()) {
+        return Some("the dose gate withheld a dose".to_string());
+    }
+    let threshold = ctx.settings.routing.confidence_threshold;
+    t.model_confidence
+        .filter(|c| *c < threshold)
+        .map(|c| format!("check confidence {c:.2} is below {threshold}"))
+}
+
+/// Re-run once one route up when [`route_escalation_reason`] says so. The
+/// first run's events open the new trace, so its cost counts against the same
+/// per-question budget. When the budget stops the re-run, the first answer
+/// stands and the outcome is `cap`. Never more than one escalation.
+async fn escalate_route(
+    ctx: &Ctx,
+    question: &str,
+    est: Estimate,
+    first: Trace,
+    started: Instant,
+) -> Trace {
+    let (Some(reason), Some(to)) = (
+        route_escalation_reason(ctx, &first),
+        next_route(first.estimate.route),
+    ) else {
+        return first;
+    };
+    let from = first.estimate.route;
+    let mut est2 = est;
+    est2.route = to;
+    est2.reasons.push(format!(
+        "escalated from {} to {}: {reason}",
+        route_name(from),
+        route_name(to)
+    ));
+    let plan2 = decide(&est2, &ctx.settings);
+    let mut pre: Vec<TraceEvent> = first.events.clone();
+    for e in &mut pre {
+        e.node_id += 1000;
+    }
+    let res = run_plan_from(ctx, question, est2.clone(), plan2.clone(), "routed", pre).await;
+    let Ok(mut second) = kcc_if_no_provider(res, question, "routed", est2, plan2, started)
         .map(|t| with_budget(t, &ctx.settings))
+    else {
+        return first;
+    };
+    let capped = second
+        .abstention
+        .as_ref()
+        .is_some_and(|a| a.reason == AbstainReason::Budget);
+    if capped || second.provider_failure {
+        let mut kept = first;
+        kept.escalation = Some(RouteEscalation {
+            from_route: route_name(from).into(),
+            to_route: route_name(to).into(),
+            reason,
+            first_inr: kept.total_inr,
+            first_ms: kept.total_ms,
+            second_inr: 0.0,
+            second_ms: 0.0,
+            outcome: "cap".into(),
+        });
+        return kept;
+    }
+    let still_bad = second.gate.as_ref().is_some_and(|g| g.verdict.blocks())
+        || second.stop_kind == StopKind::VerifierFlagged;
+    second.escalation = Some(RouteEscalation {
+        from_route: route_name(from).into(),
+        to_route: route_name(to).into(),
+        reason,
+        first_inr: first.total_inr,
+        first_ms: first.total_ms,
+        second_inr: (second.total_inr - first.total_inr).max(0.0),
+        second_ms: (second.total_ms - first.total_ms).max(0.0),
+        outcome: if still_bad { "handoff" } else { "answered" }.into(),
+    });
+    second.escalated = true;
+    second
 }
 
 /// [`run_input`] under `policy`: `shipped` is the routed ladder,
@@ -1813,6 +1952,13 @@ fn finalize(
             VERIFIER_CAUTION
         });
     }
+    // The advisory verifier cannot withhold (A1), but a disagreeing or
+    // unreadable second check must not leave the shown confidence high.
+    let shown_conf = if stop_reason.starts_with("verifier flagged") {
+        final_conf.min(FLAGGED_CONFIDENCE)
+    } else {
+        final_conf
+    };
     let plan = t.attach(plan);
     let mut trace = finish(
         question,
@@ -1822,7 +1968,7 @@ fn finalize(
         t.events,
         answer,
         gate_outcome,
-        Some(final_conf),
+        Some(shown_conf),
         escalated,
         stop_reason,
         path,
@@ -1839,6 +1985,10 @@ fn finalize(
 /// The one-line caution shown with an answer the advisory verifier flagged.
 pub const VERIFIER_CAUTION: &str =
     "A second model disagreed. Confirm with your KVK or call 1800-180-1551 before acting.";
+
+/// Highest confidence shown after the advisory verifier disagreed or its
+/// reply could not be read (display only: it never withholds, rule A1).
+pub const FLAGGED_CONFIDENCE: f64 = 0.4;
 
 /// Shown when the advisory verifier's reply could not be read.
 pub const VERIFIER_UNREADABLE_CAUTION: &str = "The second check could not be read, so this answer is unverified. Confirm with your KVK or call 1800-180-1551 before acting.";
@@ -2254,6 +2404,7 @@ fn finish(
         needs,
         calibrated: None,
         compute: None,
+        escalation: None,
     }
 }
 
