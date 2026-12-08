@@ -1958,3 +1958,77 @@ fn rows_verified_on_8_dec_follow_the_mup() {
     );
     assert_eq!(over.verdict, Verdict::Unsafe, "{}", over.explanation);
 }
+
+// --- Pest and fertiliser taken from the question ------------------------------
+
+#[test]
+fn pest_from_the_question_is_used_when_the_answer_names_none() {
+    let g = gate();
+    let answer = "Spray imidacloprid 17.8% SL 0.17 ml/l on cotton.";
+    let without = g.check_with_question(answer, None, Some("cotton"), HELP);
+    assert_eq!(without.verdict, Verdict::Unknown, "{}", without.explanation);
+    let with = g.check_with_question(
+        answer,
+        Some("kapas me aphids ke liye imidacloprid kitna dalu"),
+        Some("cotton"),
+        HELP,
+    );
+    assert_eq!(with.verdict, Verdict::Safe, "{}", with.explanation);
+}
+
+#[test]
+fn pest_from_the_question_never_excuses_an_over_label_dose() {
+    let out = gate().check_with_question(
+        "Use 500 ml of imidacloprid 17.8% SL per acre.",
+        Some("aphids in cotton"),
+        Some("cotton"),
+        HELP,
+    );
+    assert_eq!(out.verdict, Verdict::Unsafe, "{}", out.explanation);
+}
+
+#[test]
+fn fertiliser_question_is_not_a_pesticide_block() {
+    let out = gate().check_with_question(
+        "Yellow leaves can mean low nitrogen. Apply about 25 kg per acre after irrigation.",
+        Some("gehu ke patte peele ho rahe hain kya khad dalu"),
+        None,
+        HELP,
+    );
+    assert_eq!(out.verdict, Verdict::NoDose, "{}", out.explanation);
+    assert!(!out.shown_answer.contains("Kisan Call Centre"));
+}
+
+#[test]
+fn a_named_pesticide_in_a_fertiliser_question_is_still_checked() {
+    let out = gate().check_with_question(
+        "Spray imidacloprid 17.8% SL 500 ml per acre on cotton.",
+        Some("khad ke saath imidacloprid kitna dalu"),
+        Some("cotton"),
+        HELP,
+    );
+    assert!(out.verdict.blocks(), "{}", out.explanation);
+}
+
+#[test]
+fn withheld_answer_never_ends_on_a_dangling_lead_in() {
+    let out = gate().check_with_question(
+        "Identify your specific pest first:\n- Spray xyzocide 2 ml/l on cotton.",
+        None,
+        None,
+        HELP,
+    );
+    assert!(out.verdict.blocks());
+    assert_eq!(out.shown_answer, HELP, "{}", out.shown_answer);
+}
+
+#[test]
+fn lead_in_helper_keeps_complete_lines() {
+    assert_eq!(
+        drop_dangling_lead_in("Water the crop.\nCheck pests:"),
+        "Water the crop."
+    );
+    assert_eq!(drop_dangling_lead_in("Water the crop."), "Water the crop.");
+    assert_eq!(drop_dangling_lead_in("Identify the pest first:"), "");
+    assert_eq!(drop_dangling_lead_in("- "), "");
+}

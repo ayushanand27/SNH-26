@@ -14,6 +14,10 @@ fn every_executor_reason_has_its_kind() {
             "verifier flagged: a second model disagreed (advisory, answer kept)",
             StopKind::VerifierFlagged,
         ),
+        (
+            "verifier flagged: the second model's reply was unreadable, so the answer is unverified (advisory, answer kept)",
+            StopKind::VerifierFlagged,
+        ),
         ("evidence supported (0.41)", StopKind::EvidenceSupported),
         (
             "escalated to T2 after low confidence (0.36); recheck agreed",

@@ -1457,3 +1457,10 @@ async fn a_missing_corpus_is_recorded_in_the_trace_on_every_retrieving_route() {
         }
     }
 }
+
+#[test]
+fn unreadable_verifier_caution_says_unverified_not_disagreed() {
+    assert!(super::VERIFIER_UNREADABLE_CAUTION.contains("unverified"));
+    assert!(!super::VERIFIER_UNREADABLE_CAUTION.contains("disagreed"));
+    assert!(super::VERIFIER_UNREADABLE_CAUTION.contains("1800-180-1551"));
+}

@@ -1473,9 +1473,12 @@ async fn run_plan_from(
                         && ctx.settings.verifier_mode() == VerifierMode::Advisory
                     {
                         // Advisory: keep the answer, add a caution, no re-answer.
-                        stop_reason =
+                        stop_reason = if letter.is_none() {
+                            "verifier flagged: the second model's reply was unreadable, so the answer is unverified (advisory, answer kept)"
+                        } else {
                             "verifier flagged: a second model disagreed (advisory, answer kept)"
-                                .into();
+                        }
+                        .into();
                     } else if should_escalate(conf, threshold) && single_tier {
                         let (why, new_conf) = reanswer(
                             ctx,
@@ -1804,7 +1807,11 @@ fn finalize(
         && !verdict.is_some_and(|v| v.blocks())
     {
         answer.push_str("\n\n");
-        answer.push_str(VERIFIER_CAUTION);
+        answer.push_str(if stop_reason.contains("unreadable") {
+            VERIFIER_UNREADABLE_CAUTION
+        } else {
+            VERIFIER_CAUTION
+        });
     }
     let plan = t.attach(plan);
     let mut trace = finish(
@@ -1832,6 +1839,9 @@ fn finalize(
 /// The one-line caution shown with an answer the advisory verifier flagged.
 pub const VERIFIER_CAUTION: &str =
     "A second model disagreed. Confirm with your KVK or call 1800-180-1551 before acting.";
+
+/// Shown when the advisory verifier's reply could not be read.
+pub const VERIFIER_UNREADABLE_CAUTION: &str = "The second check could not be read, so this answer is unverified. Confirm with your KVK or call 1800-180-1551 before acting.";
 
 /// D48: after a verifier rejection, answer once more on the same tier with
 /// the same prompt (no earlier answer and no objection in it) at the retry

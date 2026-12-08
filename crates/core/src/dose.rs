@@ -203,6 +203,10 @@ const NOT_PESTICIDE: &[&str] = &[
     "fertilisers",
     "fertilizers",
     "khad",
+    "nitrogen",
+    "nitrogenous",
+    "ammonium sulphate",
+    "ammonium sulfate",
     "खाद",
     "यूरिया",
     "compost",
@@ -1594,6 +1598,18 @@ impl DoseGate {
         let sentences = sentence_spans(answer);
         let hint = crop_hint.map(canonical_crop).filter(|c| !c.is_empty());
         let harvest_days = question.and_then(harvest_days_in);
+        // The farmer's own pest ("brown planthopper") counts when the answer
+        // never names one; a pest in the answer still wins.
+        let q_folded = question.map(|q| fold(&ascii_digits(q).0));
+        let q_pests = q_folded
+            .as_deref()
+            .map(|f| mentions(f, &self.pests))
+            .unwrap_or_default();
+        // A fertiliser question with no pesticide named: its amounts are not
+        // pesticide doses (no spray words in the sentence).
+        let q_fertiliser = q_folded.as_deref().is_some_and(|f| {
+            !mentions(f, &self.not_pesticide).is_empty() && mentions(f, &self.aliases).is_empty()
+        }) && chems.is_empty();
         let crop_near = |pos: usize| -> Option<String> {
             hint.clone()
                 .or_else(|| nearest(&crops, pos).map(|m| m.value.clone()))
@@ -1627,7 +1643,7 @@ impl DoseGate {
             let not_pesticide = not_pest
                 .iter()
                 .any(|m| inside(m) && !(sprayed && SEED_WORDS.contains(&m.value.as_str())));
-            if !chems.iter().any(inside) && not_pesticide {
+            if !chems.iter().any(inside) && (not_pesticide || (q_fertiliser && !sprayed)) {
                 continue;
             }
             let chem = nearest(&chems, a.start);
@@ -1688,7 +1704,7 @@ impl DoseGate {
                     Some(_) | None => {}
                 }
             }
-            let pest = nearest(&pests, a.start);
+            let pest = nearest(&pests, a.start).or_else(|| q_pests.first());
             let judged = self.judge(a, chem, crop.as_deref(), &forms, pest, harvest_days);
             verdict = verdict.worst(judged.verdict);
             notes.push(judged.note);
@@ -2095,6 +2111,30 @@ fn mask(answer: &str, spans: &[(usize, usize)]) -> String {
 }
 
 /// Remove every sentence that overlaps a cut span, then append the helpline.
+/// Drops trailing lines that only introduce something that was cut
+/// ("Identify your specific pest first:", a bare bullet), so a withheld
+/// answer never ends on a half sentence before the helpline.
+fn drop_dangling_lead_in(kept: &str) -> &str {
+    let mut end = kept.len();
+    loop {
+        let head = kept[..end].trim_end();
+        let line_start = head.rfind('\n').map_or(0, |i| i + 1);
+        let line = head[line_start..].trim();
+        let bare = line.trim_start_matches(['*', '-', '•', ' ']).trim();
+        if !line.is_empty() && !bare.is_empty() && !bare.ends_with(':') {
+            return kept[..end].trim_end();
+        }
+        if head.is_empty() || line_start == 0 {
+            return if line.is_empty() || bare.is_empty() || bare.ends_with(':') {
+                ""
+            } else {
+                head
+            };
+        }
+        end = line_start;
+    }
+}
+
 fn redact(
     answer: &str,
     sentences: &[(usize, usize)],
@@ -2106,7 +2146,7 @@ fn redact(
         .filter(|&&(s, e)| !cut.iter().any(|&(cs, ce)| s < ce && cs < e))
         .filter_map(|&(s, e)| answer.get(s..e))
         .collect();
-    let kept = kept.trim();
+    let kept = drop_dangling_lead_in(kept.trim());
     let helpline = helpline.trim();
     match (kept.is_empty(), helpline.is_empty()) {
         (true, _) => helpline.to_string(),
