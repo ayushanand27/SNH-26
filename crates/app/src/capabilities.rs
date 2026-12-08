@@ -52,7 +52,19 @@ pub struct Capabilities {
     pub verifier_mode: Option<String>,
     /// Whether Moderate and High-risk fetch KCC passages before answering.
     pub retrieval: Option<bool>,
+    /// Crate version, e.g. `1.0.0`.
+    pub version: &'static str,
+    /// Git commit the image was built from (`GIT_SHA` build arg), or `dev`.
+    pub commit: &'static str,
 }
+
+/// Crate version.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Commit baked in at build time by the Dockerfile's `GIT_SHA`, else `dev`.
+pub const COMMIT: &str = match option_env!("KISANROUTE_COMMIT") {
+    Some(c) if !c.is_empty() => c,
+    _ => "dev",
+};
 
 impl Capabilities {
     /// One line for the start-up log.
@@ -218,6 +230,8 @@ impl Ctx {
             verifier_model,
             verifier_mode,
             retrieval,
+            version: VERSION,
+            commit: COMMIT,
         }
     }
 }

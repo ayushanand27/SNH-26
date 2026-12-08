@@ -900,3 +900,11 @@ async fn capabilities_report_the_configured_cap_corpus_and_models() {
     assert_eq!(r.verifier_mode, None);
     assert!((r.budget_inr_per_question - 0.50).abs() < 1e-9);
 }
+
+#[tokio::test]
+async fn health_reports_version_and_commit() {
+    let body = super::health().await;
+    assert!(body.starts_with("ok "), "{body}");
+    assert!(body.contains(crate::capabilities::VERSION), "{body}");
+    assert!(body.ends_with(crate::capabilities::COMMIT), "{body}");
+}

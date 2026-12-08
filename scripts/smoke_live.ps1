@@ -12,7 +12,7 @@ $fail = 0
 function Report($name, $ok, $detail) {
     if ($ok) { Write-Host ("PASS  {0}  {1}" -f $name, $detail) } else { Write-Host ("FAIL  {0}  {1}" -f $name, $detail); $script:fail++ }
 }
-try { $h = Invoke-WebRequest -Uri "$BaseUrl/health" -UseBasicParsing -TimeoutSec 30; Report "GET /health" ($h.StatusCode -eq 200 -and $h.Content.Trim() -eq "ok") "HTTP $($h.StatusCode)" }
+try { $h = Invoke-WebRequest -Uri "$BaseUrl/health" -UseBasicParsing -TimeoutSec 30; Report "GET /health" ($h.StatusCode -eq 200 -and $h.Content.Trim().StartsWith("ok")) "HTTP $($h.StatusCode) $($h.Content.Trim())" }
 catch { Report "GET /health" $false $_.Exception.Message }
 try {
     $c = Invoke-RestMethod -Uri "$BaseUrl/api/capabilities" -Headers $headers -TimeoutSec 30

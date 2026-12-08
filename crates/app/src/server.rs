@@ -24,7 +24,7 @@
 //!   parsed from the committed `results/dev_v6/report.md`; `GET /api/dose-evidence` the
 //!   loaded dose-table rows with their `checked` value.
 //! - `POST /ask` with `{"question": "..."}` returns the routed trace alone (kept for scripts).
-//! - `GET /health` returns `ok`.
+//! - `GET /health` returns `ok`, the version and the commit.
 //! - `GET /ready` reports config, verified dose-table and backend readiness.
 //! - `GET /metrics` returns Prometheus text-format request, dose, spend and
 //!   latency metrics; it needs the API token when one is configured.
@@ -592,6 +592,15 @@ async fn metrics(Extension(metrics): Extension<Arc<Metrics>>) -> Response {
         .into_response()
 }
 
+/// `GET /health`: `ok`, the version and the commit, e.g. `ok 1.0.0 ca93a48`.
+pub async fn health() -> String {
+    format!(
+        "ok {} {}",
+        crate::capabilities::VERSION,
+        crate::capabilities::COMMIT
+    )
+}
+
 /// `GET /api/capabilities`: voice, photo and policy status for the indicator.
 pub async fn capabilities(State(ctx): State<Arc<Ctx>>) -> Json<crate::capabilities::Capabilities> {
     Json(ctx.capabilities())
@@ -1127,7 +1136,7 @@ fn app_with_audit(
     Router::new()
         .route("/", get(|| async { Html(PAGE) }))
         .route("/app.js", get(script))
-        .route("/health", get(|| async { "ok" }))
+        .route("/health", get(health))
         .route("/ready", get(readiness))
         .route("/api/presets", get(presets))
         .route("/api/capabilities", get(capabilities))

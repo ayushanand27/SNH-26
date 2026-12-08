@@ -15,6 +15,9 @@ FROM chef AS build
 COPY --from=planner /src/recipe.json recipe.json
 RUN cargo chef cook --release --recipe-path recipe.json
 COPY . .
+# Commit shown by /health and the page footer: --build-arg GIT_SHA=$(git rev-parse --short HEAD)
+ARG GIT_SHA=dev
+ENV KISANROUTE_COMMIT=$GIT_SHA
 RUN cargo build --release --locked -p kisanroute
 
 FROM debian:bookworm-slim

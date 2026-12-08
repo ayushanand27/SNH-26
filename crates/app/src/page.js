@@ -373,6 +373,7 @@ async function loadCaps(){
   try{
     const r=await fetch('/api/capabilities');caps=await r.json();
     setMode(caps);setPolicy('shipped');
+    if(caps.version&&$('buildVer'))$('buildVer').textContent='v'+caps.version+(caps.commit?' · '+caps.commit:'');
     $('dual').disabled=!caps.calibrated.available;
     setMedia($('mic'),'micState',caps.voice);setMedia($('photo'),'photoState',caps.image);
     applyMicSupport();
