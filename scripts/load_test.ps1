@@ -23,14 +23,23 @@ if ($Mode -eq "live") {
   Write-Host "  Expected cost: about INR 1.5 to 5 (dev mean INR 0.0486 to 0.12 per question)."
   Write-Host "  Worst case per question INR 4.00 (the shipped cap); the daily cap INR 150 also applies. Hard stop for this script: INR 5 expected spend; abort with Ctrl-C if the Velona balance drops faster."
   if (-not $Confirm) { Write-Host "Add -Confirm to run."; exit 0 }
+  # The server process must see the keys. Stop here, before any spend, if they are not set in this shell.
+  if (-not $env:VELONA_API_KEY) { throw "VELONA_API_KEY is not set in this shell: the server would hand every question off instantly. Set it, then run again." }
+  if (-not $env:DEEPSEEK_API_KEY) { throw "DEEPSEEK_API_KEY is not set in this shell." }
   $args = @("--config", $tmp, "serve", "--port", $Port)
   $levels = @(@{c=4; n=$q; k="easy"})
 } else {
   $args = @("--config", $tmp, "--offline", "serve", "--port", $Port)
   $levels = foreach ($k in "easy","high_risk") { foreach ($c in 1,4,8,32,200) { @{c=$c; n=$(if ($c -lt 4) {40} else {400}); k=$k} } }
 }
-$srv = Start-Process -FilePath $bin -ArgumentList $args -PassThru -WindowStyle Hidden
+$srvlog = Join-Path $out "server.log"; $srverr = Join-Path $out "server.err.log"
+$srv = Start-Process -FilePath $bin -ArgumentList $args -PassThru -WindowStyle Hidden -RedirectStandardOutput $srvlog -RedirectStandardError $srverr
 Start-Sleep -Seconds 4
+if ($Mode -eq "live") {
+  $log = (Get-Content $srvlog, $srverr -ErrorAction SilentlyContinue) -join "`n"
+  if ($log -match "no cloud provider key|key is not set") { Stop-Process -Id $srv.Id -Force -ErrorAction SilentlyContinue; throw "The server started without the keys (see $srverr): not a live run. Nothing was spent." }
+}
+$reqmodel = if ($Mode -eq "live") { @("--require-model") } else { @() }
 $hey = Get-Command hey -ErrorAction SilentlyContinue
 try {
   foreach ($l in $levels) {
@@ -39,9 +48,10 @@ try {
       $f = Join-Path $out "$name.body.json"; Set-Content -Encoding ascii $f $bodies[$l.k]
       & hey -n $l.n -c $l.c -m POST -H "Content-Type: application/json" -D $f "http://127.0.0.1:$Port/api/ask" | Tee-Object (Join-Path $out "$name.hey.txt")
     } else {
-      python scripts\load_driver.py --url "http://127.0.0.1:$Port/api/ask" --question $l.k --n $l.n --c $l.c --out (Join-Path $out "$name.json")
+      python scripts\load_driver.py --url "http://127.0.0.1:$Port/api/ask" --question $l.k --n $l.n --c $l.c --out (Join-Path $out "$name.json") @reqmodel
+      if ($LASTEXITCODE -eq 2) { Write-Host "INVALID live run: not every request was answered by a model. Do not record these numbers; fix the cause (see $srverr) and run again."; break }
     }
   }
 } finally { Stop-Process -Id $srv.Id -Force -ErrorAction SilentlyContinue }
-Write-Host "CHECK: in live mode each JSON line must show spend_inr_reported above 0 and p50_ms_200 in the seconds. If it is near 0 the answers were not model calls (no key reached the server, or another server was on the port): do not record it."
+Write-Host "CHECK: in live mode the run is valid only if no INVALID line was printed: every request needs a 200, at least one model call and INR above 0 (checked by --require-model)."
 Write-Host "Raw outputs in $out. Copy the numbers into docs/LOAD_TEST.md; a cell with no output stays 'not measured'."

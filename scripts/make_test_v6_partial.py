@@ -31,7 +31,7 @@ if "--regen" in sys.argv:
     tracked = subprocess.run(["git", "ls-files", "--error-unmatch", str(out)], cwd=ROOT, capture_output=True).returncode == 0
     if tracked:
         sys.exit("test_v6_partial is committed (frozen): refusing --regen")
-    for f in (out, sha):
+    for f in (out, sha, out.with_suffix(".json")):
         f.unlink(missing_ok=True)
 r = subprocess.run([str(exe), "--config", str(ROOT / "config.live.toml"), "make-split-v6-partial"], cwd=ROOT)
 if r.returncode != 0:
@@ -40,3 +40,9 @@ print(f"rows: {sum(1 for _ in out.open(encoding='utf-8'))}")
 if not sha.exists():
     sys.exit("split written but its .sha256 file is missing: do not use it")
 print(f"sha256 file: {sha.read_text().strip()}")
+
+import json
+ids = [json.loads(l)["id"] for l in out.read_text(encoding="utf-8").splitlines() if l.strip()]
+idf = ROOT / "data/splits/test_v6_partial.ids.txt"
+idf.write_text("# ids only; the question text comes from licensed BhashaBench-Krishi and is not committed.\n# sha256 of the full split file is in test_v6_partial.jsonl.sha256\n" + "\n".join(ids) + "\n", encoding="utf-8")
+print(f"wrote {idf.relative_to(ROOT)} ({len(ids)} ids). Commit that file and the .sha256 file only; the .jsonl and .json stay local (gitignored).")

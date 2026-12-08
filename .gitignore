@@ -34,3 +34,6 @@ data/eval/*.mp3
 /1.jpg
 /2.jpg
 /3.mpeg
+# D52: question text is licensed (BhashaBench-Krishi); commit only the ids and the sha256
+data/splits/test_v6_partial.json
+data/splits/test_v6_partial.jsonl

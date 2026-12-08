@@ -42,6 +42,8 @@ powershell -File scripts\load_test.ps1 -Mode live -Confirm  # 40 Easy questions 
 
 It prints first: expected cost about ₹1.5 to ₹5 (dev mean ₹0.0486 to ₹0.12 a question), worst case ₹4.00 a question (the shipped cap), and the ₹150 daily cap. Paste the output into `results/load/` and the table below.
 
+**A first live attempt on 8 Dec 2026 was invalid and is not recorded.** Every request came back 200 within milliseconds, far too fast for a model call. The server had no provider key, so it handed every question off at once (`no_model_reachable`, no model call, ₹0). I reproduced that signature locally with the key unset. The script now (a) stops before any spend if `VELONA_API_KEY` or `DEEPSEEK_API_KEY` is not set in the shell, (b) reads the server's startup log and stops if it started without keys, (c) records per request the status, stop kind, model calls, INR and milliseconds, and (d) refuses to report a live result unless every request was a 200 with at least one model call and INR above 0 (`--require-model`; it prints INVALID and exits). The cause of the key not reaching the server in that run is not proven; the checks above would have stopped it.
+
 | Run | Status split | Req/s | p50 | p95 |
 |---|---|---|---|---|
 | live, Easy, c = 4, n = 40 | not measured | not measured | not measured | not measured |

@@ -32,10 +32,10 @@ def find_all(o, key, num=False):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://127.0.0.1:8080/api/ask"); ap.add_argument("--question", default="easy")
-    ap.add_argument("--n", type=int, default=100); ap.add_argument("--c", type=int, default=4); ap.add_argument("--out")
+    ap.add_argument("--n", type=int, default=100); ap.add_argument("--c", type=int, default=4); ap.add_argument("--out"); ap.add_argument("--require-model", action="store_true", help="live run: refuse to report unless every request was a 200 with at least one model call and INR above 0")
     a = ap.parse_args()
     body = json.dumps({"question": QS[a.question], "compare_baseline": False}).encode()
-    lock = threading.Lock(); todo = [a.n]; res = []; stops = []; spend = [0.0]
+    lock = threading.Lock(); todo = [a.n]; res = []; stops = []; spend = [0.0]; per = []
     def worker():
         while True:
             with lock:
@@ -45,11 +45,11 @@ def main():
             try:
                 r = urllib.request.Request(a.url, data=body, headers={"Content-Type": "application/json"}, method="POST")
                 with urllib.request.urlopen(r, timeout=120) as resp: raw = resp.read(); code = resp.status
-                kinds = find_all(json.loads(raw), "stop_kind"); inr = sum(find_all(json.loads(raw), "total_inr", num=True))
-            except urllib.error.HTTPError as e: code = e.code; kinds = []; inr = 0.0
-            except Exception: code = 0; kinds = []; inr = 0.0
+                jb = json.loads(raw); kinds = find_all(jb, "stop_kind"); inr = sum(find_all(jb, "total_inr", num=True)); calls = [max(find_all(jb, "calls", num=True) or [0])]
+            except urllib.error.HTTPError as e: code = e.code; kinds = []; inr = 0.0; calls = []
+            except Exception: code = 0; kinds = []; inr = 0.0; calls = []
             ms = (time.perf_counter() - t) * 1000
-            with lock: res.append((code, ms)); stops.extend(kinds); spend[0] += inr
+            with lock: res.append((code, ms)); stops.extend(kinds); spend[0] += inr; per.append({"code": code, "ms": round(ms, 1), "stop_kind": kinds[0] if kinds else None, "inr": round(inr, 4), "calls": int(calls[0]) if calls else 0})
     t0 = time.perf_counter()
     ts = [threading.Thread(target=worker) for _ in range(a.c)]
     [t.start() for t in ts]; [t.join() for t in ts]
@@ -60,6 +60,14 @@ def main():
     out = {"question": a.question, "n": a.n, "concurrency": a.c, "status": codes, "wall_s": round(wall, 3),
            "req_per_s": round(a.n / wall, 2), "p50_ms_200": pct(ok, 50), "p95_ms_200": pct(ok, 95), "p99_ms_200": pct(ok, 99),
            "stop_kinds": {k: stops.count(k) for k in sorted(set(stops))}, "spend_inr_reported": round(spend[0], 4)}
-    print(json.dumps(out))
+    out["requests"] = per
+    bad = [r for r in per if r["code"] != 200 or r["calls"] < 1 or r["inr"] <= 0]
+    mean_inr = sum(r["inr"] for r in per) / len(per) if per else 0.0
+    out["mean_inr_per_request"] = round(mean_inr, 4)
+    if a.require_model and (bad or mean_inr <= 0):
+        out["INVALID"] = f"{len(bad)} of {len(per)} requests were not a 200 with a model call and INR above 0 (stop kinds {out['stop_kinds']}); this is not a live measurement"
+    print(json.dumps({k: v for k, v in out.items() if k != "requests"}))
     if a.out: Path(a.out).write_text(json.dumps(out, indent=1), encoding="utf-8")
+    if "INVALID" in out:
+        print("INVALID: " + out["INVALID"], file=__import__("sys").stderr); raise SystemExit(2)
 main()
