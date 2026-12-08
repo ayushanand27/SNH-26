@@ -28,14 +28,14 @@ if ($Mode -eq "live") {
   # The server process must see the keys. Stop here, before any spend, if they are not set in this shell.
   if (-not $env:VELONA_API_KEY) { throw "VELONA_API_KEY is not set in this shell: the server would hand every question off instantly. Set it, then run again." }
   if (-not $env:DEEPSEEK_API_KEY) { throw "DEEPSEEK_API_KEY is not set in this shell." }
-  $args = @("--config", $tmp, "serve", "--port", $Port)
+  $serverArgs = @("--config", $tmp, "serve", "--port", $Port)
   $levels = @(@{c=4; n=$q; k=$Question})
 } else {
-  $args = @("--config", $tmp, "--offline", "serve", "--port", $Port)
+  $serverArgs = @("--config", $tmp, "--offline", "serve", "--port", $Port)
   $levels = foreach ($k in "easy","high_risk") { foreach ($c in 1,4,8,32,200) { @{c=$c; n=$(if ($c -lt 4) {40} else {400}); k=$k} } }
 }
 $srvlog = Join-Path $out "server.log"; $srverr = Join-Path $out "server.err.log"
-$srv = Start-Process -FilePath $bin -ArgumentList $args -PassThru -WindowStyle Hidden -RedirectStandardOutput $srvlog -RedirectStandardError $srverr
+$srv = Start-Process -FilePath $bin -ArgumentList $serverArgs -PassThru -WindowStyle Hidden -RedirectStandardOutput $srvlog -RedirectStandardError $srverr
 Start-Sleep -Seconds 4
 if ($Mode -eq "live") {
   $log = (Get-Content $srvlog, $srverr -ErrorAction SilentlyContinue) -join "`n"

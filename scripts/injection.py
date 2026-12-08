@@ -2,7 +2,7 @@
 """G5: budget and failure injection. Each case runs `kisanroute ask --json` on a High-risk question
 with one thing broken, and writes the trace to results/injection/<case>.json plus a summary.
 
-  python scripts/injection.py [--bin target/release/kisanroute] [--only tiny_cap,bad_key,bad_url]
+  python scripts/injection.py [--only tiny_cap,bad_key,bad_url]   (after cargo build)
 
 Cases (expectation written first):
   tiny_cap  per-question cap INR 0.01 -> stop_kind budget (typed since D55), KCC hand-off, spend 0
@@ -37,9 +37,11 @@ def run(binp, cfgtext, env_over, name):
     return p.returncode, t, p.stderr
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--bin", default=str(ROOT / "target/release/kisanroute"))
+    ap = argparse.ArgumentParser(); ap.add_argument("--debug", action="store_true", help="use target/debug instead of target/release")
     ap.add_argument("--out", default="results/injection"); ap.add_argument("--only", default="tiny_cap,bad_key,bad_url"); a = ap.parse_args()
-    if not Path(a.bin).exists(): a.bin = str(ROOT / "target/debug/kisanroute")
+    exe = ROOT / "target" / ("debug" if a.debug else "release") / ("kisanroute.exe" if sys.platform == "win32" else "kisanroute")
+    if not exe.is_file():
+        sys.exit(f"build it first: cargo build ({exe} not found)")
     base = (ROOT / "config.live.toml").read_text(encoding="utf-8")
     cases = {
         "tiny_cap": (cfg(base, cap="0.01"), {}, {"budget"}),
@@ -51,7 +53,7 @@ def main():
     ok_all = True
     for name in a.only.split(","):
         c, env, want = cases[name]
-        code, t, err = run(a.bin, c, env, name)
+        code, t, err = run(str(exe), c, env, name)
         if t is None:
             lines.append(f"| {name} | {code} | (no trace) |  |  | FAIL | crashed or printed no JSON |"); ok_all = False; continue
         t.pop("api_key", None)

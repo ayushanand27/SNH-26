@@ -29,7 +29,7 @@ def support(ans,ptexts):
     return len([t for t in terms if t in pw])/len(terms)
 
 def letter(t):
-    m = re.findall(r'answer\s*[:\-]?\s*\**\(?([A-D])\b', t or '', re.I)
+    m = re.findall(r'answer\s*+[:\-]?\s*+\**+\(?([A-D])\b', t or '', re.I)
     return m[-1].upper() if m else None
 
 

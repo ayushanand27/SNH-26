@@ -52,7 +52,7 @@ def main():
     accv = float(m["acc"].split("%")[0])
     leakv = float(m["leak"].split("%")[0])
     exp_acc = abs(accv - 81.1) <= 3.0
-    exp_leak = leakv == 0.0
+    exp_leak = abs(leakv) < 1e-9
     exp_cost = 0.049 <= m["mean"] <= 0.09
     met = exp_acc and exp_leak and exp_cost
     verdict = ("met" if met else "NOT met") + (

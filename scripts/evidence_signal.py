@@ -37,7 +37,7 @@ for f in ['data/splits/dev_sweep.jsonl','data/splits/dev_v2.jsonl']:
     for l in open(f):
         s=json.loads(l); gold[s['id']]=(s.get('gold'),s['route'])
 def letter(t):
-    m=re.findall(r'answer\s*[:\-]?\s*\**\(?([A-D])\b',t or '',re.I); return m[-1].upper() if m else None
+    m=re.findall(r'answer\s*+[:\-]?\s*+\**+\(?([A-D])\b',t or '',re.I); return m[-1].upper() if m else None
 def auc(pairs):
     pos=[s for s,y in pairs if y]; neg=[s for s,y in pairs if not y]
     if not pos or not neg: return float('nan')

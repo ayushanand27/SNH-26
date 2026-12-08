@@ -25,7 +25,7 @@ function s(tag,attrs,...kids){
 }
 const pc=v=>Number(v).toFixed(1);
 function mdInline(x){const out=[],re=/\*\*([^*]+)\*\*/g;let i=0,m;while((m=re.exec(x))){if(m.index>i)out.push(x.slice(i,m.index));out.push(h('strong',{},m[1]));i=m.index+m[0].length;}if(i<x.length)out.push(x.slice(i));return out;}
-function md(text){const box=document.createElement('div');box.className='md';let ul=null;String(text||'').split(/\r?\n/).forEach(line=>{const li=/^\s*[*-]\s+(.*)$/.exec(line);if(li){if(!ul){ul=h('ul',{class:'md-list'});box.append(ul);}ul.append(h('li',{},mdInline(li[1])));return;}ul=null;if(!line.trim())return;box.append(h('p',{class:'md-p'},mdInline(line)));});return box;}
+function md(text){const box=document.createElement('div');box.className='md';let ul=null;String(text||'').split(/\r?\n/).forEach(line=>{const li=/^[*-] (.*)$/.exec(line.trim());if(li){if(!ul){ul=h('ul',{class:'md-list'});box.append(ul);}ul.append(h('li',{},mdInline(li[1].trim())));return;}ul=null;if(!line.trim())return;box.append(h('p',{class:'md-p'},mdInline(line)));});return box;}
 const inr=v=>'₹'+(Number(v)||0).toFixed(4);
 const ms=v=>(Number(v)<1?'<1':Math.round(Number(v)||0).toLocaleString())+' '+t('ms');
 const toks=t=>t.events.reduce((a,e)=>a+e.tokens_in+e.tokens_out,0);
@@ -93,7 +93,7 @@ const EN={
   input_output:'input + output',tool:'tool',cached:'cached',request_error:'Request failed (status {status})',
   simple_route:'Simple route',retrieve:'Find local guidance',answer:'Prepare an answer',verify:'Second opinion',
   self_check:'Answer review',dose_check:'Dose check',stop:'Finish',
-  unknown_step:'Step',route:'route',rules_cost:'rules, ₹0',not_run:'not run',tokens_short:'tokens',retry:'retry',blocked:'BLOCKED',
+  unknown_step:'Step',route:'route',rules_cost:'rules, ₹0',not_run:'not run',tokens_short:'tokens',blocked:'BLOCKED',
   execution_execution_chart_desc:'The diagram shows which response steps ran, their duration, token count and cost.',
   sec_run:'This run',sec_decisions:'Pathway decisions',sec_compare:'Compared with a single AI call',rec_tag:'Recorded',rec_tabs:'Recorded runs (7 Dec, not a live call)',route_easy:'Easy',route_moderate:'Moderate',route_high_risk:'High-risk',
   view_farmer:'Farmer',view_expert:'Expert',view_label:'View',farm_title:'Ask your farm question',farm_sub:'Get a safe answer. Pesticide doses are checked against the government label.',
@@ -212,7 +212,7 @@ const HI={
   input_output:'इनपुट + आउटपुट',tool:'साधन',cached:'कैश से',request_error:'अनुरोध विफल (स्थिति {status})',
   simple_route:'आसान तरीका',retrieve:'स्थानीय जानकारी खोजें',answer:'जवाब तैयार करें',verify:'दूसरी राय',
   self_check:'जवाब की दोबारा जाँच',dose_check:'डोज़ जाँच',stop:'समाप्त',
-  unknown_step:'कदम',route:'तरीका',rules_cost:'नियम, ₹0',not_run:'नहीं चला',tokens_short:'टोकन',retry:'दोबारा',blocked:'रोकी गई',
+  unknown_step:'कदम',route:'तरीका',rules_cost:'नियम, ₹0',not_run:'नहीं चला',tokens_short:'टोकन',blocked:'रोकी गई',
   execution_execution_chart_desc:'चित्र में चले हुए कदम, उनका समय, टोकन और खर्च दिखता है।',
   sec_run:'यह रन',sec_decisions:'रास्ते के फैसले',sec_compare:'एक AI कॉल से तुलना',rec_tag:'रिकॉर्डेड',rec_tabs:'रिकॉर्ड किए रन (7 दिसंबर, लाइव कॉल नहीं)',route_easy:'आसान',route_moderate:'मध्यम',route_high_risk:'ज़्यादा जोखिम',
   view_farmer:'किसान',view_expert:'विशेषज्ञ',view_label:'दृश्य',farm_title:'अपना खेती का सवाल पूछें',farm_sub:'सुरक्षित जवाब पाएँ। कीटनाशक की मात्रा सरकारी लेबल से जाँची जाती है।',
@@ -480,7 +480,7 @@ function dagSvg(data,availPx){
     if(n.kind&&n.kind.type==='dose_gate'&&data.gate)cls=blocks(data.gate)?'blocked':(verdictOf(data.gate)==='safe'?'safe':cls);
     nodes.push({label:kindLabel(n.kind),technical:technicalKind(n.kind),ran:ev.length>0,ms:m.ms,tk:m.tk,inr:m.inr,cls});
   });
-  const rootPx=parseFloat(getComputedStyle(document.documentElement).fontSize)||16;
+  const rootPx=Number.parseFloat(getComputedStyle(document.documentElement).fontSize)||16;
   const k=rootPx/16,W=196*k,G=14*k,P=8*k,RG=22*k;
   const fT=14*k,fI=11*k,lT=17*k,lI=13*k,tTop=18*k;
   const cwT=fT*(language==='hi'?0.8:0.6),cwI=fI*0.62;
@@ -547,7 +547,7 @@ function drawDag(force){
   const host=document.querySelector('#out .dagwrap');
   if(!host||!dagData)return;
   const style=getComputedStyle(host);
-  const avail=host.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+  const avail=host.clientWidth-Number.parseFloat(style.paddingLeft)-Number.parseFloat(style.paddingRight);
   if(!force&&host.firstChild&&Math.abs(avail-dagW)<2)return;
   dagW=avail;
   host.replaceChildren(dagSvg(dagData,avail));
@@ -817,10 +817,10 @@ function pathCard(t){
   steps.push(ver.length?{k:'st_verify',on:true,meta:done(ver)}:{k:'st_verify',on:false,meta:verAll.length?tr('ver_skipped_short'):tr('st_skipped')});
   steps.push(gate.length||label.length||t.gate?{k:'st_gate',on:true,meta:label.length?tr('from_label_short'):(gate.length?done(gate):'<1 '+tr('ms'))}:{k:'st_gate',on:false,meta:tr('st_skipped')});
   steps.push({k:'st_finish',on:true,meta:secs(t.total_ms)+' · '+rupees(t.total_inr),sub:stopText(t.stop_kind)});
-  const flow=h('ol',{class:'stepper'},steps.map(x=>h('li',{class:'step'+(x.on?' on':' off')},h('span',{class:'dot','aria-hidden':'true'}),h('div',{class:'step-t'},h('b',{text:tr(x.k)}),h('small',{text:x.on?x.meta:x.meta}),x.sub?h('small',{class:'step-sub',text:x.sub}):null))));
+  const flow=h('ol',{class:'stepper'},steps.map(x=>h('li',{class:'step'+(x.on?' on':' off')},h('span',{class:'dot','aria-hidden':'true'}),h('div',{class:'step-t'},h('b',{text:tr(x.k)}),h('small',{text:x.meta}),x.sub?h('small',{class:'step-sub',text:x.sub}):null))));
   return h('section',{class:'card path-card'},h('h3',{class:'card-h',text:tr('card_path')}),flow);
 }
-function confWord(c){if(c==null||isNaN(Number(c)))return '–';const n=Number(c);return tr(n<0.5?'conf_low':n<0.75?'conf_med':'conf_high')+' ('+n.toFixed(2)+')';}
+function confWord(c){if(c==null||Number.isNaN(Number(c)))return '–';const n=Number(c);return tr(n<0.5?'conf_low':n<0.75?'conf_med':'conf_high')+' ('+n.toFixed(2)+')';}
 function confPill(t){
   const r=t.estimate.route,c=t.confidence;
   if(t.stop_kind==='label_lookup')return pill(tr('badge_conf'),tr('conf_label_short'),'grey');
@@ -848,8 +848,8 @@ function dosePill(t){
 function sourcesPill(t){
   const ret=pick(t,/^Retrieve/i),label=pick(t,/^LabelLookup/i);
   const notes=ret.concat(label).map(e=>String(e.note||'')).filter(Boolean);
-  let n=0;ret.forEach(e=>{const m=String(e.note||'').match(/(\d+)\s+passage/);if(m)n+=Number(m[1]);});
-  label.forEach(e=>{const m=String(e.note||'').match(/(\d+)\s+row/);if(m)n+=Number(m[1]);});
+  let n=0;ret.forEach(e=>{const m=String(e.note||'').match(/(\d+) passage/);if(m)n+=Number(m[1]);});
+  label.forEach(e=>{const m=String(e.note||'').match(/(\d+) row/);if(m)n+=Number(m[1]);});
   if(!notes.length)return pill(tr('badge_sources'),tr('sources_none'),'grey');
   const d=h('details',{class:'pill pill-src'},h('summary',{},h('small',{text:tr('badge_sources')}),h('b',{text:String(n)})),h('ul',{},notes.map(x=>h('li',{text:x}))));
   return d;

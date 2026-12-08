@@ -167,7 +167,7 @@ def build():
 
 def figures(text):
     text = re.sub(r"https?://\S+", "", text)
-    return set(re.findall(r"₹\d[\d,]*(?:\.\d+)?|\d+(?:\.\d+)?%", text))
+    return set(re.findall(r"₹\d[\d,]*+(?:\.\d++)?|\d++(?:\.\d++)?%", text))
 
 
 def doc_text(path):

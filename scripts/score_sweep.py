@@ -30,7 +30,7 @@ for line in open(split, encoding="utf-8"):
 
 
 def letter(text):
-    m = re.findall(r"answer\s*(?:is)?\s*[:\-]?\s*\**\(?([A-D])\b", text or "", re.I)
+    m = re.findall(r"answer\s*+(?:is)?\s*+[:\-]?\s*+\**+\(?([A-D])\b", text or "", re.I)
     if m:
         return m[-1].upper()
     m = re.findall(r"\b([A-D])\b", text or "")
