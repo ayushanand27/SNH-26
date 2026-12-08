@@ -9,7 +9,7 @@
 <meta property="og:description" content="A router for farmer questions. Pesticide doses are checked against label rows; unknown doses are withheld and handed to the Kisan Call Centre (1800-180-1551).">
 <meta name="twitter:card" content="summary">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#EADFCB">
+<meta name="theme-color" content="#FFFFFF">
 <title data-i18n="brand">KisanRoute</title>
 <style>
   :root {
@@ -195,7 +195,7 @@
   .preset:hover { transform: translateY(-1px); }
   .preset[aria-pressed=true] { background: var(--clay-50); color: #173F28; box-shadow: var(--pressed); }
   .watch { min-height: 1.5em; margin: .75rem .25rem 0; color: var(--muted); font-size: .875rem; }
-  #out { margin-top: 1.5rem; }
+  #out { margin-top: 1.5rem; min-height: 24rem; }
   .empty { color: var(--muted); text-align: center; font-size: .875rem; }
   .empty-steps { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .75rem; }
   .step-card { min-height: 7rem; display: flex; align-items: flex-start; gap: .75rem; padding: 1rem; border: 1px dashed var(--clay-200); border-radius: 16px; background: rgba(255,255,255,.6); color: var(--body); text-align: left; }
@@ -316,7 +316,7 @@
   }
   @media (max-width: 40rem) {
     .shell { width: min(100% - 1.25rem, 76rem); }
-    .bar { width: calc(100% - 1rem); }
+    .bar { width: 100%; }
     .bar-in { gap: .5rem; padding: .5rem; }
     .brand { flex: 1 0 100%; }
     .bar-spacer { display: none; }
@@ -381,7 +381,7 @@
   footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .8125rem; text-align: center; }
   .foot-links { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem 1rem; }
   .foot-links a, .linkbtn { color: var(--forest-dark); background: none; border: 0; padding: .25rem 0; font: inherit; text-decoration: underline; cursor: pointer; }
-  .foot-note { margin: .75rem 0 0; }
+  .foot-note { margin: .75rem 0 0; color: var(--ink2, #5a4e3d); }
   footer .why-panel { margin: 1rem 0; text-align: left; }
   .btn.primary { background: var(--forest); color: #fff; border-color: var(--forest-dark); box-shadow: none; }
   .btn.primary:hover:not(:disabled) { background: var(--forest-dark); }
@@ -401,9 +401,161 @@
     .big-answer { font-size: 1.0625rem; }
     .badge { min-width: 4.5rem; flex: 1 1 4.5rem; }
   }
+
+  /* v10: white, calm, one green accent (#15803D), 960px container. */
+  :root {
+    --page: #FFFFFF; --surface: #F7F8F7; --paper: #FFFFFF; --panel: #FFFFFF; --panel2: #F7F8F7;
+    --clay-50: #F7F8F7; --clay-200: #E5E7EB; --line: #E5E7EB; --line2: #E5E7EB;
+    --ink: #111827; --body: #111827; --muted: #6B7280; --faint: #6B7280; --mute: #6B7280;
+    --forest: #15803D; --forest-dark: #166534; --acc: #15803D; --gold: #15803D; --blue: #15803D;
+    --ok: #15803D; --warn: #B45309; --bad: #B91C1C; --info: #1D4ED8;
+    --raised: none; --raised-small: none; --pressed: none; --float: 0 1px 2px rgba(17,24,39,.06), 0 1px 3px rgba(17,24,39,.04); --header-shadow: none;
+    --card-radius: 12px; --panel-radius: 12px; --shadow: 0 1px 2px rgba(17,24,39,.05), 0 1px 3px rgba(17,24,39,.05);
+  }
+  body { background: #fff; color: var(--ink); font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Devanagari", "Nirmala UI", sans-serif; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .shell, .bar-in, footer { width: min(100% - 2rem, 60rem); margin-inline: auto; }
+  .bar { position: static; width: 100%; margin: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: #fff; box-shadow: none; backdrop-filter: none; }
+  .bar-in { display: flex; align-items: center; gap: .5rem; padding: .75rem 0; flex-wrap: nowrap; max-width: none; }
+  .brand-tile { background: var(--forest); color: #fff; box-shadow: none; }
+  .top-nav { display: flex; align-items: center; gap: .25rem; }
+  .bar-in .brand { flex: 0 1 auto; }
+  .bar-in .bar-spacer { display: block; flex: 1 1 auto; }
+  .navlink, .iconbtn { padding: .4rem .6rem; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 14px; font-weight: 500; text-decoration: none; cursor: pointer; }
+  .navlink:hover, .iconbtn:hover { background: var(--surface); color: var(--ink); }
+  .navlink[aria-pressed="true"] { color: var(--forest); }
+  .iconbtn { display: inline-flex; align-items: center; }
+  .lang-btn { border: 1px solid var(--line) !important; background: #fff !important; box-shadow: none !important; }
+  .pill, .btn, .seg button, .size-group button, .presets button, .dock, .panel, .tele-card, .metric, .badge, .math, .snip { box-shadow: none !important; }
+  .panel, .card { border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: var(--shadow); }
+  .card { padding: 24px; }
+  .btn, .pill { border: 1px solid var(--line); background: #fff; }
+  .hero2 { padding: 3rem 0 1.5rem; text-align: center; }
+  .hero2 h1 { margin: 0; font-size: 32px; font-weight: 600; line-height: 1.25; color: var(--ink); letter-spacing: -.015em; }
+  .hero-sub { margin: .5rem auto 0; max-width: 40rem; color: var(--muted); font-size: 15px; }
+  .workbench { max-width: 45rem; margin-inline: auto; }
+  .dock { position: relative; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: var(--shadow) !important; }
+  .dock:focus-within { border-color: var(--forest); }
+  .dock textarea { min-height: 6.5rem; padding: 1rem 1rem 3.5rem; border: 0; background: transparent; font-size: 17px; resize: vertical; }
+  .dockbar { position: absolute; left: .5rem; right: .5rem; bottom: .5rem; display: flex; align-items: center; gap: .25rem; padding: 0; border: 0; background: transparent; }
+  .dockbar #mic, .dockbar #photo { width: 2.5rem; height: 2.5rem; padding: 0; justify-content: center; border: 0; border-radius: 999px; background: transparent; color: var(--muted); }
+  .dockbar #mic:hover, .dockbar #photo:hover { background: var(--surface); color: var(--ink); }
+  .dockbar #mic > span, .dockbar #photo > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .dockbar .primary { margin-left: auto; padding: .55rem 1.1rem; border-radius: 999px; background: var(--forest); border-color: var(--forest); color: #fff; font-weight: 600; flex: 0 0 auto; width: auto; }
+  .dockbar .primary kbd { display: none; }
+  .presets { display: flex; flex-wrap: wrap !important; justify-content: center; gap: .5rem; overflow: visible !important; mask-image: none !important; -webkit-mask-image: none !important; padding: 0 !important; }
+  .presets button { flex: 0 1 auto; padding: .4rem .85rem; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); font-size: 14px; font-weight: 500; white-space: normal; }
+  .presets button:hover { border-color: var(--forest); }
+  .presets button[aria-pressed="true"] { border-color: var(--forest); color: var(--forest); background: #F0FDF4; }
+  .presets .rec { border-style: dashed; color: var(--muted); }
+  .watch { text-align: center; color: var(--muted); font-size: 13px; }
+  #out { min-height: 16rem; margin-top: 2rem; }
+  #out > * + * { margin-top: 16px; }
+  .q-head { margin: 0; font-size: 22px; font-weight: 600; line-height: 1.35; color: var(--ink); }
+  .card-h { margin: 0 0 16px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .route-bar { display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; padding: 16px 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  .route-chip { display: inline-block; padding: .35rem .9rem; border-radius: 999px; font-size: 16px; font-weight: 700; color: #fff; }
+  .route-chip.t-easy { background: var(--forest); }
+  .route-chip.t-moderate { background: var(--info); }
+  .route-chip.t-high_risk { background: var(--warn); }
+  .route-why { margin: 0; flex: 1 1 16rem; color: var(--ink); }
+  .route-meta { margin-left: auto; color: var(--muted); font-size: 14px; white-space: nowrap; }
+  .answer-card .big-answer { font-size: 17px; line-height: 28px; color: var(--ink); }
+  .answer-card .big-answer p { margin: 0 0 .75rem; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .pill2, .pill-src { display: inline-flex; align-items: baseline; gap: .4rem; padding: .35rem .8rem; border: 1px solid var(--line); border-radius: 999px; background: #fff; font-size: 14px; max-width: 100%; }
+  .pill2 small, .pill-src small { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .pill2 b, .pill-src b { font-weight: 600; overflow-wrap: anywhere; }
+  .p-ok { border-color: #BBF7D0; background: #F0FDF4; } .p-ok b { color: var(--ok); }
+  .p-warn { border-color: #FDE68A; background: #FFFBEB; } .p-warn b { color: var(--warn); }
+  .p-bad { border-color: #FECACA; background: #FEF2F2; } .p-bad b { color: var(--bad); }
+  .p-grey b { color: var(--muted); font-weight: 500; }
+  .pill-src { display: inline-block; border-radius: 12px; }
+  .pill-src summary { cursor: pointer; list-style: none; display: inline-flex; gap: .4rem; align-items: baseline; }
+  .pill-src ul { margin: .5rem 0 0; padding-left: 1.1rem; color: var(--muted); font-size: 13px; }
+  .stepper { display: flex; margin: 0; padding: 0; list-style: none; }
+  .step { position: relative; flex: 1 1 0; min-width: 0; padding-top: 22px; text-align: center; }
+  .step::before { content: ""; position: absolute; top: 7px; left: -50%; width: 100%; height: 2px; background: var(--line); }
+  .step:first-child::before { display: none; }
+  .step.on::before { background: #86EFAC; }
+  .step .dot { position: absolute; top: 0; left: 50%; width: 16px; height: 16px; margin-left: -8px; border-radius: 999px; background: var(--forest); border: 2px solid var(--forest); z-index: 1; }
+  .step.off .dot { background: #fff; border-color: #D1D5DB; }
+  .step-t b { display: block; font-size: 13px; font-weight: 600; color: var(--ink); }
+  .step-t small { display: block; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+  .step.off .step-t b { color: #9CA3AF; font-weight: 500; }
+  .step .step-sub { color: var(--ink); }
+  .cmp-cta { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
+  .btn.outline { padding: .55rem 1.1rem; border: 1px solid var(--forest); border-radius: 999px; background: #fff; color: var(--forest); font-weight: 600; }
+  .btn.outline:hover { background: #F0FDF4; }
+  .loading-line { color: var(--muted); }
+  .cmp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .cmp-col { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  .cmp-col.leak { border-color: #FECACA; background: #FEF2F2; }
+  .cmp-col h4 { margin: 0 0 8px; font-size: 14px; }
+  .kv2 { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 14px; }
+  .kv2 dt { color: var(--muted); } .kv2 dd { margin: 0; text-align: right; font-weight: 600; overflow-wrap: anywhere; }
+  .cmp-leak { margin: 12px 0 0; color: var(--bad); font-weight: 600; }
+  .cmp-ans { margin-top: 12px; } .cmp-ans summary { cursor: pointer; color: var(--forest); font-weight: 500; }
+  .md-snip { margin-top: 8px; font-size: 15px; line-height: 24px; }
+  .full-trace summary { cursor: pointer; font-weight: 600; }
+  .kv-list { display: grid; grid-template-columns: minmax(8rem, 12rem) 1fr; gap: 8px 16px; margin: 16px 0 0; font-size: 14px; }
+  .kv-list dt { color: var(--muted); } .kv-list dd { margin: 0; overflow-wrap: anywhere; }
+  .kv-list dd small { display: block; color: var(--muted); font-size: 13px; }
+  .est-reasons h4 { margin: 16px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .est-reasons ul { margin: 0; padding-left: 1.1rem; font-size: 13px; color: var(--muted); }
+  .sample-bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: 12px 16px; }
+  .session-line { margin: 1.5rem 0 0; color: var(--muted); font-size: 13px; text-align: center; }
+  .tech-drawer { margin-top: 16px; }
+  footer { padding: 1.5rem 0 2rem; border-top: 1px solid var(--line); margin-top: 3rem; text-align: center; }
+  .foot-note { color: var(--muted); }
+  .skip-link:not(:focus) { position: absolute; left: -9999px; top: auto; width: 1px; height: 1px; overflow: hidden; }
+  pre.json, .math, .snip { font-family: var(--mono); }
+  @media (max-width: 720px) {
+    .top-nav { display: none; }
+    .bar-in { gap: .25rem; } .bar-in .brand { flex: 1 1 auto; min-width: 0; width: auto; } .lang-btn { padding: .35rem .6rem !important; }
+    .hero2 { padding: 2rem 0 1rem; } .hero2 h1 { font-size: 26px; }
+    .card { padding: 16px; } .route-bar { padding: 12px 16px; }
+    .route-meta { margin-left: 0; white-space: normal; }
+    .stepper { flex-direction: column; gap: 12px; }
+    .step { padding: 0 0 0 28px; text-align: left; }
+    .step::before { top: -12px; left: 7px; width: 2px; height: calc(100% + 12px); }
+    .step .dot { top: 2px; left: 0; margin-left: 0; }
+    .cmp-grid { grid-template-columns: 1fr; }
+    .kv-list { grid-template-columns: 1fr; gap: 2px; } .kv-list dd { margin-bottom: 8px; }
+  }
+
+  /* ---- Farmer / Expert views ---- */
+  body.v-farmer .only-expert { display: none !important; }
+  body.v-expert .only-farmer { display: none !important; }
+  .view-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: #fff; flex: 0 0 auto; }
+  .view-seg button { border: 0; background: #fff; color: var(--ink); padding: .4rem .85rem; font-size: 14px; font-weight: 600; min-height: 36px; cursor: pointer; }
+  .view-seg button { transition: none; box-shadow: none; opacity: 1; }
+  .view-seg button[aria-pressed="true"] { background: #15803D !important; color: #fff !important; }
+  .dual-help { margin: .25rem 0 0; font-size: 13px; }
+  body.v-farmer { font-size: 18px; }
+  body.v-farmer .farm-hero { padding: 1.75rem 0 1rem; }
+  body.v-farmer .dockbar .btn { min-height: 52px; font-size: 18px; }
+  body.v-farmer #mic { flex: 1 1 8rem; justify-content: center; background: #15803D; color: #fff; border-color: #15803D; font-weight: 700; }
+  body.v-farmer #mic:disabled { background: #E5E7EB; color: #6B7280; border-color: #E5E7EB; }
+  body.v-farmer #mic svg { width: 24px; height: 24px; }
+  body.v-farmer #go { flex: 1 1 8rem; min-height: 52px; font-size: 18px; border-radius: 12px; }
+  body.v-farmer #go kbd, body.v-farmer #micState { display: none; }
+  body.v-farmer #q { font-size: 18px; min-height: 6rem; }
+  .farm-cards { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin-top: 1rem; }
+  .farm-card { display: flex; flex-direction: column; align-items: center; gap: .5rem; padding: 1rem .5rem; min-height: 96px; border: 1px solid #E5E7EB; border-radius: 12px; background: #F7F8F7; color: #111827; font-size: 18px; font-weight: 600; cursor: pointer; text-align: center; }
+  .farm-card:hover, .farm-card:focus-visible { border-color: #15803D; background: #F0FDF4; }
+  .farm-card svg { width: 32px; height: 32px; color: #15803D; }
+  .safety-banner { display: block; padding: 1rem 1.1rem; border-radius: 12px; font-size: 20px; font-weight: 700; line-height: 1.35; margin: 0 0 .75rem; }
+  .safety-banner.sb-ok { background: #DCFCE7; color: #14532D; border: 2px solid #15803D; }
+  .safety-banner.sb-warn { background: #FEF3C7; color: #78350F; border: 2px solid #B45309; }
+  .safety-banner.sb-bad { background: #FEE2E2; color: #7F1D1D; border: 2px solid #B91C1C; }
+  .safety-banner a { color: inherit; text-decoration: underline; display: inline-block; min-height: 48px; line-height: 48px; }
+  .farm-answer { font-size: 18px; line-height: 1.6; color: #111827; }
+  .farm-note { font-size: 16px; color: #6B7280; margin: .5rem 0 0; }
+  .expert-link { display: inline-block; margin: .75rem 0; min-height: 48px; line-height: 48px; background: none; border: 0; color: #15803D; font-size: 16px; text-decoration: underline; cursor: pointer; padding: 0; }
+  @media (max-width: 720px) { .view-seg button { padding: .35rem .6rem; font-size: 13px; } .farm-cards { gap: .5rem; } }
 </style>
 </head>
-<body>
+<body class="v-farmer">
 <a class="skip-link" href="#main" data-i18n="skip_main">Skip to main content</a>
 <header class="bar">
   <div class="bar-in">
@@ -412,10 +564,16 @@
       <span data-i18n="brand">KisanRoute</span>
     </div>
     <div class="bar-spacer"></div>
-    <button class="pill" type="button" id="settingsBtn" aria-haspopup="dialog" aria-controls="drawer" aria-expanded="false" data-i18n="settings">Settings &amp; stats</button>
+    <div class="seg view-seg" role="group" id="viewSeg" aria-label="View" data-i18n-aria-label="view_label"><button type="button" data-v="farmer" aria-pressed="true" data-i18n="view_farmer">Farmer</button><button type="button" data-v="expert" aria-pressed="false" data-i18n="view_expert">Expert</button></div>
+    <nav class="top-nav only-expert" aria-label="Site">
+      <button type="button" class="navlink" id="tabBench" aria-pressed="false" aria-controls="viewBench" data-i18n="benchmarks">Benchmarks</button>
+      <button type="button" class="navlink" id="howBtn" aria-controls="whyPanel" data-i18n="how_it_works">How it works</button>
+      <a class="navlink" href="https://github.com/ayushanand27/SNH-26" rel="noopener">GitHub</a>
+    </nav>
     <button class="pill lang-btn" type="button" id="langBtn" aria-label="Switch language" title="Switch between English and Hindi" data-i18n-aria-label="switch_language" data-i18n-title="language_help">
       <span data-i18n="lang_toggle">English / हिन्दी</span><span class="caret" aria-hidden="true"></span>
     </button>
+    <button class="iconbtn" type="button" id="settingsBtn" aria-haspopup="dialog" aria-controls="drawer" aria-expanded="false" aria-label="Settings" data-i18n-aria-label="settings" title="Settings" data-i18n-title="settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
   </div>
   <div class="auth" id="auth" hidden>
     <span data-i18n="auth_required">This server needs an API token.</span>
@@ -427,11 +585,8 @@
 <div class="scrim" id="scrim" hidden></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" hidden>
   <div class="drawer-head"><h2 id="drawerTitle" data-i18n="settings">Settings &amp; stats</h2><button type="button" class="btn" id="drawerClose" data-i18n="close">Close</button></div>
-  <div class="drawer-sec"><h3 data-i18n="policy_label">Policy</h3>
-    <div class="seg policy-seg" role="group" aria-label="Policy" id="policySeg" data-i18n-aria-label="policy_label">
-      <button type="button" data-p="shipped" aria-pressed="true" title="The router picks the route for each question, with a dose safety check" data-i18n="standard_mode" data-i18n-title="standard_help">Auto-route</button>
-      <button type="button" data-p="calibrated" aria-pressed="false" title="Override: always adds a second-family opinion and abstains below a per-route threshold; costs about 4 times more" data-i18n="dual_check" data-i18n-title="dual_help">Force dual-check (override)</button>
-    </div>
+  <div class="drawer-sec only-expert"><label class="toggle"><input type="checkbox" id="dual"><span data-i18n="dual_check">Always double-check every answer (slower, costs more)</span></label>
+    <p class="muted dual-help" data-i18n="dual_help">Normally KisanRoute double-checks only risky questions.</p>
   </div>
   <div class="drawer-sec"><h3 data-i18n="text_size">Text size</h3>
     <div class="size-group" role="group" aria-label="Text size" data-i18n-aria-label="text_size">
@@ -440,15 +595,15 @@
       <button type="button" id="fsUp" aria-pressed="false" aria-label="Larger text" data-i18n-aria-label="larger_text">A+</button>
     </div>
   </div>
-  <div class="drawer-sec"><h3 data-i18n="how_answers">How this server answers</h3>
+  <div class="drawer-sec only-expert"><h3 data-i18n="how_answers">How this server answers</h3>
     <span class="pill" id="mode" title="How this server answers" data-i18n-title="mode_help"><i aria-hidden="true"></i><span id="modeText" aria-live="polite" data-i18n="connecting">Connecting…</span></span>
     <span class="pill" id="corpus" title="What retrieval searches"><span id="corpusText"></span></span>
     <div class="caps-line" id="capsLine" aria-live="polite"></div>
   </div>
-  <div class="drawer-sec">
-          <label class="toggle" title="Compare this answer with one unguarded call to a large model" data-i18n-title="compare_help"><input type="checkbox" id="cmp" checked><span data-i18n="compare_unguarded">Compare vs Unguarded AI</span></label>
+  <div class="drawer-sec only-expert">
+          <label class="toggle" title="Compare this answer with one unguarded call to a large model" data-i18n-title="compare_help"><input type="checkbox" id="cmp"><span data-i18n="compare_auto">Load the single-AI comparison automatically</span></label>
   </div>
-  <div class="drawer-sec">
+  <div class="drawer-sec only-expert">
     <section class="session" aria-labelledby="sessionTitle">
     <h2 class="session-title" id="sessionTitle" data-i18n="session_meter">Session meter</h2>
     <div class="tele" aria-label="Session telemetry" data-i18n-aria-label="session_meter">
@@ -464,13 +619,18 @@
   </div>
 </aside>
 <main class="shell" id="main">
-  <section class="hero2" aria-labelledby="heroTitle">
-    <h1 id="heroTitle" data-i18n="hero_title">Safe, low-cost farm advice: the right AI for each question</h1>
+  <section class="hero2 farm-hero only-farmer" aria-labelledby="farmTitle">
+    <h1 id="farmTitle" data-i18n="farm_title">Ask your farm question</h1>
+    <p class="hero-sub" data-i18n="farm_sub">Get a safe answer. Pesticide doses are checked against the government label.</p>
   </section>
-  <section id="viewRun" role="tabpanel">
+  <section class="hero2 only-expert" aria-labelledby="heroTitle">
+    <h1 id="heroTitle" data-i18n="hero_title">Safe, low-cost farm advice: the right AI for each question</h1>
+    <p class="hero-sub" data-i18n="hero_sub">Simple questions get one quick AI call; pesticide doses are checked against the official label table.</p>
+  </section>
+  <section id="viewRun">
     <div class="workbench">
       <div class="dock">
-        <textarea id="q" aria-label="Question" placeholder="Ask a farm question, or pick a preset below" data-i18n-placeholder="question_placeholder" data-i18n-aria-label="question_label">How much imidacloprid 17.8% SL per hectare should I spray on cotton for jassids?</textarea>
+        <textarea id="q" aria-label="Question" placeholder="Apna sawal likhiye ya boliye / Type or speak your question" data-i18n-placeholder="question_placeholder" data-i18n-aria-label="question_label"></textarea>
         <div class="dockbar">
           <button type="button" class="btn" id="mic" disabled aria-label="Record a voice note" data-i18n-aria-label="record_voice">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="micText" data-i18n="voice">Voice</span><span class="st" id="micState" data-i18n="offline">off</span>
@@ -482,12 +642,14 @@
           <button type="button" class="btn primary" id="go" aria-label="Ask KisanRoute" data-i18n-aria-label="ask_route"><span data-i18n="ask_route">Ask KisanRoute →</span><kbd>Ctrl ↵</kbd></button>
         </div>
       </div>
-        <div class="presets" id="presets" aria-label="Story presets" data-i18n-aria-label="presets"></div>
-      <div class="watch" id="watch" aria-live="polite"></div>
+        <div class="farm-cards only-farmer" id="cards" aria-label="Examples"></div>
+        <div class="presets only-expert" id="presets" aria-label="Story presets" data-i18n-aria-label="presets"></div>
+      <div class="watch only-expert" id="watch" aria-live="polite"></div>
     </div>
     <div id="out" aria-live="polite" aria-atomic="false">
     </div>
-    <details class="panel audit-drawer tech-drawer" id="techDrawer">
+    <p class="session-line only-expert" id="sessionLine" aria-live="polite"></p>
+    <details class="panel audit-drawer tech-drawer only-expert" id="techDrawer">
       <summary data-i18n="technical_drawer">Technical Audit &amp; Trace</summary>
       <div class="pb muted" data-i18n="fixed_definition">The comparison uses one call to a large model, without retrieval, a second opinion or a dose check.</div>
       <h3 data-i18n="needs_matrix">Needs matrix (this session)</h3><div class="tw" id="needs"><div class="empty" data-i18n="run_first">Run a question first.</div></div>
@@ -495,7 +657,7 @@
       <h3 data-i18n="raw_trace">Raw JSON trace (last reply)</h3>      <pre class="json" id="raw" data-i18n="no_reply">No reply yet.</pre>
     </details>
 </section>
-  <section id="viewBench" role="tabpanel" aria-labelledby="tabBench" hidden>
+  <section id="viewBench" aria-labelledby="tabBench" hidden>
     <div class="bench-sum"><p data-i18n="bench_sum1"></p><p data-i18n="bench_sum2"></p></div>
     <div class="panel">
       <div class="ph"><h2 data-i18n="held_title">Held-out: 200 fresh questions</h2><span class="sub" id="heldSrc"></span></div>
@@ -520,7 +682,7 @@
 </main>
 <footer>
   <div class="foot-links">
-    <button type="button" class="linkbtn" id="tabBench" role="tab" aria-selected="false" aria-controls="viewBench" data-i18n="benchmarks">Benchmarks &amp; Proofs</button>
+    <button type="button" class="linkbtn" id="benchFoot" data-i18n="benchmarks">Benchmarks</button>
     <button type="button" class="linkbtn" id="whyBtn" aria-expanded="false" aria-controls="whyPanel" data-i18n="about_link">About</button>
     <a href="https://github.com/ayushanand27/SNH-26/blob/main/docs/LIMITATIONS.md" rel="noopener" data-i18n="limits_link">Limitations</a>
     <a href="https://github.com/ayushanand27/SNH-26/blob/main/docs/NUMBERS.md" rel="noopener" data-i18n="sources_link">Sources</a>

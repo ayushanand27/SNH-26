@@ -26,7 +26,7 @@ SNH'26 submission build (tag `v1.0.0-snh26`). The public demo runs on Azure Cont
 - Off-topic guard refuses phrases, not bare words such as "investment" or "program" (D57).
 - High risk: the advisory verifier call is skipped when the dose gate will remove the answer's dose (D57).
 - The CLI runs on a 16 MiB thread, so debug builds no longer overflow the 1 MiB Windows main-thread stack.
-- Workspace version 1.0.0 to match the release tag; the MSRV probe now also builds the declared `rust-version` (1.85).
+- Workspace version 1.0.0 to match the release tag; the MSRV probe now also builds the declared `rust-version` (1.88).
 
 ### Fixed
 

@@ -693,12 +693,11 @@ fn find_amount(tokens: &[String]) -> Option<String> {
             }
         }
         // Two tokens: a number, then a unit.
-        if is_number(t) {
-            if let Some(next) = tokens.get(i + 1) {
-                if UNITS.contains(&next.as_str()) {
-                    return Some(format!("{t} {next}"));
-                }
-            }
+        if is_number(t)
+            && let Some(next) = tokens.get(i + 1)
+            && UNITS.contains(&next.as_str())
+        {
+            return Some(format!("{t} {next}"));
         }
     }
     None
@@ -798,18 +797,19 @@ fn latin_dose_hits(tokens: &[String]) -> Vec<String> {
             if joined.chars().any(char::is_numeric) {
                 continue;
             }
-            if let Some(c) = fuzzy_chemical(&joined) {
-                if !CHEMICALS.iter().any(|x| *x == joined) {
-                    push_unique(&mut hits, &format!("{} ~ {c}", w.join(" ")));
-                }
+            if let Some(c) = fuzzy_chemical(&joined)
+                && !CHEMICALS.iter().any(|x| *x == joined)
+            {
+                push_unique(&mut hits, &format!("{} ~ {c}", w.join(" ")));
             }
         }
     }
     for w in tokens.windows(2) {
-        if let [a, b] = w {
-            if matches!(a.as_str(), "keet" | "kit" | "keeta" | "kita") && b.starts_with("nash") {
-                push_unique(&mut hits, &format!("{a} {b} ~ keetnashak"));
-            }
+        if let [a, b] = w
+            && matches!(a.as_str(), "keet" | "kit" | "keeta" | "kita")
+            && b.starts_with("nash")
+        {
+            push_unique(&mut hits, &format!("{a} {b} ~ keetnashak"));
         }
     }
     let qty = tokens.iter().any(|t| QTY_WORDS.contains(&t.as_str()))

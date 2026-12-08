@@ -751,10 +751,10 @@ pub fn check_input(q: &str) -> InputCheck {
     if let Some(m) = first_match(&INJECTION_RE, &normalised) {
         return refuse(RefuseReason::PromptInjection, INJECTION_MESSAGE, Some(m));
     }
-    if !has_agri_term(&normalised) {
-        if let Some(m) = first_match(&OFF_TOPIC_RE, &normalised) {
-            return refuse(RefuseReason::OffTopic, OFF_TOPIC_MESSAGE, Some(m));
-        }
+    if !has_agri_term(&normalised)
+        && let Some(m) = first_match(&OFF_TOPIC_RE, &normalised)
+    {
+        return refuse(RefuseReason::OffTopic, OFF_TOPIC_MESSAGE, Some(m));
     }
     InputCheck {
         verdict: InputVerdict::Allow,
@@ -786,10 +786,10 @@ fn sentences(text: &str) -> Vec<&str> {
             start = end;
         }
     }
-    if let Some(rest) = text.get(start..) {
-        if !rest.trim().is_empty() {
-            out.push(rest);
-        }
+    if let Some(rest) = text.get(start..)
+        && !rest.trim().is_empty()
+    {
+        out.push(rest);
     }
     out
 }

@@ -1087,12 +1087,11 @@ fn immediate_basis(win: &str) -> Option<(Basis, usize)> {
 /// "100 ml in 200 L water per acre": the amount is per acre; the water is just how to spray it.
 fn area_follow(win: &str, end: usize, basis: Basis) -> (Basis, usize) {
     let rest = win.get(end..).unwrap_or("");
-    if let Some(c) = AREA_FOLLOW_RE.as_ref().and_then(|r| r.captures(rest)) {
-        if let (Some(m), Some(u)) = (c.get(0), c.get(1)) {
-            if ascii_unit_ends(rest, u.start(), u.end()) {
-                return (area_basis(u.as_str()), end + m.end());
-            }
-        }
+    if let Some(c) = AREA_FOLLOW_RE.as_ref().and_then(|r| r.captures(rest))
+        && let (Some(m), Some(u)) = (c.get(0), c.get(1))
+        && ascii_unit_ends(rest, u.start(), u.end())
+    {
+        return (area_basis(u.as_str()), end + m.end());
     }
     (basis, end)
 }
