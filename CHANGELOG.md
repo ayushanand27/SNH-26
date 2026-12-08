@@ -4,6 +4,27 @@ Notable project changes are recorded here. Entries describe capabilities
 present in the repository; benchmark figures and other measured claims remain
 in their committed result files.
 
+## [Unreleased]
+
+### Added
+
+- Partial held-out run on fresh Easy and Moderate questions (D52, `results/test_v6_partial/`), shown first in the dashboard Benchmarks tab.
+- `kcc-heldout`: real KCC farmer pesticide questions, shipped design against the answering model alone with no gate (D56); questions frozen with a SHA-256 before the run.
+- Typed `budget` stop kind (D55); emergency and crisis input handling with no model call (D53); Latin-script dose cues and fuzzy pesticide names in the estimator (D54).
+- Live edge-case suite (`edge-eval`, 49 cases), live load test that rejects cached or model-free answers, `-Question high_risk` for a live High-risk load run.
+- CI: `ruff`, `codespell` and `shellcheck` job; `just lint-scripts`.
+
+### Changed
+
+- Off-topic guard refuses phrases, not bare words such as "investment" or "program" (D57).
+- High risk: the advisory verifier call is skipped when the dose gate will remove the answer's dose (D57).
+- The CLI runs on a 16 MiB thread, so debug builds no longer overflow the 1 MiB Windows main-thread stack.
+- Workspace version 1.0.0 to match the release tag; `rust-version` 1.88, the oldest toolchain CI builds.
+
+### Fixed
+
+- Docker build: the reports compiled into the binary are now in the build context.
+
 ## [1.0.0-snh26] - 2026-12-07
 
 ### Added
@@ -19,7 +40,7 @@ in their committed result files.
 
 - README rewritten as a one-screen front page; demo script and submission form rewritten for the live design.
 
-## [Unreleased]
+## Before 1.0.0-snh26
 
 ### Added
 
@@ -66,4 +87,4 @@ in their committed result files.
   execution trace.
 - Project documentation distinguishes live behavior from offline evaluation
   and records the router's measured limits.
-- Workspace version is 0.2.0.
+- Workspace version was 0.2.0 before 1.0.0.
