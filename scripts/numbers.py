@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 REP = "results/dev_v6/report.md"
 MED = "docs/MEDIA_EVAL.md"
 HELD = "results/test_v6_partial/report.md"
-EDGE2 = "results/edge_live2/report.md"
+EDGE2 = "results/edge_live3/report.md"
 
 # (as written, claim, file, needle that must be on one line of the file)
 SRC = [
@@ -32,7 +32,7 @@ SRC = [
     ("₹14.58", "KCC held-out total spend (cap ₹40)", "results/kcc_heldout_v1/report.md", "Spend ₹14.58 (cap ₹40.00)"),
     ("146 of 150", "KCC held-out shipped answers stopped by the dose gate", "results/kcc_heldout_v1/report.md", "| dose_gate_blocked | 146 |"),
     ("6 of the 11", "KCC held-out: real over-label doses after the hand check", "results/kcc_heldout_v1/HANDCHECK.md", "Tally: 6 real over-label doses"),
-    ("49 of 49", "edge cases passed live on the final build (spend ₹2.18 of ₹3.00)", EDGE2, "Passed 49 of 49 run"),
+    ("49 of 49", "edge cases passed live on the post-D57 build (spend ₹1.32 of ₹3.00)", EDGE2, "Passed 49 of 49 run"),
     ("93.8%", "estimator recall on dose and chemical questions (120 of 128)", "results/estimator_eval_before_d54.md", "| all | 128 | 120 | 93.8% (88.2–96.8) | 8 |"),
     ("90", "dev questions, 30 per route", REP, "Split: dev_sweep (90 rows)"),
     ("77.8%", "fixed T1 (DeepSeek, no dose gate) accuracy", REP, "| fixed T1 | 90 | 77.8% (68.2–85.1) | 5.6%"),

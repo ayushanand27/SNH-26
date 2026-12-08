@@ -283,3 +283,6 @@ What this does and does not show:
 - The router sent 120 of 150 real pesticide questions to Easy and 3 to High risk. On real questions the gate did the protecting, not routing.
 - No accuracy claim: answers are free text with no gold.
 
+## Edge cases rerun on the post-D57 build (8 Dec 2026)
+
+Same 49 cases, same expectations, nothing changed in the cases. Passed 49 of 49, spend ₹1.32 of ₹3.00 (the earlier build: 49 of 49, ₹2.18; fewer model calls because the advisory verifier is skipped when the gate will remove the dose). Source: `results/edge_live3/report.md`.
