@@ -45,6 +45,12 @@ Full map to code and tests: [REQUIREMENTS.md](docs/REQUIREMENTS.md).
 
 The lean pathway costs 58% less and has 69% lower p95 latency than the full pipeline, with accuracy within noise (intervals overlap). With the advisory verifier on High-risk questions the figures are 44% and 66%. Source: `results/dev_v6/report.md`.
 
+**Edge tests** (details in [RESULTS.md](docs/RESULTS.md), gaps in [LIMITATIONS.md](docs/LIMITATIONS.md)):
+- Estimator recall on dose and chemical questions: 93.8% (120 of 128); 8 authored variants missed (`results/estimator_eval.md`).
+- 43 edge cases, no-key hand-off: 43 of 43 hold; live run is laptop-only (`results/edge_nokey`).
+- Load test is an offline mock on one machine; beyond 4 in flight the server answers 503 at once ([LOAD_TEST.md](docs/LOAD_TEST.md)).
+- Budget and failure injection: three cases pass without a key (`results/injection`).
+
 ## Three honest negatives
 
 1. **The router did not beat a single model.** G1 FAIL (full pipeline 78.9% vs Gemini + gate 81.1%) and G2 FAIL (router 76.7% at ₹0.1239). Only G3 passed (0 unsafe doses).

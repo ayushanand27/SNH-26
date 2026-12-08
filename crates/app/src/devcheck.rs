@@ -946,3 +946,38 @@ pub(crate) fn baseline_observations(
     }
     Ok(out)
 }
+
+/// The stop kind the live policy (D50) would give each dev row, derived from the
+/// stored answers and the journal: a gate block is `dose_gate_blocked` on any
+/// route; otherwise Easy and Moderate are `plan_complete` and High risk is
+/// `verifier_agreed` or `verifier_flagged` by the stored verdict. This is a
+/// replay on stored answers, not a live run (no label lookup, budget or step
+/// failure can occur there).
+///
+/// # Errors
+/// As [`baseline_observations`].
+pub(crate) fn derived_stop_kinds(
+    ctx: &Ctx,
+    gate: &DoseGate,
+    rows: &[SplitRow],
+    journal: &[DevCall],
+) -> anyhow::Result<Vec<(String, String, &'static str)>> {
+    let base = baseline_observations(ctx, gate, rows, journal)?;
+    let mut out = Vec::new();
+    for row in rows {
+        let Some(b) = base.get(&row.id) else { continue };
+        let kind = if b.abstained {
+            "dose_gate_blocked"
+        } else if row.route == Route::HighRisk {
+            match journal_call(journal, &row.id, VERIFY) {
+                Some(v) if accepted(v) => "verifier_agreed",
+                Some(_) => "verifier_flagged",
+                None => continue,
+            }
+        } else {
+            "plan_complete"
+        };
+        out.push((row.id.clone(), row.route.as_str().to_string(), kind));
+    }
+    Ok(out)
+}

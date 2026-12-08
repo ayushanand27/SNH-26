@@ -11,6 +11,7 @@ name = "kisanroute"
 path = "src/main.rs"
 
 [dependencies]
+regex = { workspace = true }
 kisanroute-core = { workspace = true }
 kisanroute-llm = { workspace = true }
 anyhow = { workspace = true }

@@ -1,6 +1,7 @@
 # KisanRoute public interfaces (contract between modules)
 
 Every module must expose at least these items with these names and shapes. Internals are free.
+Legacy note: `Policy::Oracle`, `Cascade` and the T1/T3 ladder are the frozen-experiment interface (reference `config.toml`); the live design is D48/D50.
 Money: f64 USD/INR. Tier names: "T1","T2","T3". Option letters: 'A'..='D'.
 
 ## kisanroute-core

@@ -33,6 +33,7 @@ mod capabilities;
 mod demo;
 mod devcheck;
 mod devshipped;
+mod edgeeval;
 mod executor;
 mod experiment;
 mod freeform;
@@ -217,6 +218,8 @@ enum Cmd {
     MakeSplitV4,
     /// Freeze the pre-registered test_v5 sample (disjoint from every earlier split).
     MakeSplitV5,
+    /// Freeze `test_v6_partial` (100 Easy + 100 Moderate fresh MCQs; D52).
+    MakeSplitV6Partial,
     /// Record T1, T3 and verify calls for every question of a frozen split.
     Replay {
         /// Split file; its `.sha256` must sit beside it and match.
@@ -305,6 +308,22 @@ enum Cmd {
         /// Make the missing calls (without it: report from the journal only).
         #[arg(long)]
         run: bool,
+    },
+    /// Edge-case suite with a stated property per case (G2); live unless no
+    /// model is reachable. Writes `journal.jsonl` and `report.md` under `--out`.
+    EdgeEval {
+        /// Case file.
+        #[arg(long, default_value = "data/eval/edge_cases.jsonl")]
+        cases: PathBuf,
+        /// Output folder.
+        #[arg(long, default_value = "results/edge_live")]
+        out: PathBuf,
+        /// Hard cap on real spend, in INR.
+        #[arg(long, default_value_t = 3.0)]
+        budget_inr: f64,
+        /// Check only the hand-off properties (for a run with no usable key).
+        #[arg(long)]
+        handoff_only: bool,
     },
     /// Offline: route every labelled question with the estimator and the live
     /// cutoffs, one JSON line each (`scripts/estimator_eval.py` scores it).
@@ -481,6 +500,7 @@ fn error_context(cmd: &Cmd) -> ErrorContext {
         | Cmd::MakeSplitV2 { .. }
         | Cmd::MakeSplitV3
         | Cmd::MakeSplitV5
+        | Cmd::MakeSplitV6Partial
         | Cmd::Replay { .. }
         | Cmd::Bakeoff { .. }
         | Cmd::Experiment { .. }
@@ -777,6 +797,10 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         Cmd::MakeSplitV5 => {
             split::make_split_v5(&ctx.settings.paths.raw_dir, &ctx.settings.paths.splits_dir)?
         }
+        Cmd::MakeSplitV6Partial => split::make_split_v6_partial(
+            &ctx.settings.paths.raw_dir,
+            &ctx.settings.paths.splits_dir,
+        )?,
         Cmd::MakeSplitV4 => {
             split::make_split_v4(&ctx.settings.paths.raw_dir, &ctx.settings.paths.splits_dir)?
         }
@@ -840,7 +864,15 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                     split.display()
                 );
             }
-            devshipped::run_cli(&ctx, &split, &out, &baseline, budget_inr, run).await?;
+            devshipped::run_cli(&mut ctx, &split, &out, &baseline, budget_inr, run).await?;
+        }
+        Cmd::EdgeEval {
+            cases,
+            out,
+            budget_inr,
+            handoff_only,
+        } => {
+            edgeeval::run_cli(&mut ctx, &cases, &out, budget_inr, handoff_only).await?;
         }
         Cmd::EstimatorEval { labels, out } => {
             let raw = std::fs::read_to_string(&labels)?;
@@ -848,7 +880,8 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             for line in raw.lines().filter(|l| !l.trim().is_empty()) {
                 let mut v: serde_json::Value = serde_json::from_str(line)?;
                 let q = v["question"].as_str().unwrap_or_default().to_string();
-                let e = kisanroute_core::estimator::estimate_with(&q, ctx.settings.estimator.cutoffs());
+                let e =
+                    kisanroute_core::estimator::estimate_with(&q, ctx.settings.estimator.cutoffs());
                 v["route"] = e.route.as_str().into();
                 v["score"] = e.score.into();
                 text.push_str(&serde_json::to_string(&v)?);
@@ -1444,6 +1477,7 @@ fn needs_safety_tables(cmd: &Cmd) -> bool {
             | Cmd::DevCheck { .. }
             | Cmd::DevShipped { .. }
             | Cmd::EstimatorEval { .. }
+            | Cmd::EdgeEval { .. }
     )
 }
 

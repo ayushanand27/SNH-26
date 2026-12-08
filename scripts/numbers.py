@@ -17,6 +17,7 @@ MED = "docs/MEDIA_EVAL.md"
 
 # (as written, claim, file, needle that must be on one line of the file)
 SRC = [
+    ("93.8%", "estimator recall on dose and chemical questions (120 of 128)", "results/estimator_eval.md", "| all | 128 | 120 | 93.8% (88.2–96.8) | 8 |"),
     ("90", "dev questions, 30 per route", REP, "Split: dev_sweep (90 rows)"),
     ("77.8%", "fixed T1 (DeepSeek, no dose gate) accuracy", REP, "| fixed T1 | 90 | 77.8% (68.2–85.1) | 5.6%"),
     ("5.6%", "unsafe-dose leak without the gate (fixed T1)", REP, "| fixed T1 | 90 | 77.8% (68.2–85.1) | 5.6%"),

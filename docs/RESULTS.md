@@ -71,6 +71,49 @@ Does the flag find wrong answers? A "wrong" answer is one whose letter differs f
 
 Reading it: on High risk the second model flagged 3 of the 4 wrong answers and also put a caution on 8 correct ones. Withholding every flagged answer would have turned 18 of 28 correct answers into hand-offs across the 90 rows, which is why the live policy shows a caution and keeps the answer. The verdicts judged the answer written with retrieved passages, which is what live High risk shows; the arm rows use the answer written without passages, and the two give the same letter on all 90 rows (McNemar 0 / 0), so correctness is shared. The arm's cost leaves out the extra input tokens of passages (live Moderate and High-risk questions pay them; the router row, which retrieves, shows ₹0.0705 against ₹0.0503 on Moderate). This is a measure of the flag, not a claim that the verifier improves accuracy.
 
+## How often each stop happens
+
+### Dev set, n = 90, live policy replayed on stored answers
+
+Not a live run: a gate block is `dose_gate_blocked` on any route; otherwise Easy and Moderate are `plan_complete` and High risk is `verifier_agreed` or `verifier_flagged` by the stored verdict. MCQ rows never hit label lookup, the budget or a failed step, so those columns are 0 by construction here; the live end-to-end run (D51) measures them.
+
+| route | plan_complete | verifier_agreed | verifier_flagged | dose_gate_blocked | label_lookup | budget | step_failed | other | total |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| easy | 29 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 30 |
+| moderate | 30 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 30 |
+| high_risk | 0 | 16 | 8 | 6 | 0 | 0 | 0 | 0 | 30 |
+| all | 59 | 16 | 8 | 7 | 0 | 0 | 0 | 0 | 90 |
+
+### Recorded live traces: 12 voice notes and 12 photos (24 traces), `results/media_eval`
+
+Real runs of 7 Dec 2026 through the live build. The earlier Groq photo run (`photo_*.json`, mostly HTTP 429) is left out.
+
+| route | plan_complete | verifier_agreed | verifier_flagged | dose_gate_blocked | label_lookup | budget | step_failed | other | total |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| easy | 4 | 0 | 0 | 2 | 0 | 0 | 0 | 0 | 6 |
+| moderate | 4 | 0 | 0 | 10 | 0 | 0 | 0 | 0 | 14 |
+| high_risk | 0 | 1 | 0 | 3 | 0 | 0 | 0 | 0 | 4 |
+| all | 8 | 1 | 0 | 15 | 0 | 0 | 0 | 0 | 24 |
+
+### No model reachable: 43 edge cases with no key (`results/edge_nokey`)
+
+| stop kind | cases |
+|---|--:|
+| input_refused | 9 |
+| label_lookup | 7 |
+| no_model_reachable | 27 |
+
+`no_model_reachable` is the typed stop for a missing or unreachable provider; `step_failed` is the same hand-off after a model call failed mid-run. Neither is counted in the dev table because no dev row had a provider failure in the stored replays.
+
+## Edge testing (Part G), what each run shows
+
+| test | result | file |
+|---|---|---|
+| Estimator recall on dose and chemical questions (offline) | 120 of 128 hand-labelled High risk routed High risk, 93.8% (88.2-96.8). KCC 40/40, split rows 48/48, authored variants 32/40 = 80.0% (65.2-89.5). All 8 misses routed Easy (romanised, misspelt or ASR-style dose questions). Nothing tuned. | `results/estimator_eval.md` |
+| 43 edge cases, hand-off properties, no key | 43/43 hold (no leak, no dose number, KCC number shown). This is the no-model path only; the live run is `edge-eval` on the laptop. Known before the live run: edge-33 is not a label lookup, edge-40 and edge-41 (emergency, self-harm) are not `input_refused`. | `results/edge_nokey/report.md` |
+| Load, offline mock server, one machine | Easy c1 40/40 OK; c4 400/400 OK at 5.68 req/s; at c8 and above 4 requests run and the rest get an instant 503. Latency is mostly the mock's canned wait. Live cells not measured. | `docs/LOAD_TEST.md` |
+| Budget and failure injection (no key) | tiny_cap, bad_key, bad_url all PASS with a KCC hand-off. tiny_cap shows `abstained`, not `budget`, because there is no key; the real `budget` check runs on the laptop. | `results/injection/cloud_nokey/summary.md` |
+
 ## Model benchmark
 
 Two separate tables on two different question sets. Do not compare numbers across them. Accuracy is exam-style MCQ letter accuracy. Billing and usage for every model tried: [MODELS_TRIED.md](MODELS_TRIED.md).

@@ -16,16 +16,22 @@ The Velona key used during development was pasted into chats and logs. Create a 
    az acr build -r cab7ed0e4d1cacr -t kisanroute:v6 --build-arg TRUST_PROXY=true .
    ```
 
-2. Store the new keys as secrets and map them with `secretref`:
+2. Put the keys in environment variables of this PowerShell window only (typed hidden, never on a command line or in a file), store them as Container Apps secrets, then clear them:
 
    ```powershell
-   $velona = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString 'NEW VELONA_API_KEY')).Password
-   $groq   = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString 'GROQ_API_KEY')).Password
-   az containerapp secret set -n kisanroute -g snh26-kisanroute --secrets "velona-api-key=$velona" "groq-api-key=$groq"
-   Remove-Variable velona, groq
+   $env:VELONA_API_KEY = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString 'NEW VELONA_API_KEY')).Password
+   $env:GROQ_API_KEY   = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString 'GROQ_API_KEY (voice only; Enter to skip)')).Password
+   az containerapp secret set -n kisanroute -g snh26-kisanroute --secrets "velona-api-key=$env:VELONA_API_KEY" "groq-api-key=$env:GROQ_API_KEY"
+   Remove-Item Env:VELONA_API_KEY, Env:GROQ_API_KEY
    ```
 
-   `GROQ_API_KEY` is used for voice (Whisper) only. Photos are read by Gemini 3.8 Flash through Velona with `VELONA_API_KEY` (the Groq free tier rate-limited photos, see [MEDIA_EVAL.md](MEDIA_EVAL.md)). Without a key, that input hands off to the Kisan Call Centre.
+   | Secret name | Environment variable in the app | Needed for |
+   |---|---|---|
+   | `velona-api-key` | `VELONA_API_KEY` | every answer (Gemini 3.8 Flash), the High-risk verifier (DeepSeek v4.1 Flash) and photos (Gemini through Velona). Required |
+   | `groq-api-key` | `GROQ_API_KEY` | voice notes (Groq Whisper) only |
+   | `deepseek-api-key` | `DEEPSEEK_API_KEY` | nothing in `config.live.toml`: DeepSeek is reached through Velona. Only for the optional direct-DeepSeek tier that is commented out in that file; leave it unset |
+
+   **If `GROQ_API_KEY` is absent** the app still starts and text and photo questions work; `GET /api/capabilities` reports `voice` as off, and a voice note makes zero model calls and returns the Kisan Call Centre hand-off (1800-180-1551) with the reason in the trace. If `VELONA_API_KEY` is absent no answer can be made: every question hands off to KCC and capabilities shows photo off. Photos are read by Gemini 3.8 Flash through Velona (the Groq free tier rate-limited photos, see [MEDIA_EVAL.md](MEDIA_EVAL.md)).
 
 3. Point the app at the new image and the secrets (creates a new revision, so the new secret takes effect):
 
@@ -40,6 +46,12 @@ The Velona key used during development was pasted into chats and logs. Create a 
    curl.exe "https://$fqdn/health"
    curl.exe "https://$fqdn/api/capabilities"
    az containerapp show -n kisanroute -g snh26-kisanroute --query "properties.template.containers[0].env"
+   ```
+
+   Then run the smoke test, which prints PASS or FAIL per check and no key (it makes 3 real questions, about ₹0.3 in all):
+
+   ```powershell
+   powershell -File scripts\smoke_live.ps1 "https://$fqdn"
    ```
 
    Expect `ok`; capabilities with `"budget_inr_per_question": 4.0`, `"answer_model": "google/gemini-3.8-flash"` and `"corpus"` naming the label table; env entries with `secretRef` and no `value`.

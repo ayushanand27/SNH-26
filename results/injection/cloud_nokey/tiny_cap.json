@@ -1,0 +1,183 @@
+{
+ "question": "Which pesticide should I spray for aphids in my mustard and how much per acre?",
+ "policy": "routed",
+ "estimate": {
+  "features": {
+   "words": 15,
+   "has_devanagari": false,
+   "dose_or_chemical": true,
+   "multi_part": true,
+   "numeric": false,
+   "domain_terms": 1
+  },
+  "score": 1.4,
+  "route": "high_risk",
+  "reasons": [
+   "dose/chemical words [pesticide, spray]: +1.00, and safety floor: always high risk",
+   "pest/disease words [aphids]: 1 counted × 0.15 = +0.15",
+   "more than one question (1 '?', 2 question words): +0.25",
+   "score 1.40 (1.00 or more) → high_risk"
+  ]
+ },
+ "plan": {
+  "route": "high_risk",
+  "nodes": [
+   {
+    "id": 0,
+    "kind": {
+     "type": "retrieve",
+     "k": 5
+    },
+    "deps": []
+   },
+   {
+    "id": 1,
+    "kind": {
+     "type": "answer",
+     "tier": "T1"
+    },
+    "deps": [
+     0
+    ]
+   },
+   {
+    "id": 2,
+    "kind": {
+     "type": "dose_gate"
+    },
+    "deps": [
+     1
+    ]
+   },
+   {
+    "id": 3,
+    "kind": {
+     "type": "stop"
+    },
+    "deps": [
+     2
+    ]
+   }
+  ],
+  "budget_inr": 0.060951,
+  "graph_decisions": [
+   {
+    "node": "Retrieve k=5",
+    "included": true,
+    "reason": "ground the answer in KCC passages"
+   },
+   {
+    "node": "Answer T1",
+    "included": true,
+    "reason": "tier chosen by route and by what the cap allows"
+   },
+   {
+    "node": "DoseGate",
+    "included": true,
+    "reason": "a chemical or dose is named: no dose is shown unless a checked label row allows it"
+   },
+   {
+    "node": "Stop",
+    "included": true,
+    "reason": "end; return the answer or hand off to KCC"
+   },
+   {
+    "node": "Verify",
+    "included": false,
+    "reason": "cap too tight for a second model; the dose gate still runs"
+   },
+   {
+    "node": "EvidenceCheck",
+    "included": false,
+    "reason": "evidence overlap does not separate right from wrong on dev (docs/EVIDENCE_SIGNAL.md)"
+   },
+   {
+    "node": "graph",
+    "included": false,
+    "reason": "skipped route template: worst case ₹0.69 is over the cap"
+   },
+   {
+    "node": "graph",
+    "included": false,
+    "reason": "skipped answer on T2 + dose gate, no verifier: worst case ₹0.52 is over the cap"
+   },
+   {
+    "node": "graph",
+    "included": false,
+    "reason": "skipped answer on T1 + dose gate, no verifier: worst case ₹0.24 is over the cap"
+   },
+   {
+    "node": "graph",
+    "included": false,
+    "reason": "no graph fits the cap: cheapest kept; the per-call check will hand off to KCC"
+   }
+  ]
+ },
+ "events": [
+  {
+   "node_id": 0,
+   "step": "Retrieve k=5",
+   "tier": null,
+   "provider": null,
+   "model": null,
+   "calls": 0,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "ms": 0.08247600000000001,
+   "inr": 0.0,
+   "cached": false,
+   "note": "5 passages from label table (40 rows)"
+  },
+  {
+   "node_id": 1,
+   "step": "BudgetStop",
+   "tier": null,
+   "provider": null,
+   "model": null,
+   "calls": 0,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "ms": 0.0,
+   "inr": 0.0,
+   "cached": false,
+   "note": "per-question budget: spent ₹0.0000 + next call worst case ₹0.1896 would exceed the limit ₹0.0100"
+  }
+ ],
+ "answer": "We are not sure about this answer, so we won't guess. Please ask your nearest Krishi Vigyan Kendra (KVK) or call the Kisan Call Centre at 1800-180-1551 (toll free).",
+ "gate": null,
+ "confidence": 0.0,
+ "model_confidence": null,
+ "evidence_support": null,
+ "input_refused": null,
+ "output_issues": [],
+ "abstention": {
+  "reason": "budget",
+  "message": "We are not sure about this answer, so we won't guess. Please ask your nearest Krishi Vigyan Kendra (KVK) or call the Kisan Call Centre at 1800-180-1551 (toll free).",
+  "detail": "per-question budget: spent ₹0.0000 + next call worst case ₹0.1896 would exceed the limit ₹0.0100"
+ },
+ "provider_failure": false,
+ "total_inr": 0.0,
+ "budget_limit_inr": 0.01,
+ "total_ms": 0.08247600000000001,
+ "wall_ms": 15.319357,
+ "calls": 0,
+ "escalated": false,
+ "stop_reason": "abstained: per-question budget: spent ₹0.0000 + next call worst case ₹0.1896 would exceed the limit ₹0.0100",
+ "stop_kind": "abstained",
+ "path": [],
+ "input": "text",
+ "needs": {
+  "vision": false,
+  "audio": false,
+  "retrieval": true,
+  "tool": true,
+  "verify": false,
+  "budget_inr": 0.01,
+  "max_steps": 4
+ },
+ "calibrated": null,
+ "compute": {
+  "max_tokens": 1200,
+  "reasoning_effort": "low"
+ }
+}

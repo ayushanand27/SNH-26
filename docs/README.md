@@ -54,3 +54,9 @@ Start with the root [README](../README.md). Everything below is grouped by the q
 | [SNH26_RULES.md](SNH26_RULES.md), [SNH26_PPT_FORMAT.md](SNH26_PPT_FORMAT.md), [SNH26_PPT_OUTLINE.md](SNH26_PPT_OUTLINE.md), [SNH26_SUBMISSION_FORM.md](SNH26_SUBMISSION_FORM.md) | Hackathon rules and templates |
 | [FARMER_INTERVIEW.md](FARMER_INTERVIEW.md) | Interview guide for farmers |
 | [notes/](notes/) | Research and standards notes |
+
+## Submission
+
+| Doc | Read it for |
+|-----|-------------|
+| [SUBMISSION_CHECKLIST.md](SUBMISSION_CHECKLIST.md) | Tonight's checks: links in a private window, Drive sharing, video length, form fields, backup, confirmation screenshot |

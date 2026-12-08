@@ -8,7 +8,7 @@ The three routes and the deployed models with prices. Current design: decision D
 |-------|------|------------|---|---------------------------|
 | Easy | Short factual question, no chemical or dose | Answer(T2) → DoseGate → Stop | 600 tokens, effort low | about 120 ms |
 | Moderate | Needs local context or several parts | Retrieve(BM25) → Answer(T2) → DoseGate → Stop | 1,200 tokens, effort low | about 600 ms |
-| HighRisk | Any pesticide, chemical or dose | Retrieve → Answer(T2) → Verify(T1) → DoseGate → Stop; on rejection T2 re-answers once at effort high and T1 rechecks; the rejection is logged, not used to withhold | 1,200 tokens, effort low | about 2.5 s |
+| HighRisk | Any pesticide, chemical or dose | Retrieve → Answer(T2) → Verify(T1) → DoseGate → Stop; advisory (D50): a rejection keeps the answer, adds a KVK/KCC caution and stop kind `verifier_flagged`; no re-answer | 1,200 tokens, effort low | about 2.5 s |
 
 A question that names exactly one pesticide is answered from the verified label table with no model call. Every answer then passes the output guard. The latency column is the example in the problem statement, not our measurement. The earlier ladder design (T1 first, escalating to T2 and T3) is what test_v5 measured; it is still selectable by clearing `routing.answer_tier`.
 

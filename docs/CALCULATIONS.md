@@ -141,9 +141,9 @@ Worked example from `config.toml`:
 2. T3: 0.15 + 0.60 = 0.75
 3. T2: 0.80 + 4.00 = 4.80
 
-Ladder: **T1 → T3 → T2**.
+Ladder (legacy Groq reference config, not the live design): **T1 → T3 → T2**.
 
-Why the names look out of order: T2 was planned as the middle tier, but Groq prices it above T3. We escalate by measured price, not by name. T2 is kept as a different-family second opinion (Qwen, not gpt-oss), useful for verification. Whether to keep it is an open decision (see `docs/DECISIONS.md`).
+Why the names look out of order: T2 was planned as the middle tier, but Groq prices it above T3. We escalate by measured price, not by name. T2 was kept as a different-family second opinion (Qwen, not gpt-oss) in the legacy ladder; the live build uses Gemini 3.8 Flash as T2 and answers every route with it (D48), useful for verification. Whether to keep it is an open decision (see `docs/DECISIONS.md`).
 
 Note: summing the two prices treats input and output as equally weighted. A real question may use more output tokens than input. If a tie or near-tie ever appears, the order should be checked with real token counts from the call log.
 
@@ -237,7 +237,7 @@ Worked example (**illustrative**: 100 questions, 1,000 in and 500 out per call, 
 
 Compare always-T3 at ₹41.56 per 1,000. In this illustrative case the cascade costs more than the fixed pipeline. That is the honest risk of sampling-based confidence. Our real numbers decide whether it holds. If it does, the fixes are fewer samples, lower reasoning effort on T1, or a smaller `max_tokens` for samples.
 
-The **oracle** is the cheapest tier that got the question right (cost of that one call). It is the lower bound no real router can beat. It is reported only as a reference.
+The **oracle** (frozen v1 to v4 reports only; not in the live reports) is the cheapest tier that got the question right (cost of that one call). It is the lower bound no real router can beat. It is reported only as a reference.
 
 ## 9. Accuracy and bootstrap confidence interval
 

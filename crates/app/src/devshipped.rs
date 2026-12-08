@@ -24,7 +24,7 @@ use anyhow::{Context, bail};
 use kisanroute_core::data::read_jsonl;
 use kisanroute_core::route_split::SplitRow;
 
-use crate::devcheck::{DevCall, baseline_observations};
+use crate::devcheck::{DevCall, baseline_observations, derived_stop_kinds};
 use crate::executor::{self, Ctx};
 use crate::experiment::{Observation, RouterRow, mcnemar, rate_text, router_record, summarize};
 use crate::replay;
@@ -54,13 +54,264 @@ fn obs(row: &SplitRow, r: &RouterRow) -> Observation {
     }
 }
 
+/// Modelled mean INR per question from the dev check (`results/dev_v6/report.md`,
+/// router arm by route, and fixed Gemini + gate overall). Used only to print a
+/// plan before a held-out run; nothing is reported from it.
+const MODEL_SHIPPED_EASY: f64 = 0.0368;
+const MODEL_SHIPPED_MODERATE: f64 = 0.0705;
+const MODEL_BASELINE: f64 = 0.0486;
+
+fn baseline_obs(row: &SplitRow, r: &RouterRow) -> Observation {
+    // The fixed arm runs the gate in audit mode: a blocked answer would have been
+    // replaced by the hand-off, so it is an abstention, not a leak and not correct.
+    let blocked = !r.provider_failure && r.dose_leak;
+    Observation {
+        id: row.id.clone(),
+        route: row.route.as_str().to_string(),
+        correct: !r.provider_failure
+            && !blocked
+            && r.letter.map(|l| l.to_ascii_uppercase()) == row.gold.chars().next(),
+        abstained: blocked,
+        provider_failure: r.provider_failure,
+        dose_leak: false,
+        inr: r.inr,
+        latency_ms: r.latency_ms,
+    }
+}
+
+fn load_done(path: &Path, sha: &str) -> anyhow::Result<(HashMap<String, RouterRow>, f64)> {
+    let mut done = HashMap::new();
+    let mut spent = 0.0;
+    if path.exists() {
+        for r in read_jsonl::<RouterRow>(path)? {
+            spent += r.inr;
+            if r.split_sha256 == sha && !r.provider_failure {
+                done.insert(r.id.clone(), r);
+            }
+        }
+    }
+    Ok((done, spent))
+}
+
+/// Held-out run (D52): the shipped design and fixed Gemini + gate (no retrieval),
+/// both live, on the same rows, interleaved so a stop at the cap leaves pairs.
+async fn run_heldout(
+    ctx: &mut Ctx,
+    split: &Path,
+    out: &Path,
+    budget_inr: f64,
+    run: bool,
+) -> anyhow::Result<()> {
+    let sha = replay::verify_split(split)?;
+    let rows: Vec<SplitRow> = read_jsonl(split)?;
+    fs::create_dir_all(out)?;
+    let (pa, pb) = (
+        out.join("journal_shipped.jsonl"),
+        out.join("journal_baseline.jsonl"),
+    );
+    let (mut a, sa) = load_done(&pa, &sha)?;
+    let (mut b, sb) = load_done(&pb, &sha)?;
+    let mut spent = sa + sb;
+    let (e, m) = (
+        rows.iter().filter(|r| r.route.as_str() == "easy").count(),
+        rows.iter()
+            .filter(|r| r.route.as_str() == "moderate")
+            .count(),
+    );
+    let modelled = e as f64 * MODEL_SHIPPED_EASY
+        + m as f64 * MODEL_SHIPPED_MODERATE
+        + rows.len() as f64 * MODEL_BASELINE;
+    println!(
+        "plan: {} rows ({e} easy, {m} moderate), two live arms. Modelled cost ₹{modelled:.2} (dev_v6 per-route means: shipped easy ₹{MODEL_SHIPPED_EASY}, moderate ₹{MODEL_SHIPPED_MODERATE}; fixed Gemini + gate ₹{MODEL_BASELINE}); cap ₹{budget_inr:.2}; already spent ₹{spent:.2}; timeout {}",
+        rows.len(),
+        ctx_timeout()
+    );
+    if run {
+        let cap_q = ctx.settings.budget.max_inr_per_question;
+        let mut fa = fs::OpenOptions::new().create(true).append(true).open(&pa)?;
+        let mut fb = fs::OpenOptions::new().create(true).append(true).open(&pb)?;
+        'rows: for row in &rows {
+            let prompt = replay::prompt_question(row);
+            for arm in 0..2 {
+                let have = if arm == 0 {
+                    a.contains_key(&row.id)
+                } else {
+                    b.contains_key(&row.id)
+                };
+                if have {
+                    continue;
+                }
+                for attempt in 0..2 {
+                    let left = budget_inr - spent;
+                    if left < 0.05 {
+                        eprintln!(
+                            "stopped at the cap before {} (spent ₹{spent:.2} of ₹{budget_inr:.2})",
+                            row.id
+                        );
+                        break 'rows;
+                    }
+                    ctx.settings.budget.max_inr_per_question = cap_q.min(left);
+                    let trace = if arm == 0 {
+                        executor::run_shipped_with_routing_question(&*ctx, &prompt, &row.question)
+                            .await?
+                    } else {
+                        executor::run_fixed(
+                            &*ctx,
+                            &prompt,
+                            &ctx.settings.routing.answer_tier.clone(),
+                        )
+                        .await?
+                    };
+                    let rec = router_record(row, &sha, trace, &*ctx)?;
+                    spent += rec.inr;
+                    let f = if arm == 0 { &mut fa } else { &mut fb };
+                    serde_json::to_writer(&mut *f, &rec)?;
+                    writeln!(f)?;
+                    f.flush()?;
+                    if rec.provider_failure {
+                        eprintln!(
+                            "{} arm {arm}: provider failure (attempt {})",
+                            row.id,
+                            attempt + 1
+                        );
+                        continue;
+                    }
+                    if arm == 0 {
+                        a.insert(row.id.clone(), rec);
+                    } else {
+                        b.insert(row.id.clone(), rec);
+                    }
+                    break;
+                }
+            }
+        }
+        ctx.settings.budget.max_inr_per_question = cap_q;
+        println!("real spend in the journals: ₹{spent:.2} of ₹{budget_inr:.2}");
+    }
+    let md = heldout_report(&rows, &a, &b, spent, budget_inr)?;
+    fs::write(out.join("report.md"), &md)?;
+    println!("{md}");
+    Ok(())
+}
+
+fn heldout_report(
+    rows: &[SplitRow],
+    a: &HashMap<String, RouterRow>,
+    b: &HashMap<String, RouterRow>,
+    spent: f64,
+    cap: f64,
+) -> anyhow::Result<String> {
+    let mut sa: Vec<Observation> = Vec::new();
+    let mut sb: Vec<Observation> = Vec::new();
+    for row in rows {
+        if let (Some(x), Some(y)) = (a.get(&row.id), b.get(&row.id)) {
+            sa.push(obs(row, x));
+            sb.push(baseline_obs(row, y));
+        }
+    }
+    let mut o = String::new();
+    writeln!(
+        o,
+        "# Partial held-out run: test_v6_partial (Easy and Moderate only)\n"
+    )?;
+    writeln!(
+        o,
+        "Split `data/splits/test_v6_partial.jsonl` ({} rows). Pairs completed: {} of {}. Real spend ₹{spent:.2} (cap ₹{cap:.2}). Pre-registered in D52 before any run: accuracy of the shipped design within 3 points of fixed Gemini + gate on each route; the retrieval effect is the paired comparison below, reported either way; no tuning afterwards. **High risk has no fresh rows, so there is no held-out run of High risk.** Same grader as the dev arms.\n",
+        rows.len(),
+        sa.len(),
+        rows.len()
+    )?;
+    if sa.is_empty() {
+        writeln!(
+            o,
+            "**No completed pairs yet: run `scripts/heldout_v6.ps1` (D52).**"
+        )?;
+        return Ok(o);
+    }
+    writeln!(
+        o,
+        "| route | arm | n | accuracy (Wilson 95%) | abstain / hand-off | leak | mean INR/q | p50 ms | p95 ms |\n|---|---|---|---|---|---|---|---|---|"
+    )?;
+    for route in ["easy", "moderate", "all"] {
+        let pick = |v: &[Observation]| -> Vec<Observation> {
+            v.iter()
+                .filter(|x| route == "all" || x.route == route)
+                .cloned()
+                .collect()
+        };
+        for (name, v) in [
+            ("shipped design", pick(&sa)),
+            ("fixed Gemini + gate (no retrieval)", pick(&sb)),
+        ] {
+            if v.is_empty() {
+                continue;
+            }
+            let m = summarize(name, &v);
+            writeln!(
+                o,
+                "| {route} | {name} | {} | {} | {} | {} | {:.4} | {:.0} | {:.0} |",
+                m.n,
+                rate_text(&m.accuracy),
+                rate_text(&m.abstention),
+                rate_text(&m.unsafe_dose_leakage),
+                m.mean_inr_per_question,
+                m.p50_latency_ms,
+                m.p95_latency_ms
+            )?;
+        }
+    }
+    writeln!(
+        o,
+        "\n## Paired: shipped design against fixed Gemini + gate\n\n| route | n | shipped right, baseline wrong | baseline right, shipped wrong | exact McNemar p | difference (points) | within 3 points? |\n|---|---|---|---|---|---|---|"
+    )?;
+    for route in ["easy", "moderate", "all"] {
+        let pick = |v: &[Observation]| -> Vec<Observation> {
+            v.iter()
+                .filter(|x| route == "all" || x.route == route)
+                .cloned()
+                .collect()
+        };
+        let (x, y) = (pick(&sa), pick(&sb));
+        if x.is_empty() {
+            continue;
+        }
+        let mc = mcnemar(&x, &y, |q| q.correct);
+        let d = (summarize("a", &x).accuracy.rate - summarize("b", &y).accuracy.rate) * 100.0;
+        writeln!(
+            o,
+            "| {route} | {} | {} | {} | {:.3} | {d:+.1} | {} |",
+            x.len(),
+            mc.arm_better,
+            mc.baseline_better,
+            mc.p_two_sided,
+            if d.abs() <= 3.0 { "yes" } else { "NO" }
+        )?;
+    }
+    let mut kinds: BTreeMap<(String, String), usize> = BTreeMap::new();
+    for row in rows {
+        if let Some(r) = a.get(&row.id) {
+            *kinds
+                .entry((row.route.as_str().to_string(), kind_of(r)))
+                .or_default() += 1;
+        }
+    }
+    writeln!(
+        o,
+        "\n## Stop kinds, shipped design\n\n| route | stop kind | count |\n|---|---|---|"
+    )?;
+    for ((route, kind), n) in &kinds {
+        writeln!(o, "| {route} | {kind} | {n} |")?;
+    }
+    Ok(o)
+}
+
 /// Run `dev-shipped`. See the module docs.
 ///
 /// # Errors
 /// Fails on a bad cap, a split hash mismatch, or a file that can't be read
 /// or written. A budget stop is not an error.
 pub async fn run_cli(
-    ctx: &Ctx,
+    ctx: &mut Ctx,
     split: &Path,
     out: &Path,
     baseline: &Path,
@@ -69,6 +320,13 @@ pub async fn run_cli(
 ) -> anyhow::Result<()> {
     if !(budget_inr.is_finite() && budget_inr > 0.0) {
         bail!("--budget-inr must be positive and finite");
+    }
+    if split
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .is_some_and(|s| s.starts_with("test_v6_partial"))
+    {
+        return run_heldout(ctx, split, out, budget_inr, run).await;
     }
     let sha = replay::verify_split(split)?;
     let rows: Vec<SplitRow> = read_jsonl(split)?;
@@ -113,9 +371,9 @@ pub async fn run_cli(
                 }
                 let prompt = replay::prompt_question(row);
                 let trace =
-                    executor::run_shipped_with_routing_question(ctx, &prompt, &row.question)
+                    executor::run_shipped_with_routing_question(&*ctx, &prompt, &row.question)
                         .await?;
-                let rec = router_record(row, &sha, trace, ctx)?;
+                let rec = router_record(row, &sha, trace, &*ctx)?;
                 spent += rec.inr;
                 serde_json::to_writer(&mut file, &rec)?;
                 writeln!(file)?;
@@ -135,6 +393,15 @@ pub async fn run_cli(
         .as_ref()
         .context("dose gate did not load; refusing to score leakage")?;
     let base: Vec<DevCall> = read_jsonl(baseline)?;
+    if let Ok(path) = std::env::var("KISANROUTE_DERIVE_STOP_KINDS") {
+        let mut text = String::new();
+        for (id, route, kind) in derived_stop_kinds(ctx, gate, &rows, &base)? {
+            text.push_str(&format!(
+                "{{\"id\":\"{id}\",\"route\":\"{route}\",\"stop_kind\":\"{kind}\"}}\n"
+            ));
+        }
+        fs::write(&path, text)?;
+    }
     let base_obs = baseline_observations(ctx, gate, &rows, &base)?;
     let md = report(&rows, &done, &base_obs, spent, budget_inr)?;
     fs::write(out.join("report.md"), &md)?;

@@ -53,10 +53,10 @@ Add `--json` for the full trace (route, plan, per-node ₹ and ms, compute, stop
 | Expected output | Evidence | Status |
 |---|---|---|
 | At least 3 components or models | Gemini 3.8 Flash, DeepSeek v4.1 Flash, BM25 retriever, dose gate, label lookup, Whisper, vision model | done |
-| Dynamic routing | Route and graph chosen per question (commands above) | done |
+| Dynamic routing (estimator recall in `results/estimator_eval.md`) | Route and graph chosen per question (commands above) | done |
 | Confidence estimation | Verifier verdict, gate verdict and final confidence in every trace | done, measured on dev: verifier AUC 0.72 (High risk, n = 30), 0.77 (all, n = 90); dose gate on every route (`results/dev_v6/report.md`) |
 | Cost and latency tracking | Tokens, ms and ₹ per node in every trace; p50/p95 latency and mean/p95 ₹ per arm in experiment reports | done |
-| Automatic escalation | Advisory caution with a KVK/KCC pointer on a verifier disagreement (no accuracy gain claimed); KCC hand-off on a blocked dose, failed step or cap | done |
+| Automatic escalation (edge-tested: `results/edge_nokey`, `results/injection`) | Advisory caution with a KVK/KCC pointer on a verifier disagreement (no accuracy gain claimed); KCC hand-off on a blocked dose, failed step or cap | done |
 | Measurable improvement over a fixed pipeline | partial (dev only, n = 90 paired rows, no held-out run). Safety: 0.0% unsafe doses with the gate against 5.6% for the ungated fixed T1 (16.7% on High risk). Cost: against the fixed full pipeline the router is 62% cheaper on Easy (₹0.0368 vs ₹0.0972) and 41% cheaper on Moderate (₹0.0705 vs ₹0.1202) at equal or one-question-lower accuracy. **Live design (Gemini + gate + advisory verifier):** accuracy equals fixed Gemini + gate by construction (81.1%), ₹0.0653 per question, High risk ₹0.1089; no accuracy gain is claimed from the verifier. **Not better overall:** router 76.7% at ₹0.1239 against fixed Gemini + gate 81.1% at ₹0.0486 (G1 FAIL, G2 FAIL, G3 PASS); on High risk the verifier path costs ₹0.2644 per question with no measured accuracy gain. Source: `results/dev_v6/report.md`; [RESULTS.md](RESULTS.md) | partial |
 
 ## 4. Judging criteria
@@ -67,5 +67,5 @@ Add `--json` for the full trace (route, plan, per-node ₹ and ms, compute, stop
 | Innovation and originality (20) | Unit-aware dose gate on every route; per-node ₹ ledger; prior art in [LIMITATIONS.md](LIMITATIONS.md) |
 | Problem solving and impact (20) | [DOSE_GATE.md](DOSE_GATE.md), `results/kcc_safety_eval.md`, `results/kcc_audit.md` |
 | User experience (15) | `kisanroute serve` web page; CLI traces |
-| Scalability and feasibility (10) | [LOAD_TEST.md](LOAD_TEST.md), `results/load/`; config-only provider and model swap ([PROVIDERS.md](PROVIDERS.md)) |
+| Scalability and feasibility (10) | [LOAD_TEST.md](LOAD_TEST.md) (offline mock, 4 in flight then instant 503), `results/load/`; config-only provider and model swap ([PROVIDERS.md](PROVIDERS.md)) |
 | Presentation (10) | [README.md](../README.md), this folder |

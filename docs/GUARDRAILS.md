@@ -108,7 +108,7 @@ text is kept in `draft_answer`; the old stop reason in
 `abstained: confidence 0.33 < 0.50`). `gate.shown_answer` is kept equal to the
 shown answer, because the web page reads it.
 
-Worked examples:
+Worked examples (legacy three-tier ladder, frozen configs only; the live design answers on one tier, D48):
 - HighRisk: T3 drafts, T2 disagrees (0.5), T2's own answer matches nobody →
   backed by 1 of 3 = 0.33 < 0.5 at the top tier → `low_confidence`.
 - Moderate: T1 answer has support 0.00 < 0.35 → escalate to T3; T3 also 0.00;

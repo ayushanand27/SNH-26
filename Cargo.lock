@@ -891,6 +891,7 @@ dependencies = [
  "kisanroute-core",
  "kisanroute-llm",
  "pretty_assertions",
+ "regex",
  "secrecy",
  "serde",
  "serde_json",

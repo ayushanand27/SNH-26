@@ -257,6 +257,112 @@ pub fn make_split_v5(raw_dir: &Path, splits_dir: &Path) -> anyhow::Result<()> {
     )
 }
 
+/// Fixed seed for the partial held-out sample (D52).
+pub const TEST_V6_PARTIAL_SEED: u64 = 20261208;
+/// Rows wanted per route (Easy and Moderate only) in `test_v6_partial`.
+pub const TEST_V6_PARTIAL_PER_ROUTE: usize = 100;
+
+/// Freeze `test_v6_partial`: fresh BBK MCQs (not in any committed split under
+/// `splits_dir`, by id and by normalised text), routed by the estimator, 100 Easy
+/// and 100 Moderate drawn by `sha256(seed|route|source|id)`. High risk is left
+/// out: it has no fresh rows.
+///
+/// # Errors
+/// Fails, writing nothing, if either route has fewer than 100 fresh rows, or
+/// if raw inputs are missing.
+pub fn make_split_v6_partial(raw_dir: &Path, splits_dir: &Path) -> anyhow::Result<()> {
+    let rows = candidates(raw_dir)?;
+    let mut ids = std::collections::HashSet::new();
+    let mut texts = std::collections::HashSet::new();
+    let mut used = Vec::new();
+    for entry in std::fs::read_dir(splits_dir)? {
+        let path = entry?.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
+            continue;
+        }
+        let old: Vec<SplitRow> = read_jsonl(&path)?;
+        for row in old {
+            ids.insert(row.id);
+            texts.insert(text_key(&row.question));
+        }
+        used.push(
+            path.file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default()
+                .to_string(),
+        );
+    }
+    used.sort();
+    let mut seen_ids = std::collections::HashSet::new();
+    let mut seen_texts = std::collections::HashSet::new();
+    let mut eligible = Vec::new();
+    for row in rows.into_iter().filter(|r| r.source == "bbk") {
+        let key = text_key(&row.question);
+        if ids.contains(&row.id)
+            || texts.contains(&key)
+            || !seen_ids.insert(row.id.clone())
+            || !seen_texts.insert(key)
+        {
+            continue;
+        }
+        eligible.push(row);
+    }
+    let count = |route: &str| {
+        eligible
+            .iter()
+            .filter(|r| r.route.as_str() == route)
+            .count()
+    };
+    println!(
+        "fresh rows after leaving out {} committed splits: easy {}, moderate {}, high_risk {} (not used)",
+        used.len(),
+        count("easy"),
+        count("moderate"),
+        count("high_risk")
+    );
+    for route in ["easy", "moderate"] {
+        if count(route) < TEST_V6_PARTIAL_PER_ROUTE {
+            bail!(
+                "only {} fresh {route} rows, need {TEST_V6_PARTIAL_PER_ROUTE}: nothing written",
+                count(route)
+            );
+        }
+    }
+    let mut picked = Vec::new();
+    for route in ["easy", "moderate"] {
+        let mut pool: Vec<&SplitRow> = eligible
+            .iter()
+            .filter(|r| r.route.as_str() == route)
+            .collect();
+        let key = |r: &SplitRow| {
+            use sha2::{Digest, Sha256};
+            hex::encode(Sha256::digest(
+                format!("{TEST_V6_PARTIAL_SEED}|{route}|{}|{}", r.source, r.id).as_bytes(),
+            ))
+        };
+        pool.sort_by(|a, b| key(a).cmp(&key(b)).then_with(|| a.id.cmp(&b.id)));
+        picked.extend(pool.into_iter().take(TEST_V6_PARTIAL_PER_ROUTE).cloned());
+    }
+    let hash = freeze(splits_dir, "test_v6_partial", &picked, false)?;
+    let meta = serde_json::json!({
+        "seed": TEST_V6_PARTIAL_SEED,
+        "sampling": "sha256(seed|route|source|id), ascending, tie by id",
+        "routes": ["easy", "moderate"],
+        "per_route": TEST_V6_PARTIAL_PER_ROUTE,
+        "n": picked.len(),
+        "high_risk": "no fresh rows; not part of this split",
+        "excluded_splits": used,
+        "test_v6_partial_sha256": hash,
+    });
+    std::fs::write(
+        splits_dir.join("test_v6_partial.json"),
+        format!("{}\n", serde_json::to_string_pretty(&meta)?),
+    )?;
+    println!("{}", route_counts(&picked));
+    println!("test_v6_partial.jsonl sha256 {hash}");
+    Ok(())
+}
+
 fn make_fresh_test_split(
     raw_dir: &Path,
     splits_dir: &Path,

@@ -197,3 +197,7 @@ After the test_v4 runs ended, `scripts/apply_dose_verification.py` set `checked=
 Twelve new dimethoate 30% EC rows (cotton 660 and 1000 ml/ha, cauliflower, maize 660 and 1155, mustard, potato, okra 2310 and 1980, brinjal 1980 and 660; MUP p24) were typed from the PDF by the owner's instruction and confirmed row by row by the owner on 6 Dec 2026. Where the MUP gives no waiting period the `waiting_days` cell is blank and the gate shows no waiting period.
 
 Result: 40 of 44 rows are `checked=yes`; 4 are `checked=no`. This is one person reading a PDF, not an independent second review. The AI-assisted comparison above is a helper, not a sign-off.
+
+## Re-check sheet
+
+`docs/DOSE_REVIEW_SHEET.csv` (made by `scripts/dose_review_sheet.py`, `dose_table.csv` untouched) lists the 40 checked rows with chemical, crop, pest, formulation, dose, unit, source page and the review window, plus empty `recheck_by`, `recheck_date` and `recheck_result` columns. Any re-check filled in by the project owner is **not** an independent second reviewer and is labelled that way (`checked_by` reads "project owner (not independent)"); only a person who is not the owner counts as a second review. Per-row review dates were not recorded; the sheet gives the window from the table header.
