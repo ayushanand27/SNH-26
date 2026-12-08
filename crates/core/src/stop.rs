@@ -36,8 +36,11 @@ pub enum StopKind {
     /// The dose table was missing, so any dose was withheld.
     DoseTableMissing,
     /// The final check withheld the answer (low confidence, output check,
-    /// budget, failed media step).
+    /// failed media step).
     Abstained,
+    /// The next model call could not fit the per-question rupee cap, so no
+    /// call was made and the farmer got the KCC hand-off (D55).
+    Budget,
     /// The input guard refused the question with no model call.
     InputRefused,
     /// No model could be reached.
@@ -66,6 +69,7 @@ impl StopKind {
             Self::DoseGateBlocked => "dose_gate_blocked",
             Self::DoseTableMissing => "dose_table_missing",
             Self::Abstained => "abstained",
+            Self::Budget => "budget",
             Self::InputRefused => "input_refused",
             Self::NoModelReachable => "no_model_reachable",
             Self::LabelLookup => "label_lookup",
@@ -79,7 +83,9 @@ impl StopKind {
 /// first matching rule wins.
 pub fn classify(reason: &str) -> StopKind {
     let r = reason.trim();
-    if r.starts_with("abstained") {
+    if r.starts_with("abstained") && r.contains("per-question budget") {
+        StopKind::Budget
+    } else if r.starts_with("abstained") {
         StopKind::Abstained
     } else if r == "plan_complete" {
         StopKind::PlanComplete

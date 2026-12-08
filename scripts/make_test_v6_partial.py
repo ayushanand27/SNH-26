@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Freeze data/splits/test_v6_partial.jsonl from local BhashaBench-Krishi (D52).
 
-    python scripts/make_test_v6_partial.py
+    python scripts/make_test_v6_partial.py [--regen]
+
+--regen deletes an uncommitted split first (use after the estimator changes, since routes
+are labelled with the current estimator); a committed split is never replaced.
 
 Needs data/raw/ (gitignored, gated). Drops every question already in any
 committed split (by id and normalised text hash), routes the rest with the
@@ -22,10 +25,18 @@ if not exe.exists():
     exe = ROOT / "target/release/kisanroute.exe"
 if not exe.exists():
     sys.exit("build first: cargo build --release -p kisanroute")
-r = subprocess.run([str(exe), "make-split-v6-partial"], cwd=ROOT)
+out = ROOT / "data/splits/test_v6_partial.jsonl"
+sha = ROOT / "data/splits/test_v6_partial.jsonl.sha256"
+if "--regen" in sys.argv:
+    tracked = subprocess.run(["git", "ls-files", "--error-unmatch", str(out)], cwd=ROOT, capture_output=True).returncode == 0
+    if tracked:
+        sys.exit("test_v6_partial is committed (frozen): refusing --regen")
+    for f in (out, sha):
+        f.unlink(missing_ok=True)
+r = subprocess.run([str(exe), "--config", str(ROOT / "config.live.toml"), "make-split-v6-partial"], cwd=ROOT)
 if r.returncode != 0:
     sys.exit("REFUSED: fewer than 100 fresh Easy or Moderate rows (or another error above). Nothing frozen, no run possible.")
-out = ROOT / "data/splits/test_v6_partial.jsonl"
-sha = ROOT / "data/splits/test_v6_partial.sha256"
 print(f"rows: {sum(1 for _ in out.open(encoding='utf-8'))}")
-print(f"sha256 file: {sha.read_text().strip() if sha.exists() else 'missing'}")
+if not sha.exists():
+    sys.exit("split written but its .sha256 file is missing: do not use it")
+print(f"sha256 file: {sha.read_text().strip()}")

@@ -342,7 +342,7 @@ const AGRI_DEVANAGARI: &[&str] = &[
 /// refused as off-topic only if it has one of these **and** no farming word.
 static OFF_TOPIC_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(
-        r"(?i)\b(python|javascript|java|c\+\+|coding|code|programming|program|software|html|sql|leetcode|movies?|films?|bollywood|hollywood|netflix|web ?series|actor|actress|songs?|lyrics|cricket|ipl|football|fifa|virat|dhoni|stock tips?|stock market|share market|share price|sensex|nifty|intraday|crypto|bitcoin|ethereum|joke|jokes|horoscope|astrology|lottery|betting|girlfriend|boyfriend|homework|video game|pubg|chutkula|gaana|film)\b|फिल्म|क्रिकेट|गाना|शेयर बाजार|चुटकुला",
+        r"(?i)\b(python|javascript|java|c\+\+|coding|code|programming|program|software|html|sql|leetcode|movies?|films?|bollywood|hollywood|netflix|web ?series|actor|actress|songs?|lyrics|cricket|ipl|football|fifa|virat|dhoni|stocks?|stock tips?|stock market|mutual funds?|investing|investment|forex|trading|share market|share price|sensex|nifty|intraday|crypto|bitcoin|ethereum|joke|jokes|horoscope|astrology|lottery|betting|girlfriend|boyfriend|homework|video game|pubg|chutkula|gaana|film)\b|फिल्म|क्रिकेट|गाना|शेयर बाजार|चुटकुला",
     )
     .ok()
 });

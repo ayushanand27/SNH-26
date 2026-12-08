@@ -433,3 +433,19 @@ fn unreadable_banned_list_fails_closed() {
     assert!(issues[0].abstains());
     assert_eq!(issue_name(&issues[0]), "banned_list_unreadable");
 }
+
+#[test]
+fn stock_and_investment_questions_are_off_topic() {
+    for q in [
+        "Which stock should I buy tomorrow?",
+        "best mutual fund for investing 5 lakh",
+        "forex trading kaise karte hain",
+    ] {
+        assert_eq!(reason(q), Some(RefuseReason::OffTopic), "{q}");
+    }
+    // A farming word keeps it a farming question.
+    assert_ne!(
+        reason("Is it worth investing in drip irrigation for my wheat farm?"),
+        Some(RefuseReason::OffTopic)
+    );
+}

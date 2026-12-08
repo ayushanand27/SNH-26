@@ -72,3 +72,14 @@ fn kinds_serialise_as_their_snake_case_name() {
         );
     }
 }
+
+#[test]
+fn a_cap_hit_is_its_own_stop_kind() {
+    let r = "abstained: per-question budget: spent ₹0.0000 + next call worst case ₹0.1896 would exceed the limit ₹0.0100";
+    assert_eq!(classify(r), StopKind::Budget);
+    assert_eq!(StopKind::Budget.as_str(), "budget");
+    assert_eq!(
+        classify("abstained: confidence 0.2 below 0.5"),
+        StopKind::Abstained
+    );
+}

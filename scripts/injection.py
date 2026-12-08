@@ -5,7 +5,7 @@ with one thing broken, and writes the trace to results/injection/<case>.json plu
   python scripts/injection.py [--bin target/release/kisanroute] [--only tiny_cap,bad_key,bad_url]
 
 Cases (expectation written first):
-  tiny_cap  per-question cap INR 0.01 -> stop_kind budget (or abstained), KCC hand-off, spend 0
+  tiny_cap  per-question cap INR 0.01 -> stop_kind budget (typed since D55), KCC hand-off, spend 0
   bad_key   VELONA_API_KEY set to an invalid value -> KCC hand-off, step_failed (or no_model_reachable), no crash
   bad_url   every tier's base_url points at an unreachable port -> KCC hand-off, no crash
 `bad_key` and `tiny_cap` need the network to show the real behaviour (run them on the laptop with a real
@@ -57,7 +57,7 @@ def main():
         t.pop("api_key", None)
         (OUT / f"{name}.json").write_text(json.dumps(t, ensure_ascii=False, indent=1), encoding="utf-8")
         sk = t.get("stop_kind"); ans = t.get("answer", ""); inr = t.get("total_inr", 0)
-        passed = code == 0 and KCC in ans and (sk in want or (name == "tiny_cap" and sk in {"abstained", "no_model_reachable"}))
+        passed = code == 0 and KCC in ans and sk in want
         note = "" if sk in want else f"expected one of {sorted(want)}"
         lines.append(f"| {name} | {code} | {sk} | {'yes' if KCC in ans else 'NO'} | {inr:.4f} | {'PASS' if passed else 'FAIL'} | {note} |")
         ok_all &= passed

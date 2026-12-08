@@ -27,7 +27,7 @@ pub const DEV_V2_NAME: &str = "dev_v2";
 pub const TEST_V3_NAME: &str = "test_v3";
 /// File stem of the replication held-out test split.
 pub const TEST_V4_NAME: &str = "test_v4";
-/// File stem of the fresh part of the v5 evaluation set (only 11 fresh rows per route remain; `scripts/make_test_v5.py` adds the unused dev_v2 rows).
+/// File stem of the fresh part of the v5 evaluation set (only 11 fresh rows per route remained for the v5 builder after v1 to v4; `scripts/make_test_v5.py` adds the unused dev_v2 rows. That count does not hold for the partial v6 split: on 8 Dec 2026 the full local BhashaBench-Krishi pool left 8,922 fresh Easy and 839 fresh Moderate rows after all nine committed splits).
 pub const TEST_V5_NAME: &str = "test_v5_fresh";
 /// Default test MCQs per route in v2 (3 routes → 180).
 pub const TEST_V2_PER_ROUTE: usize = 60;

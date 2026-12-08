@@ -13,7 +13,7 @@
   "score": 1.4,
   "route": "high_risk",
   "reasons": [
-   "dose/chemical words [pesticide, spray]: +1.00, and safety floor: always high risk",
+   "dose/chemical words [pesticide, spray, dose cue (how much / per area or tank)]: +1.00, and safety floor: always high risk",
    "pest/disease words [aphids]: 1 counted × 0.15 = +0.15",
    "more than one question (1 '?', 2 question words): +0.25",
    "score 1.40 (1.00 or more) → high_risk"
@@ -123,7 +123,7 @@
    "calls": 0,
    "tokens_in": 0,
    "tokens_out": 0,
-   "ms": 0.08247600000000001,
+   "ms": 0.021054,
    "inr": 0.0,
    "cached": false,
    "note": "5 passages from label table (40 rows)"
@@ -158,12 +158,12 @@
  "provider_failure": false,
  "total_inr": 0.0,
  "budget_limit_inr": 0.01,
- "total_ms": 0.08247600000000001,
- "wall_ms": 15.319357,
+ "total_ms": 0.021054,
+ "wall_ms": 9.922281,
  "calls": 0,
  "escalated": false,
  "stop_reason": "abstained: per-question budget: spent ₹0.0000 + next call worst case ₹0.1896 would exceed the limit ₹0.0100",
- "stop_kind": "abstained",
+ "stop_kind": "budget",
  "path": [],
  "input": "text",
  "needs": {

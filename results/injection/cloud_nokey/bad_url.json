@@ -13,7 +13,7 @@
   "score": 1.4,
   "route": "high_risk",
   "reasons": [
-   "dose/chemical words [pesticide, spray]: +1.00, and safety floor: always high risk",
+   "dose/chemical words [pesticide, spray, dose cue (how much / per area or tank)]: +1.00, and safety floor: always high risk",
    "pest/disease words [aphids]: 1 counted × 0.15 = +0.15",
    "more than one question (1 '?', 2 question words): +0.25",
    "score 1.40 (1.00 or more) → high_risk"
@@ -121,7 +121,7 @@
  "total_inr": 0.0,
  "budget_limit_inr": null,
  "total_ms": 0.0,
- "wall_ms": 7529.349456,
+ "wall_ms": 7526.475014,
  "calls": 0,
  "escalated": false,
  "stop_reason": "no model reachable",
