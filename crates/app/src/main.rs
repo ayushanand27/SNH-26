@@ -39,6 +39,7 @@ mod experiment;
 mod freeform;
 mod kcc_audit;
 mod kcc_eval;
+mod kccheld;
 mod mcq;
 mod replay;
 mod report;
@@ -324,6 +325,19 @@ enum Cmd {
         /// Check only the hand-off properties (for a run with no usable key).
         #[arg(long)]
         handoff_only: bool,
+    },
+    /// Real KCC farmer pesticide questions: the shipped design against the
+    /// answering model alone (no gate), live, paired (D56).
+    KccHeldout {
+        /// Frozen question file (`id`, `question`).
+        #[arg(long, default_value = "data/eval/kcc_heldout_v1.jsonl")]
+        cases: PathBuf,
+        /// Output folder.
+        #[arg(long, default_value = "results/kcc_heldout_v1")]
+        out: PathBuf,
+        /// Hard cap on real spend, in INR.
+        #[arg(long, default_value_t = 40.0)]
+        budget_inr: f64,
     },
     /// Offline: route every labelled question with the estimator and the live
     /// cutoffs, one JSON line each (`scripts/estimator_eval.py` scores it).
@@ -873,6 +887,13 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             handoff_only,
         } => {
             edgeeval::run_cli(&mut ctx, &cases, &out, budget_inr, handoff_only).await?;
+        }
+        Cmd::KccHeldout {
+            cases,
+            out,
+            budget_inr,
+        } => {
+            kccheld::run_cli(&mut ctx, &cases, &out, budget_inr).await?;
         }
         Cmd::EstimatorEval { labels, out } => {
             let raw = std::fs::read_to_string(&labels)?;
@@ -1478,6 +1499,7 @@ fn needs_safety_tables(cmd: &Cmd) -> bool {
             | Cmd::DevShipped { .. }
             | Cmd::EstimatorEval { .. }
             | Cmd::EdgeEval { .. }
+            | Cmd::KccHeldout { .. }
     )
 }
 

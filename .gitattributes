@@ -6,3 +6,5 @@ data/splits/*.sha256 -text
 *.toml text eol=lf
 *.md text eol=lf
 *.rs text eol=lf
+data/eval/kcc_heldout_v1.jsonl -text
+data/eval/kcc_heldout_v1.jsonl.sha256 -text
