@@ -101,7 +101,7 @@ const EN={
   unknown_line:'No human-verified label row applies, so the dose is not shown.',
   no_dose_line:'No pesticide dose was found in the answer.',dose_removed:'Pesticide dose withheld. Please call the Kisan Call Centre:',
   a_dose:'a pesticide dose',cal_details:'Cost: {cost}. Transfer: {transfer}. Calibration groups: {cells}.',
-  unauthorized:'Unauthorized',enter_token:'Enter the API token above, then ask again.',no_model_call:'no model call',bench_sum1:'On 200 fresh questions the shipped design and one model plus the dose gate both scored 79.0%; the router cost ₹0.0546 a question against ₹0.0569.',bench_sum2:'On 150 real farmer questions the model alone showed 6 over-label doses; the gate withheld the dose in 146 of 150 answers.',settings:'Settings & stats',close:'Close',how_answers:'How this server answers',how_decided:'How this was decided',badge_route:'Route',badge_conf:'Confidence',badge_dose:'Dose check',dose_na:'n.a.',dose_withheld:'withheld',from_label_short:'from label',about_link:'About',limits_link:'Limitations',sources_link:'Sources',back_to_ask:'Back to ask',label_tag:'FROM LABEL TABLE',label_line:'Answered straight from the verified CIB&RC label table. No model wrote this dose, so there is nothing to check.',gate_scope:'The dose gate checks pesticide doses only. Fertilizer, seed and water amounts are not checked.',label_compare:'Auto-route answered from the label table with no model call ({inr}, {ms}); the unguarded answer is a model call, so a percentage is not shown.',working:'Working…',working_s:'Working… {sec} s',still_working:'Still working. Slow model replies can take up to a minute; please wait.',err_busy:'The service is busy or today\'s limit is reached. Try again in a minute.',err_slow:'This took too long and was stopped. Try again.',err_rate:'Too many requests. Wait a minute, then try again.',err_net:'Could not reach the server. Check your connection and try again.',err_other:'Something went wrong (status {status}). Try again.',retry:'Try again',kcc_fallback:'For urgent help, call the Kisan Call Centre: 1800-180-1551.',
+  unauthorized:'Unauthorized',enter_token:'Enter the API token above, then ask again.',no_model_call:'no model call',bench_sum1:'On 200 fresh questions the shipped design and one model plus the dose gate both scored 79.0%; the router cost ₹0.0546 a question against ₹0.0569.',bench_sum2:'On 150 real farmer questions the model alone showed 6 over-label doses; the gate withheld the dose in 146 of 150 answers.',settings:'Settings & stats',close:'Close',how_answers:'How this server answers',how_decided:'How this was decided',badge_route:'Route',badge_conf:'Confidence',badge_dose:'Dose check',dose_na:'n.a.',dose_withheld:'withheld (not verified)',from_label_short:'from label',about_link:'About',limits_link:'Limitations',sources_link:'Sources',back_to_ask:'Back to ask',label_tag:'FROM LABEL TABLE',label_line:'Answered straight from the verified CIB&RC label table. No model wrote this dose, so there is nothing to check.',gate_scope:'The dose gate checks pesticide doses only. Fertilizer, seed and water amounts are not checked.',label_compare:'Auto-route answered from the label table with no model call ({inr}, {ms}); the unguarded answer is a model call, so a percentage is not shown.',working:'Working…',ver_skipped:'skipped (dose gate already withholding)',banned:'BANNED',stop_plan_complete:'Answer complete',stop_dose_gate:'Dose withheld by the gate',stop_label:'Answered from the label table',stop_verifier_flagged:'Second model disagreed; caution added',stop_verifier_agreed:'Second model agreed',working_s:'Working… {sec} s',still_working:'Still working. Slow model replies can take up to a minute; please wait.',err_busy:'The service is busy or today\'s limit is reached. Try again in a minute.',err_slow:'This took too long and was stopped. Try again.',err_rate:'Too many requests. Wait a minute, then try again.',err_net:'Could not reach the server. Check your connection and try again.',err_other:'Something went wrong (status {status}). Try again.',retry:'Try again',kcc_fallback:'For urgent help, call the Kisan Call Centre: 1800-180-1551.',
   answer_shown:'Answer shown',route_summary:'{policy}',input_type:'Input: {value}',
   input_refused:'Input not processed: {value}',claim_prefix:'Dose claim: “{value}”',per_hectare:'per hectare',
   estimator:'Question estimate',score:'score {value}',needs_vision:'leaf photo',needs_audio:'voice note',
@@ -359,7 +359,7 @@ async function loadCaps(){
   }catch(e){$('modeText').textContent=t('capabilities_unavailable');}
 }
 function bumpTelemetry(t){
-  session.queries+=1;session.spend+=Number(t.total_inr)||0;if(blocks(t.gate))session.blocked+=1;
+  session.queries+=1;session.spend+=Number(t.total_inr)||0;if(blocks(t.gate)||isBanned(t))session.blocked+=1;
   $('spend').textContent=inr(session.spend);$('queries').textContent=String(session.queries);
   $('blocked').textContent=String(session.blocked);$('blocked').classList.toggle('bad',session.blocked>0);
   session.ms+=Number(t.total_ms)||0;if(t.escalated)session.escalated+=1;
@@ -552,16 +552,18 @@ function pathwayPanel(d){
   const gateName={safe:t('safe'),unsafe:t('unsafe'),unknown:t('unknown'),nodose:t('no_dose_short')}[gv]||'';
   const tools=[];if(ret)tools.push('BM25');if(gate)tools.push(t('pw_gate')+(gateName?' ('+gateName+')':''));
   rows.push([t('pw_tool'),tools.length?yn(true)+' · '+tools.join(', '):yn(false),why('DoseGate')||(gate?'':t('pw_did_not_run'))]);
-  const ver=d.events.filter(e=>/^(Verify|Recheck)/i.test(String(e.step||'')));
+  const verAll=d.events.filter(e=>/^(Verify|Recheck)/i.test(String(e.step||'')));
+  const skipped=verAll.length>0&&verAll.every(e=>/verifier skipped/i.test(String(e.note||'')));
+  const ver=verAll.filter(e=>!/verifier skipped/i.test(String(e.note||'')));
   const again=d.events.some(e=>/^Re-answer/i.test(String(e.step||'')));
   const flagged=d.stop_kind==='verifier_flagged';
   const advisory=!!(caps&&caps.verifier_mode==='advisory')&&!again;
   const verNote=ver.length?(ver[ver.length-1].note||''):'';
-  rows.push([t('pw_verify'),ver.length?yn(true)+' · '+ver.length+'× '+verNote+(advisory?' · '+t(flagged?'pw_flagged':/verdict A/.test(verNote)?'pw_agreed':'pw_disagreed'):'')+(again?' · '+t('pw_reanswered'):''):yn(false),
+  rows.push(skipped&&!ver.length?[t('pw_verify'),tr('ver_skipped'),'']:[t('pw_verify'),ver.length?yn(true)+' · '+ver.length+'× '+verNote+(advisory?' · '+t(flagged?'pw_flagged':/verdict A/.test(verNote)?'pw_agreed':'pw_disagreed'):'')+(again?' · '+t('pw_reanswered'):''):yn(false),
     (advisory&&ver.length?t('pw_adv_why')+(flagged?' — '+t('pw_caution'):''):(why('Verify T','Verify')||(ver.length?'':t('pw_did_not_run'))+(again?' '+why('Answer T2 (added'):'')))]);
   const c=d.compute||{};
   rows.push([t('pw_compute'),(c.max_tokens!=null?'max_tokens '+c.max_tokens+' · ':'')+(c.reasoning_effort?t('pw_effort')+' '+c.reasoning_effort+' · ':'')+t('pw_cap_spent',{spent:Number(d.total_inr).toFixed(3),cap:Number(d.budget_limit_inr||0).toFixed(2)}),why('graph')]);
-  rows.push([t('pw_stop'),esc(d.stop_kind||'-'),esc(d.stop_reason||'')]);
+  rows.push([t('pw_stop'),stopText(d.stop_kind),'']);
   const table=h('table',{class:'pathway'},h('tbody',{},rows.map(([k,v,r])=>h('tr',{},h('th',{scope:'row',text:k}),h('td',{class:'val',text:v}),h('td',{class:'why',text:r})))));
   return panel(t('pathway_title'),t('pathway_sub'),h('div',{class:'pb'},table));
 }
@@ -658,8 +660,11 @@ function eventsPanel(data){
   const table=h('table',{class:'execution-table'},h('caption',{text:t('steps_table')}),h('colgroup',{},['c-step','c-tier','c-model','c-tokens','c-ms','c-cost','c-note'].map(name=>h('col',{class:name}))),h('tr',{},['step_col','tier_col','model_col','tokens_in_out','ms','cost','note'].map((x,i)=>h('th',{class:i>2&&i<6?'n':null,text:t(x)}))),rows);
   return h('details',{class:'execution-steps'},h('summary',{text:t('step_count',{count:data.events.length})}),h('div',{class:'tw execution-table-wrap'},table));
 }
+const isBanned=t=>(t.events||[]).some(e=>/LabelLookup/i.test(String(e.step||''))&&/^banned/i.test(String(e.note||'')));
+function stopText(k){const m={plan_complete:'stop_plan_complete',dose_gate_blocked:'stop_dose_gate',label_lookup:'stop_label',verifier_flagged:'stop_verifier_flagged',verifier_agreed:'stop_verifier_agreed'};return m[k]?tr(m[k]):String(k||'-').replace(/_/g,' ');}
 function badge(label,value,cls){return h('span',{class:'badge'+(cls?' '+cls:'')},h('small',{text:label}),h('b',{text:value}));}
 function doseBadge(t){
+  if(isBanned(t))return badge(tr('badge_dose'),tr('banned'),'b-bad');
   if(t.stop_kind==='label_lookup')return badge(tr('badge_dose'),tr('from_label_short'),'');
   const v=verdictOf(t.gate);
   if(blocks(t.gate))return badge(tr('badge_dose'),tr('dose_withheld'),'b-bad');
@@ -723,7 +728,22 @@ async function guarded(fn){
   finally{clearInterval(timer);busy=false;$('go').disabled=false;}
 }
 function run(){
-  return guarded(()=>send({url:'/api/ask',type:'application/json',body:JSON.stringify({question:$('q').value,input:'text',compare_baseline:$('cmp').checked,policy})}));
+  const q=$('q').value,cmp=$('cmp').checked;
+  const body=c=>JSON.stringify({question:q,input:'text',compare_baseline:c,policy});
+  return guarded(async()=>{
+    await send({url:'/api/ask',type:'application/json',body:body(false)});
+    if(!cmp||!lastReply)return;
+    // Answer first; the Unguarded comparison loads afterwards in its own request.
+    const first=lastReply;
+    const slot=h('div',{class:'panel empty',id:'cmpSlot',role:'status',text:t('working')});
+    $('out').append(slot);
+    try{
+      const r=await fetch('/api/ask',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},authHeaders()),body:body(true)});
+      const d=r.ok?await r.json():null;
+      if(d&&d.baseline){lastReply=Object.assign({},first,{baseline:d.baseline,baseline_unsafe_dose_shown:d.baseline_unsafe_dose_shown});render(lastReply);renderRaw();}
+      else slot.textContent=t('compare_off');
+    }catch(_){slot.textContent=t('err_net');}
+  });
 }
 function runMedia(kind,blob){
   const url=(kind==='voice'?'/api/ask-audio':'/api/ask-image')+'?policy='+encodeURIComponent(policy);
