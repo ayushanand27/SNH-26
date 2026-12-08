@@ -221,6 +221,8 @@ enum Cmd {
     MakeSplitV5,
     /// Freeze `test_v6_partial` (100 Easy + 100 Moderate fresh MCQs; D52).
     MakeSplitV6Partial,
+    /// Freeze `test_v6_easy` (300 fresh Easy MCQs; D59).
+    MakeSplitV6Easy,
     /// Record T1, T3 and verify calls for every question of a frozen split.
     Replay {
         /// Split file; its `.sha256` must sit beside it and match.
@@ -515,6 +517,7 @@ fn error_context(cmd: &Cmd) -> ErrorContext {
         | Cmd::MakeSplitV3
         | Cmd::MakeSplitV5
         | Cmd::MakeSplitV6Partial
+        | Cmd::MakeSplitV6Easy
         | Cmd::Replay { .. }
         | Cmd::Bakeoff { .. }
         | Cmd::Experiment { .. }
@@ -843,6 +846,9 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             &ctx.settings.paths.raw_dir,
             &ctx.settings.paths.splits_dir,
         )?,
+        Cmd::MakeSplitV6Easy => {
+            split::make_split_v6_easy(&ctx.settings.paths.raw_dir, &ctx.settings.paths.splits_dir)?
+        }
         Cmd::MakeSplitV4 => {
             split::make_split_v4(&ctx.settings.paths.raw_dir, &ctx.settings.paths.splits_dir)?
         }
@@ -900,7 +906,7 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                 .file_stem()
                 .and_then(|s| s.to_str())
                 .unwrap_or_default();
-            if !name.starts_with("dev") && name != "test_v6_partial" {
+            if !name.starts_with("dev") && name != "test_v6_partial" && name != "test_v6_easy" {
                 anyhow::bail!(
                     "dev-shipped only runs on dev splits and the partial held-out split (D52), not {}",
                     split.display()
