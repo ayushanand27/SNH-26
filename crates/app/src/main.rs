@@ -306,6 +306,16 @@ enum Cmd {
         #[arg(long)]
         run: bool,
     },
+    /// Offline: route every labelled question with the estimator and the live
+    /// cutoffs, one JSON line each (`scripts/estimator_eval.py` scores it).
+    EstimatorEval {
+        /// Labelled questions (`id`, `question`, `hand_label`, `set`, `group`).
+        #[arg(long, default_value = "data/eval/estimator_labels.jsonl")]
+        labels: PathBuf,
+        /// Output, one line per question with the route chosen.
+        #[arg(long, default_value = "results/estimator_eval.jsonl")]
+        out: PathBuf,
+    },
     /// Offline scripted safety eval on the KCC-style cases: unsafe doses
     /// shown, INR and ms per query for shipped, calibrated and fixed T3.
     KccEval {
@@ -466,6 +476,7 @@ fn error_context(cmd: &Cmd) -> ErrorContext {
             ErrorContext::AskWithFile
         }
         Cmd::Prep { .. }
+        | Cmd::EstimatorEval { .. }
         | Cmd::MakeSplit { .. }
         | Cmd::MakeSplitV2 { .. }
         | Cmd::MakeSplitV3
@@ -830,6 +841,24 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                 );
             }
             devshipped::run_cli(&ctx, &split, &out, &baseline, budget_inr, run).await?;
+        }
+        Cmd::EstimatorEval { labels, out } => {
+            let raw = std::fs::read_to_string(&labels)?;
+            let mut text = String::new();
+            for line in raw.lines().filter(|l| !l.trim().is_empty()) {
+                let mut v: serde_json::Value = serde_json::from_str(line)?;
+                let q = v["question"].as_str().unwrap_or_default().to_string();
+                let e = kisanroute_core::estimator::estimate_with(&q, ctx.settings.estimator.cutoffs());
+                v["route"] = e.route.as_str().into();
+                v["score"] = e.score.into();
+                text.push_str(&serde_json::to_string(&v)?);
+                text.push('\n');
+            }
+            if let Some(dir) = out.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            std::fs::write(&out, text)?;
+            println!("wrote {}", out.display());
         }
         Cmd::KccEval { cases, out } => {
             // Scripted, offline and deterministic: no network, no call log,
@@ -1414,6 +1443,7 @@ fn needs_safety_tables(cmd: &Cmd) -> bool {
             | Cmd::Experiment { .. }
             | Cmd::DevCheck { .. }
             | Cmd::DevShipped { .. }
+            | Cmd::EstimatorEval { .. }
     )
 }
 
