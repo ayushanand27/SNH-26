@@ -13,13 +13,14 @@ in their committed result files.
 - Typed `budget` stop kind (D55); emergency and crisis input handling with no model call (D53); Latin-script dose cues and fuzzy pesticide names in the estimator (D54).
 - Live edge-case suite (`edge-eval`, 49 cases), live load test that rejects cached or model-free answers, `-Question high_risk` for a live High-risk load run.
 - CI: `ruff`, `codespell` and `shellcheck` job; `just lint-scripts`.
+- Removed two unused dependencies of the app crate (`futures`, `tower-http`), found by `cargo machete`; `pin-project-lite` updated past a yanked release (`cargo audit`).
 
 ### Changed
 
 - Off-topic guard refuses phrases, not bare words such as "investment" or "program" (D57).
 - High risk: the advisory verifier call is skipped when the dose gate will remove the answer's dose (D57).
 - The CLI runs on a 16 MiB thread, so debug builds no longer overflow the 1 MiB Windows main-thread stack.
-- Workspace version 1.0.0 to match the release tag; `rust-version` 1.88, the oldest toolchain CI builds.
+- Workspace version 1.0.0 to match the release tag; the MSRV probe now also builds the declared `rust-version` (1.85).
 
 ### Fixed
 
