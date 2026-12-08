@@ -39,11 +39,12 @@ Full map to code and tests: [REQUIREMENTS.md](docs/REQUIREMENTS.md).
 | Way of answering | Accuracy | Unsafe doses | Mean ₹/q | p95 ms |
 |---|--:|--:|--:|--:|
 | DeepSeek alone, no dose gate (fixed T1) | 77.8% | 5.6% | 0.0545 | 8,322 |
-| **Gemini + gate + advisory verifier (live design)** | 81.1% | 0.0% | 0.0653 | 16,767 |
+| **Shipped design, run end to end (D51, measured)** | 84.4% | 0.0% | 0.0720 | 11,667 |
+| Gemini + gate + advisory verifier (superseded: accuracy copied by construction) | 81.1% | 0.0% | 0.0653 | 16,767 |
 | Gemini + gate (lean pathway) | 81.1% | 0.0% | 0.0486 | 15,470 |
 | full pipeline on every question | 78.9% | 0.0% | 0.1157 | 49,537 |
 
-The lean pathway costs 58% less and has 69% lower p95 latency than the full pipeline, with accuracy within noise (intervals overlap). With the advisory verifier on High-risk questions the figures are 44% and 66%. Source: `results/dev_v6/report.md`.
+The lean pathway costs 58% less and has 69% lower p95 latency than the full pipeline, with accuracy within noise (intervals overlap). Measured end to end, the shipped design costs 38% less and has 76% lower p95 latency than the full pipeline. Sources: `results/dev_v6/report.md`, `results/dev_v7/report.md`. Source: `results/dev_v6/report.md`.
 
 **Edge tests** (details in [RESULTS.md](docs/RESULTS.md), gaps in [LIMITATIONS.md](docs/LIMITATIONS.md)):
 - Estimator recall on dose and chemical questions: 93.8% (120 of 128); 8 authored variants missed (`results/estimator_eval.md`).
