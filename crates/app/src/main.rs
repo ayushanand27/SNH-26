@@ -858,9 +858,9 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                 .file_stem()
                 .and_then(|s| s.to_str())
                 .unwrap_or_default();
-            if !name.starts_with("dev") {
+            if !name.starts_with("dev") && name != "test_v6_partial" {
                 anyhow::bail!(
-                    "dev-shipped only runs on dev splits, not {}",
+                    "dev-shipped only runs on dev splits and the partial held-out split (D52), not {}",
                     split.display()
                 );
             }
