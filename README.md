@@ -53,7 +53,7 @@ Full map to code and tests: [REQUIREMENTS.md](docs/REQUIREMENTS.md). Every numbe
 | Live edge cases (post-D57 build) | 49 of 49 passed, spend ₹1.32 | `results/edge_live3/` |
 | Photos | Right top-1 disease on 4 of 12; healthy leaves 0 of 2 | [MEDIA_EVAL.md](docs/MEDIA_EVAL.md) |
 
-Not shown: High-risk held-out accuracy, Moderate recall (0 of 14 hand-labelled Moderate questions routed Moderate), a valid live High-risk load test. Farmer input: 4 farmers, informal, Bihar only ([FARMER_NOTES.md](docs/FARMER_NOTES.md)).
+Not shown: High-risk held-out accuracy, Moderate recall (0 of 14 hand-labelled Moderate questions routed Moderate), a valid live High-risk load test. Farmer input: 3 farmers, informal, Bihar only ([FARMER_NOTES.md](docs/FARMER_NOTES.md)).
 
 ## Quick start
 

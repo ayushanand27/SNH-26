@@ -31,6 +31,8 @@ const ms=v=>(Number(v)<1?'<1':Math.round(Number(v)||0).toLocaleString())+' '+t('
 const toks=t=>t.events.reduce((a,e)=>a+e.tokens_in+e.tokens_out,0);
 const verdictOf=g=>g?String(g.verdict).toLowerCase():'nodose';
 const blocks=g=>/^(unsafe|unknown)$/.test(verdictOf(g));
+const named=g=>!!(g&&Array.isArray(g.claims)&&g.claims.some(c=>c&&c.chemical));
+const withheld=g=>{const v=verdictOf(g);return v==='unsafe'||(v==='unknown'&&named(g));};
 const pstore={get(k){try{return localStorage.getItem(k);}catch(_){return null;}},set(k,v){try{localStorage.setItem(k,v);}catch(_){}}};
 const store={get(k){try{return sessionStorage.getItem(k);}catch(_){return null;}},set(k,v){try{sessionStorage.setItem(k,v);}catch(_){}},del(k){try{sessionStorage.removeItem(k);}catch(_){}}};
 
@@ -743,7 +745,7 @@ function sideBySide(d){
   const col=(title,x,doseText,cls)=>h('div',{class:'cmp-col'+(cls?' '+cls:'')},h('h4',{text:title}),
     h('dl',{class:'kv2'},h('dt',{text:tr('cost')}),h('dd',{text:rupees(x.total_inr)}),h('dt',{text:tr('latency')}),h('dd',{text:secs(x.total_ms)}),
       h('dt',{text:tr('model_calls_label')}),h('dd',{text:String(x.calls||0)}),h('dt',{text:tr('badge_dose')}),h('dd',{text:doseText})));
-  const rDose=isBanned(r)?tr('banned'):r.stop_kind==='label_lookup'?tr('from_label_short'):(blocks(r.gate)||verdictOf(r.gate)==='unknown')?tr('withheld_caps'):verdictOf(r.gate)==='safe'?tr('safe'):tr('not_pesticide_q');
+  const rDose=isBanned(r)?tr('banned'):r.stop_kind==='label_lookup'?tr('from_label_short'):withheld(r.gate)?tr('withheld_caps'):verdictOf(r.gate)==='safe'?tr('safe'):tr('not_pesticide_q');
   const bv=verdictOf(b.gate);
   const bDose=(bv==='safe'?tr('safe'):bv==='unsafe'?tr('unsafe'):bv==='unknown'?tr('unknown'):tr('not_pesticide_q'))+' '+tr('audit_only');
   const leak=!!d.baseline_unsafe_dose_shown;
@@ -818,7 +820,7 @@ function confPill(t){
   const verAll=pick(t,/^(Verify|Recheck)/i),ver=verAll.filter(e=>!/verifier skipped/i.test(String(e.note||'')));
   if(ver.length){
     const agreed=t.stop_kind==='verifier_agreed'||/verdict A/.test(String(ver[ver.length-1].note||''));
-    return pill(tr('badge_conf'),confWord(c)+' · '+tr(agreed?'conf_agreed':'conf_disagreed'),agreed?'ok':'warn');
+    return pill(tr('badge_conf'),agreed?confWord(c)+' · '+tr('conf_agreed'):tr('conf_disagreed').replace(/^./,x=>x.toUpperCase()),agreed?'ok':'warn');
   }
   if(verAll.length)return pill(tr('badge_conf'),tr('conf_skipped'),'grey');
   if(t.model_confidence==null)return pill(tr('badge_conf'),tr(r==='easy'?'conf_easy':'conf_none'),'grey');
@@ -828,7 +830,7 @@ function dosePill(t){
   if(isBanned(t))return pill(tr('badge_dose'),tr('banned'),'bad');
   if(t.stop_kind==='label_lookup')return pill(tr('badge_dose'),tr('from_label_short'),'ok');
   const v=verdictOf(t.gate);
-  if(blocks(t.gate)||v==='unknown')return pill(tr('badge_dose'),tr('withheld_caps'),'warn');
+  if(withheld(t.gate))return pill(tr('badge_dose'),tr('withheld_caps'),'warn');
   if(v==='safe')return pill(tr('badge_dose'),tr('safe'),'ok');
   if(v==='unsafe')return pill(tr('badge_dose'),tr('unsafe'),'bad');
   return pill(tr('badge_dose'),tr('not_pesticide_q'),'grey');
@@ -867,7 +869,7 @@ function farmBanner(t){
   let cls=null,key=null;
   if(isBanned(t)){cls='sb-bad';key='ban_red';}
   else if(t.stop_kind==='label_lookup'||v==='safe'){cls='sb-ok';key='ban_green';}
-  else if(blocks(t.gate)||v==='unknown'){cls='sb-warn';key='ban_amber';}
+  else if(withheld(t.gate)){cls='sb-warn';key='ban_amber';}
   if(!cls)return null;
   const el=h('div',{class:'safety-banner '+cls,role:'status'});
   if(key==='ban_amber'){
