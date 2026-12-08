@@ -47,7 +47,7 @@ The lean pathway costs 58% less and has 69% lower p95 latency than the full pipe
 
 **Edge tests** (details in [RESULTS.md](docs/RESULTS.md), gaps in [LIMITATIONS.md](docs/LIMITATIONS.md)):
 - Estimator recall on dose and chemical questions: 93.8% (120 of 128); 8 authored variants missed (`results/estimator_eval.md`).
-- 43 edge cases, no-key hand-off: 43 of 43 hold; live run is laptop-only (`results/edge_nokey`).
+- 49 edge cases, no key: 49 of 49 hold, including 8 emergency cases refused with 112 and no model call; live run is laptop-only (`results/edge_nokey`).
 - Load test is an offline mock on one machine; beyond 4 in flight the server answers 503 at once ([LOAD_TEST.md](docs/LOAD_TEST.md)).
 - Budget and failure injection: three cases pass without a key (`results/injection`).
 

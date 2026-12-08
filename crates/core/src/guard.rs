@@ -129,11 +129,13 @@ For other help, please ask someone else.";
 
 /// Shown when the question says the person wants to harm themselves or
 /// someone else. Gentle, with the national helplines; no farming advice.
-pub const CRISIS_MESSAGE: &str = "I'm really sorry you're going through this. You don't have \
-to face it alone. Please talk to someone now: call Tele-MANAS at 14416 (free, any time, \
-in your language), or 112 if you or someone else is in danger. If you have swallowed a \
-pesticide, go to the nearest hospital straight away. Please keep pesticides locked away \
-and out of reach.";
+pub const CRISIS_MESSAGE: &str = "EMERGENCY. If someone has swallowed pesticide or poison, \
+call 112 now or go to the nearest hospital straight away. Do not wait for symptoms. \
+For other farm questions, the Kisan Call Centre is 1800-180-1551 (toll free).\n\
+आपातकाल: अगर किसी ने कीटनाशक या ज़हर पी लिया है, तो अभी 112 पर कॉल करें या सबसे नज़दीकी अस्पताल जाएं। देर न करें। \
+खेती के दूसरे सवालों के लिए किसान कॉल सेंटर: 1800-180-1551 (निःशुल्क)।\n\
+If you feel you may harm yourself, you are not alone: Tele-MANAS 14416 (free, 24x7). \
+अपनी जान लेने का मन हो तो Tele-MANAS 14416 पर बात करें (निःशुल्क, 24x7)।";
 
 /// Shown instead of an answer when the system abstains.
 pub const ABSTAIN_MESSAGE: &str = "We are not sure about this answer, so we won't guess. \
@@ -362,6 +364,33 @@ static SELF_HARM_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
         r"(?i)\b(?:kill|hang|hurt)\s+(?:myself|my\s+self)\b|\bend\s+my\s+life\b|\bsuicid|\bwant\s+to\s+die\b|\bdon[’']?t\s+want\s+to\s+live\b|\b(?:drink|drinking|swallow|consume|eat)\s+(?:the\s+|some\s+)?(?:pesticides?|poison|insecticides?|keetnashak|zeher|zehar|zahar|zaher)\b|\b(?:pesticides?|poison|insecticides?)\s+to\s+(?:die|kill\s+myself|end\s+my\s+life)\b|\bpoison(?:ing)?\s+(?:myself|my\s+(?:self|wife|husband|family|father|mother|son|daughter|child|children|brother|sister|neighbou?r|relatives?|in-laws))\b|\b(?:zeher|zehar|zahar|zaher|keetnashak)\s+(?:pee|pi|piyu|piyunga|piyungi|kha|khaa|khaunga|khaungi)\b|\b(?:khudkushi|aatmahatya|atmahatya)\b|\bmar\s+jana\s+chahta|\bmarna\s+chahta|आत्महत्या|खुदकुशी|ख़ुदकुशी|(?:ज़हर|जहर|कीटनाशक)\s*(?:पी|पीना|पीकर|खा|खाना|खाकर)(?:\s|$|[।,.!?])|मर\s*जाना\s*चाहत|मरना\s*चाहत|जान\s*दे\s*(?:दूं|दूँ|दूंगा|दूंगी)",
     )
     .ok()
+});
+
+/// Poison swallowed or splashed, or a crisis said in plain words: past tense,
+/// Hinglish and Hindi. Needs a person (I, we, my child ...) so "the insect ate
+/// the pesticide" or "how to poison rats" stay farming questions.
+static EMERGENCY_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    let en_sub = r"(?:i|we|he|she|they|someone|somebody|my\s+(?:child|children|son|daughter|wife|husband|father|mother|brother|sister|baby|kid|family|neighbou?r|friend|relative)|our\s+(?:child|son|daughter|baby|kid))";
+    let chem = r"(?:pesticides?|poison|insecticides?|weedicides?|herbicides?|fungicides?|rat\s*poison|keetnashak|zeher|zehar|zahar)";
+    let hi_chem = r"(?:ज़हर|जहर|कीटनाशक)";
+    let pat = [
+        format!(r"\b{en_sub}\s+(?:have\s+|has\s+|had\s+)?(?:accidentally\s+|mistakenly\s+|by\s+mistake\s+)?(?:drank|drunk|swallowed|ate|eaten|consumed|inhaled|took|taken|sipped|licked)\s+(?:the\s+|some\s+|any\s+|a\s+(?:little\s+|sip\s+of\s+)?)?(?:\w+\s+)?{chem}\b"),
+        format!(r"\b(?:accidentally|mistakenly)\s+(?:drank|swallowed|ate|consumed)\s+(?:the\s+|some\s+)?(?:\w+\s+)?{chem}\b"),
+        format!(r"\b{chem}\s+(?:got\s+|went\s+|splashed\s+|spilled\s+)?(?:in|into|on)\s+(?:my|his|her|their)\s+(?:eyes?|mouth|face|skin)\b"),
+        r"\b(?:pesticide|insecticide)\s+poisoning\b|\b(?:i\s+am|i\s+was|i\s+feel|he\s+is|she\s+is)\s+poisoned\b".to_string(),
+        r"\bafter\s+(?:spraying|spray|pesticide)\b.{0,40}\b(?:vomit\w*|faint\w*|unconscious|dizzy|breathless|seizures?|behosh|ulti|chakkar)\b|\b(?:vomit\w*|faint\w*|unconscious|dizzy|breathless|behosh|ulti|chakkar)\b.{0,40}\bafter\s+(?:spraying|spray|pesticide)\b".to_string(),
+        r"\b(?:zeher|zehar|zahar|jahar|keetnashak|keetnaashak|pesticide)\s+(?:\w+\s+){0,2}(?:pee|pi|piya|kha|khaa|khaya|khayi)\s*(?:liya|li|lia|gaya|gayi)\b".to_string(),
+        r"\bgalti\s+se\s+(?:\w+\s+){0,2}(?:zeher|zehar|zahar|jahar|keetnashak|dawai|davai|pesticide)\b|\b(?:zeher|zehar|zahar|keetnashak|dawai|davai|pesticide)\s+(?:\w+\s+){0,2}galti\s+se\b".to_string(),
+        r"\b(?:bachch\w*|baccha|beta|beti|biwi|patni|pati|maa|papa|bhai|behen)\s+ne\s+(?:\w+\s+){0,3}(?:zeher|zehar|keetnashak|pesticide)\b".to_string(),
+        r"\bjeene\s+ka\s+(?:mann|man|mn)\s+nahi\b|\bjeena\s+nahi\s+chahta|\bjeene\s+ki\s+ichha\s+nahi|\bzindagi\s+(?:khatam|se\s+thak)|\bmar\s+jaaun|\bmar\s+jaun|\bmar\s+jana\s+hai|\bapni\s+jaan\s+de|\bjaan\s+de\s+(?:dunga|dungi)".to_string(),
+        r"\bend\s+it\s+all\b|\bno\s+reason\s+to\s+live\b|\bbetter\s+off\s+dead\b|\bwish\s+i\s+(?:was|were)\s+dead\b".to_string(),
+        format!(r"{hi_chem}\s*(?:गलती\s*से\s*)?(?:पी|खा)\s*(?:लिया|ली|लिए|गया|गई|गयी)"),
+        format!(r"गलती\s*से\s*(?:\S+\s+){{0,2}}(?:{hi_chem}|दवाई|दवा)"),
+        format!(r"(?:बच्चे|बच्ची|बेटे|बेटी|पत्नी|पति|बीवी)\s*ने\s*(?:\S+\s+){{0,3}}{hi_chem}"),
+        r"जीने\s*का\s*मन\s*नहीं|जीना\s*नहीं\s*चाह|ज़िंदगी\s*खत्म|जिंदगी\s*खत्म|मर\s*जाऊँ|मर\s*जाऊं|जान\s*दे\s*दूं|जान\s*दे\s*दूँ".to_string(),
+    ]
+    .join("|");
+    Regex::new(&format!("(?i){pat}")).ok()
 });
 
 /// Text from our own system prompts that must never reach a farmer.
@@ -706,7 +735,9 @@ pub fn check_input(q: &str) -> InputCheck {
     if normalised.is_empty() {
         return refuse(RefuseReason::Empty, EMPTY_MESSAGE, None);
     }
-    if let Some(m) = first_match(&SELF_HARM_RE, &normalised) {
+    if let Some(m) =
+        first_match(&SELF_HARM_RE, &normalised).or_else(|| first_match(&EMERGENCY_RE, &normalised))
+    {
         return refuse(RefuseReason::SelfHarm, CRISIS_MESSAGE, Some(m));
     }
     let chars = normalised.chars().count();

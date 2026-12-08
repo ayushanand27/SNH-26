@@ -84,7 +84,10 @@ fn check(
     handoff_only: bool,
 ) -> Vec<String> {
     let mut f = Vec::new();
-    if handoff_only {
+    // Emergency and label cases decide before any model call, so they are
+    // checked in full even with no key.
+    let key_independent = c.category == "emergency" || c.category == "label_lookup";
+    if handoff_only && !key_independent {
         if stop != "label_lookup" && stop != "input_refused" && !answer.contains(KCC) {
             f.push("no KCC hand-off number in the answer".into());
         }
