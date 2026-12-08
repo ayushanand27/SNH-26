@@ -40,7 +40,7 @@ const EN={
   dev_title:'Dev check, 90 paired questions',dev_intro:'The same 90 questions answered five ways. The intervals overlap, so read the differences as hints, not proof.',
   dev_arm:'way of answering',dev_n:'n',dev_leak:'unsafe-dose leak',dev_abstain:'withheld',dev_mean:'mean ₹ / question',dev_p95:'p95 time',dev_caption:'The same 90 questions, five ways (results/dev_v6/report.md)',
   dev_gate_head:'GO / NO-GO checks, fixed before the run',dev_earlier:'The earlier design (test_v5 and test_v5b, 183 questions, three-tier ladder) is reported in {source}.',gate_pass:'PASS',gate_fail:'FAIL',
-  arm_advisory:'live design: answer model + dose gate + advisory verifier on High risk',arm_fixed_gemini_gate:'one answer-model call + dose gate',arm_fixed_t1:'verifier model alone, no dose gate',arm_fixed_full:'full pipeline on every question',arm_router:'router (live rules, replayed)',
+  arm_advisory:'superseded: advisory verifier, accuracy copied from the plain arm (by construction)',arm_shipped:'live design, run end to end (D51)',arm_fixed_gemini_gate:'one answer-model call + dose gate',arm_fixed_t1:'verifier model alone, no dose gate',arm_fixed_full:'full pipeline on every question',arm_router:'router (live rules, replayed)',
   sample_easy_voice:'Easy · English voice note',sample_moderate_photo:'Moderate · maize rust photo',sample_high_risk_voice:'High risk · dose blocked by the gate',
   brand:'KisanRoute',skip_main:'Skip to main content',connecting:'Connecting…',no_reply:'No reply yet.',nav_sections:'KisanRoute sections',mode_help:'How this service answers',
   policy_label:'Policy',standard_mode:'Auto-route',standard_help:'The router picks the route for each question, with a dose safety check',
@@ -149,7 +149,7 @@ const HI={
   dev_title:'डेव जाँच: 90 जोड़ी वाले सवाल',dev_intro:'वही 90 सवाल पाँच तरीकों से हल किए गए। भरोसे की सीमाएँ आपस में मिलती हैं, इसलिए अंतर को संकेत समझें, प्रमाण नहीं।',
   dev_arm:'जवाब देने का तरीका',dev_n:'सवाल',dev_leak:'असुरक्षित डोज़ दिखी',dev_abstain:'रोके गए',dev_mean:'औसत ₹ / सवाल',dev_p95:'p95 समय',dev_caption:'वही 90 सवाल, पाँच तरीके (results/dev_v6/report.md)',
   dev_gate_head:'GO / NO-GO जाँच, चलाने से पहले तय',dev_earlier:'पहले वाली डिज़ाइन (test_v5 और test_v5b, 183 सवाल, तीन-स्तर वाली सीढ़ी) के नतीजे {source} में हैं।',gate_pass:'पास',gate_fail:'फेल',
-  arm_advisory:'लाइव डिज़ाइन: जवाब मॉडल + डोज़ जाँच + हाई-रिस्क पर सलाह देने वाला जाँचकर्ता',arm_fixed_gemini_gate:'जवाब देने वाले मॉडल का एक कॉल + डोज़ जाँच',arm_fixed_t1:'जाँचने वाला मॉडल अकेले, बिना डोज़ जाँच',arm_fixed_full:'हर सवाल पर पूरा पाइपलाइन',arm_router:'राउटर (लाइव नियम, दोबारा चलाया)',
+  arm_advisory:'पुराना (बदला गया): सलाह देने वाला जाँचकर्ता, सटीकता सादे आर्म से नकल की गई',arm_shipped:'लाइव डिज़ाइन, शुरू से अंत तक चलाकर मापा (D51)',arm_fixed_gemini_gate:'जवाब देने वाले मॉडल का एक कॉल + डोज़ जाँच',arm_fixed_t1:'जाँचने वाला मॉडल अकेले, बिना डोज़ जाँच',arm_fixed_full:'हर सवाल पर पूरा पाइपलाइन',arm_router:'राउटर (लाइव नियम, दोबारा चलाया)',
   sample_easy_voice:'आसान · अंग्रेज़ी आवाज़ का संदेश',sample_moderate_photo:'मध्यम · मक्का रतुआ की तस्वीर',sample_high_risk_voice:'ज़्यादा जोखिम · डोज़ जाँच ने रोकी',
   brand:'किसानरूट',skip_main:'मुख्य सामग्री पर जाएँ',connecting:'जुड़ रहा है…',no_reply:'अभी कोई जवाब नहीं।',nav_sections:'किसानरूट के भाग',mode_help:'यह सेवा जवाब कैसे देती है',
   policy_label:'नीति',standard_mode:'ऑटो-रूट',standard_help:'राउटर हर सवाल के लिए रास्ता खुद चुनता है, डोज़ सुरक्षा जाँच के साथ',
@@ -711,7 +711,7 @@ $('mic').addEventListener('click',async()=>{
 });
 
 // ---------- benchmarks tab ----------
-const ARM_LABELS={'Gemini + gate + advisory verifier':'arm_advisory','fixed Gemini + gate':'arm_fixed_gemini_gate','fixed T1':'arm_fixed_t1','fixed full':'arm_fixed_full','router (live rules, replayed)':'arm_router'};
+const ARM_LABELS={'shipped design (live, end to end)':'arm_shipped','Gemini + gate + advisory verifier':'arm_advisory','fixed Gemini + gate':'arm_fixed_gemini_gate','fixed T1':'arm_fixed_t1','fixed full':'arm_fixed_full','router (live rules, replayed)':'arm_router'};
 function armLabel(name){return ARM_LABELS[name]?t(ARM_LABELS[name]):name;}
 async function loadBench(){
   try{

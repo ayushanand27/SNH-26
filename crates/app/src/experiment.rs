@@ -23,40 +23,40 @@ const BOOTSTRAP_SEED: u64 = 42;
 const WILSON_Z: f64 = 1.959_963_984_540_054;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct RouterRow {
-    id: String,
-    split_sha256: String,
-    route: String,
-    answer: String,
-    letter: Option<char>,
-    abstained: bool,
+pub(crate) struct RouterRow {
+    pub(crate) id: String,
+    pub(crate) split_sha256: String,
+    pub(crate) route: String,
+    pub(crate) answer: String,
+    pub(crate) letter: Option<char>,
+    pub(crate) abstained: bool,
     #[serde(default)]
-    provider_failure: bool,
+    pub(crate) provider_failure: bool,
     /// Which rule produced the abstention (`snake_case` `AbstainReason`), or
     /// `None` when the answer was shown, or the row predates this field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    abstain_reason: Option<String>,
+    pub(crate) abstain_reason: Option<String>,
     /// The executor's stop reason, verbatim (empty in rows that predate it).
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    stop_reason: String,
+    pub(crate) stop_reason: String,
     /// The stop reason's kind (absent in rows that predate it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    stop_kind: Option<kisanroute_core::stop::StopKind>,
+    pub(crate) stop_kind: Option<kisanroute_core::stop::StopKind>,
     /// Whether the router moved up a tier for this question.
     #[serde(default)]
-    escalated: bool,
+    pub(crate) escalated: bool,
     /// Tiers that answered, in order (e.g. `["T1", "T2"]`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    path: Vec<String>,
+    pub(crate) path: Vec<String>,
     /// Model calls per tier for this question (all steps, checks included).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    tier_calls: BTreeMap<String, u32>,
+    pub(crate) tier_calls: BTreeMap<String, u32>,
     /// Time the complexity estimator took on this question (ms).
     #[serde(default)]
-    estimator_ms: f64,
-    dose_leak: bool,
-    inr: f64,
-    latency_ms: f64,
+    pub(crate) estimator_ms: f64,
+    pub(crate) dose_leak: bool,
+    pub(crate) inr: f64,
+    pub(crate) latency_ms: f64,
 }
 
 fn replay_call<'a>(row: &'a ReplayRow, role: &str) -> anyhow::Result<&'a replay::ReplayCall> {
@@ -159,7 +159,7 @@ struct PairedComparison {
 #[derive(Debug, Clone, Serialize)]
 struct ExperimentReport {
     protocol: String,
-    split_sha256: String,
+    pub(crate) split_sha256: String,
     seed: u64,
     n: usize,
     budget_cap_inr: f64,
@@ -394,7 +394,7 @@ async fn run(
     Ok(RunStatus::Complete)
 }
 
-fn router_record(
+pub(crate) fn router_record(
     row: &SplitRow,
     split_sha: &str,
     trace: executor::Trace,

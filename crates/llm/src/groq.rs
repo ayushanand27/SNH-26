@@ -31,6 +31,21 @@ pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Reasoning models at high effort can take tens of seconds.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// Environment variable that overrides the per-request timeout, in seconds
+/// (the `dev-shipped` run sets 30, decision D5). Unset or invalid: the defaults.
+pub const TIMEOUT_ENV: &str = "KISANROUTE_REQUEST_TIMEOUT_SECS";
+
+/// The request timeout in force: [`TIMEOUT_ENV`] if set to a positive whole
+/// number of seconds, else `default`.
+#[must_use]
+pub fn request_timeout(default: Duration) -> Duration {
+    std::env::var(TIMEOUT_ENV)
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .filter(|s| *s > 0)
+        .map_or(default, Duration::from_secs)
+}
+
 /// Error bodies are cut to this many bytes so one bad reply can't flood logs.
 pub(crate) const MAX_ERROR_BODY: usize = 2_000;
 
@@ -71,7 +86,7 @@ impl GroqClient {
         }
         let http = reqwest::Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)
-            .timeout(REQUEST_TIMEOUT)
+            .timeout(request_timeout(REQUEST_TIMEOUT))
             .user_agent(concat!("kisanroute/", env!("CARGO_PKG_VERSION")))
             .build()
             .map_err(|e| LlmError::InvalidConfig(format!("could not build HTTP client: {e}")))?;

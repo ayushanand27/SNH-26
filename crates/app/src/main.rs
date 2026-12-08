@@ -32,6 +32,7 @@ mod calibrated;
 mod capabilities;
 mod demo;
 mod devcheck;
+mod devshipped;
 mod executor;
 mod experiment;
 mod freeform;
@@ -283,6 +284,25 @@ enum Cmd {
         #[arg(long, default_value_t = 10.0)]
         budget_inr: f64,
         /// Make the missing calls (without it: plan and report only).
+        #[arg(long)]
+        run: bool,
+    },
+    /// Dev-only end-to-end run of the shipped design (D51): the real executor
+    /// with the live config on every dev row, journalled and resumable.
+    DevShipped {
+        /// Dev split (never a test split).
+        #[arg(long, default_value = "data/splits/dev_sweep.jsonl")]
+        split: PathBuf,
+        /// Output folder for `journal.jsonl` and `report.md`.
+        #[arg(long, default_value = "results/dev_v7")]
+        out: PathBuf,
+        /// Frozen dev_v6 journal (the fixed Gemini + gate baseline's calls).
+        #[arg(long, default_value = "results/dev_v6/journal.jsonl")]
+        baseline: PathBuf,
+        /// Hard cap on real spend, in INR; no question starts if it could pass it.
+        #[arg(long, default_value_t = 15.0)]
+        budget_inr: f64,
+        /// Make the missing calls (without it: report from the journal only).
         #[arg(long)]
         run: bool,
     },
@@ -791,6 +811,25 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                 anyhow::bail!("dev-check only runs on dev splits, not {}", split.display());
             }
             devcheck::run_cli(&mut ctx, &split, &stored, &out, budget_inr, run).await?;
+        }
+        Cmd::DevShipped {
+            split,
+            out,
+            baseline,
+            budget_inr,
+            run,
+        } => {
+            let name = split
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default();
+            if !name.starts_with("dev") {
+                anyhow::bail!(
+                    "dev-shipped only runs on dev splits, not {}",
+                    split.display()
+                );
+            }
+            devshipped::run_cli(&ctx, &split, &out, &baseline, budget_inr, run).await?;
         }
         Cmd::KccEval { cases, out } => {
             // Scripted, offline and deterministic: no network, no call log,
@@ -1374,6 +1413,7 @@ fn needs_safety_tables(cmd: &Cmd) -> bool {
             | Cmd::KccAudit { .. }
             | Cmd::Experiment { .. }
             | Cmd::DevCheck { .. }
+            | Cmd::DevShipped { .. }
     )
 }
 

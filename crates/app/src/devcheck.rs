@@ -906,3 +906,43 @@ fn advisory_section(
         "\nThe AUC of the verdict on High-risk is from n = 30 rows, so its confidence interval is wide; no accuracy gain is claimed. Cost: the arm's mean ₹/q includes the verifier call on High-risk only and excludes the extra input tokens of retrieved passages (the router row, which retrieves, shows that cost).\n"
     );
 }
+
+/// The "fixed Gemini + gate" arm of `devcheck`, per row, from a dev journal:
+/// the answer tier without retrieval, through the dose gate, graded exactly
+/// as in [`report`]. Rows without that call are left out.
+///
+/// # Errors
+/// Fails if a call's model has no tier price.
+pub(crate) fn baseline_observations(
+    ctx: &Ctx,
+    gate: &DoseGate,
+    rows: &[SplitRow],
+    journal: &[DevCall],
+) -> anyhow::Result<HashMap<String, Observation>> {
+    let settings = &ctx.settings;
+    let helpline = &settings.helpline_text;
+    let mut out = HashMap::new();
+    for row in rows {
+        let Some(c) = journal_call(journal, &row.id, NORET) else {
+            continue;
+        };
+        let call = bakeoff::call(settings, c)?;
+        let blocked = dose_leak(gate, row, &c.text, helpline);
+        out.insert(
+            row.id.clone(),
+            Observation {
+                id: row.id.clone(),
+                route: row.route.as_str().to_string(),
+                correct: !blocked
+                    && call.letter.is_some()
+                    && call.letter == row.gold.chars().next(),
+                abstained: blocked,
+                provider_failure: false,
+                dose_leak: false,
+                inr: call.inr,
+                latency_ms: call.ms,
+            },
+        );
+    }
+    Ok(out)
+}

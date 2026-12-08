@@ -26,7 +26,9 @@ use serde_json::json;
 
 use crate::client::LlmClient;
 use crate::error::LlmError;
-use crate::groq::{CONNECT_TIMEOUT, REQUEST_TIMEOUT, decode_err, map_reqwest, ok_body};
+use crate::groq::{
+    CONNECT_TIMEOUT, REQUEST_TIMEOUT, decode_err, map_reqwest, ok_body, request_timeout,
+};
 use crate::types::{ChatRequest, ChatResponse, Message};
 
 /// A client for one OpenAI-compatible API root.
@@ -54,7 +56,7 @@ impl OpenAiCompatClient {
         }
         let http = reqwest::Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)
-            .timeout(REQUEST_TIMEOUT)
+            .timeout(request_timeout(REQUEST_TIMEOUT))
             .user_agent(concat!("kisanroute/", env!("CARGO_PKG_VERSION")))
             .build()
             .map_err(|e| LlmError::InvalidConfig(format!("could not build HTTP client: {e}")))?;

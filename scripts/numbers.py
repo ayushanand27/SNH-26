@@ -80,6 +80,43 @@ DERIVED = [
 ]
 
 
+V7 = "results/dev_v7/report.md"
+V7_ROW = "| shipped design (live, end to end) |"
+
+
+def v7_row():
+    """The measured end-to-end row (D51), or None before `dev-shipped` has been run."""
+    p = ROOT / V7
+    if not p.exists():
+        return None
+    for line in p.read_text(encoding="utf-8").splitlines():
+        if line.startswith(V7_ROW):
+            c = [x.strip() for x in line.strip().strip("|").split("|")]
+            return line, c
+    return None
+
+
+def v7_extend():
+    """Add rows for the numbers the documents quote from the v7 report."""
+    r = v7_row()
+    if not r:
+        return
+    line, c = r
+    needle = line[: line.index(c[2]) + len(c[2])]
+    acc = c[2].split(" ")[0]
+    SRC.append((acc, "shipped design, end to end (dev, n = 90): accuracy", V7, needle))
+    SRC.append((c[4].split(" ")[0], "shipped design, end to end: abstain / hand-off rate", V7, V7_ROW + " " + c[1] + " | " + c[2] + " | " + c[3] + " | " + c[4]))
+    mean, p95ms = float(c[5]), int(float(c[8]))
+    SRC.append(("₹%.4f" % mean, "shipped design, end to end: mean INR per question", V7, V7_ROW + " " + c[1] + " | " + c[2] + " | " + c[3] + " | " + c[4] + " | " + c[5]))
+    FRACS["₹%.4f" % mean] = mean
+    FRACS["{:,}".format(p95ms)] = p95ms
+    for pct, claim, a, b in [
+        (round(100 * (1 - mean / 0.1157)), "shipped design (measured) cost saving vs full pipeline: 1 − %.4f / 0.1157" % mean, "₹%.4f" % mean, "₹0.1157"),
+        (round(100 * (1 - p95ms / 49537)), "shipped design (measured) p95 latency saving vs full pipeline: 1 − {:,} / 49,537".format(p95ms), "{:,}".format(p95ms), "49,537"),
+    ]:
+        DERIVED.append((f"{pct}%", claim, (a, b)))
+
+
 def find(path, needle):
     p = ROOT / path
     for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
@@ -89,6 +126,7 @@ def find(path, needle):
 
 
 def build():
+    v7_extend()
     rows, errors = [], []
     for tok, claim, path, needle in SRC:
         n = find(path, needle)

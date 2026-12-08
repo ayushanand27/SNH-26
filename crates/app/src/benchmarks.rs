@@ -21,6 +21,8 @@ use crate::executor::Ctx;
 
 /// The committed dev-check report (design D48, 90 paired rows).
 const DEV_REPORT: &str = include_str!("../../../results/dev_v6/report.md");
+/// The end-to-end run of the shipped design (D51); header only until it is run.
+const DEV_V7_REPORT: &str = include_str!("../../../results/dev_v7/report.md");
 /// Repository path of [`DEV_REPORT`], shown as the table's source.
 const DEV_SOURCE: &str = "results/dev_v6/report.md";
 /// Where the earlier design's numbers are, shown as one line under the table.
@@ -240,7 +242,20 @@ pub fn parse(md: &str) -> Benchmarks {
 
 /// `GET /api/benchmarks`.
 pub async fn benchmarks() -> Json<Benchmarks> {
-    Json(parse(DEV_REPORT))
+    Json(with_shipped(parse(DEV_REPORT), DEV_V7_REPORT))
+}
+
+/// Add the measured end-to-end row (`shipped design ...`) from the v7 report,
+/// when that report has one. The v6 advisory row stays, labelled superseded.
+fn with_shipped(mut b: Benchmarks, v7: &str) -> Benchmarks {
+    if let Some(a) = v7
+        .lines()
+        .filter_map(arm_row)
+        .find(|a| a.name.starts_with("shipped design"))
+    {
+        b.arms.push(a);
+    }
+    b
 }
 
 /// One dose-table row as the page shows it.
@@ -352,6 +367,21 @@ mod tests {
         let a = arm(&b, "Gemini + gate + advisory verifier");
         assert!((a.accuracy - g.accuracy).abs() < 1e-9);
         assert!((a.mean_inr - 0.0653).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_v7_row_is_added_only_when_the_report_has_one() {
+        let b = parse(DEV_REPORT);
+        let n = b.arms.len();
+        assert_eq!(
+            with_shipped(b.clone(), DEV_V7_REPORT).arms.len(),
+            n + usize::from(DEV_V7_REPORT.contains("| shipped design"))
+        );
+        let row = "| shipped design (live, end to end) | 90 | 80.0% (70.8–87.0) | 0.0% (0.0–4.1) | 5.6% (2.4–12.4) | 0.0700 | 0.1500 | 4000 | 16000 |";
+        let with = with_shipped(b, row);
+        let a = with.arms.last().unwrap();
+        assert_eq!(a.name, "shipped design (live, end to end)");
+        assert!((a.accuracy - 80.0).abs() < 1e-9 && (a.mean_inr - 0.07).abs() < 1e-9);
     }
 
     #[test]

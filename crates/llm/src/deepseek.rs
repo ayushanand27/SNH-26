@@ -86,7 +86,7 @@ impl DeepSeekClient {
         }
         let http = reqwest::Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)
-            .timeout(DEEPSEEK_REQUEST_TIMEOUT)
+            .timeout(crate::groq::request_timeout(DEEPSEEK_REQUEST_TIMEOUT))
             .user_agent(concat!("kisanroute/", env!("CARGO_PKG_VERSION")))
             .build()
             .map_err(|e| LlmError::InvalidConfig(format!("could not build HTTP client: {e}")))?;
