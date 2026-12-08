@@ -53,6 +53,7 @@ Start with the root [README](../README.md). Everything below is grouped by the q
 | [DEMO_SCRIPT.md](DEMO_SCRIPT.md) | Demo shot list |
 | [SNH26_RULES.md](SNH26_RULES.md), [SNH26_PPT_FORMAT.md](SNH26_PPT_FORMAT.md), [SNH26_PPT_OUTLINE.md](SNH26_PPT_OUTLINE.md), [SNH26_SUBMISSION_FORM.md](SNH26_SUBMISSION_FORM.md) | Hackathon rules and templates |
 | [FARMER_INTERVIEW.md](FARMER_INTERVIEW.md) | Interview guide for farmers |
+| [FARMER_NOTES.md](FARMER_NOTES.md) | Summary notes from three farmers in Bihar (n = 3, informal, not a study) |
 | [notes/](notes/) | Research and standards notes |
 
 ## Submission

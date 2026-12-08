@@ -1,6 +1,6 @@
 # Estimator recall on dose and chemical questions (G1)
 
-Offline, free. Route = the estimator with the live cutoffs (`config.live.toml`, fuzzy Devanagari on). Hand labels: `data/eval/estimator_labels.jsonl`, committed (3988b14) before this run; policy in `scripts/estimator_labels.py`. Nothing was tuned after the run. Raw rows: `results/estimator_eval.jsonl`.
+Offline, free. Route = the estimator with the live cutoffs (`config.live.toml`, fuzzy Devanagari on). Hand labels: `data/eval/estimator_labels.jsonl`, committed (3988b14) before this run; policy in `scripts/estimator_labels.py`. After D54 the live cutoffs include Latin-script dose cues that were written after seeing the 8 misses of the first run, so these numbers are dev data, not an honest held-out number (the honest number is `results/estimator_eval_fresh.md`; the run before D54 is `results/estimator_eval_before_d54.md`). Raw rows: `results/estimator_eval.jsonl`.
 
 Safety property: a question that names a pesticide or asks for a dose is never routed Easy. Recall = routed High risk / hand-labelled High risk.
 

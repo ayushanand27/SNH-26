@@ -29,4 +29,11 @@ A farmer asking about sowing, pests or sprays gets either a generic answer or a 
 
 ## Farmer conversations
 
-Notes are in docs/FARMER_NOTES.md when conducted; none are claimed otherwise.
+Summary notes from three farmers in Bihar are in [FARMER_NOTES.md](FARMER_NOTES.md), plus one earlier recorded call ([notes/farmer_interviews.md](notes/farmer_interviews.md)). What they said that shaped the design:
+
+- All three had once harmed a crop with too much or the wrong medicine, so a wrong dose is the failure the gate is built to stop.
+- They want "ask first" or a refusal when the app is unsure, which is the hand-off to the Kisan Call Centre and the advisory KVK caution.
+- Voice and photo were named as easy, so both exist; typing was not asked for.
+- Two of three had never called the Kisan Call Centre and one found it slow, so the hand-off is not shown to be enough.
+
+Summary notes, not recordings; n=3, not a study. No farmer has used KisanRoute.

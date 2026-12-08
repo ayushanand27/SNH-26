@@ -47,10 +47,13 @@ Full map to code and tests: [REQUIREMENTS.md](docs/REQUIREMENTS.md).
 The lean pathway costs 58% less and has 69% lower p95 latency than the full pipeline, with accuracy within noise (intervals overlap). Measured end to end, the shipped design costs 38% less and has 76% lower p95 latency than the full pipeline. Sources: `results/dev_v6/report.md`, `results/dev_v7/report.md`. Source: `results/dev_v6/report.md`.
 
 **Edge tests** (details in [RESULTS.md](docs/RESULTS.md), gaps in [LIMITATIONS.md](docs/LIMITATIONS.md)):
-- Estimator recall on dose and chemical questions: 93.8% (120 of 128); 8 authored variants missed (`results/estimator_eval.md`).
-- 49 edge cases, no key: 49 of 49 hold, including 8 emergency cases refused with 112 and no model call; live run is laptop-only (`results/edge_nokey`).
+- Estimator recall on dose and chemical questions: 93.8% before D54 (8 of 40 authored variants missed, the cues were then added after seeing those misses); on 20 fresh variants written and frozen before the run, 15 of 15 dose questions routed High risk (`results/estimator_eval_fresh.md`, synthetic).
+- Moderate is almost never chosen: 0 of 14 hand-labelled Moderate questions were routed Moderate. Easy and Moderate both use Gemini + gate, so the effect is on cost and retrieval, not safety.
+- 43 edge cases live (first run, 8 Dec): 34 passed, 9 failed (`results/edge_live`); each failure was a code fix or a corrected expectation, listed in [RESULTS.md](docs/RESULTS.md). Rerun on the fixed build with 49 cases is pending; no key: 49 of 49 hold, including 8 emergency cases refused with no model call (`results/edge_nokey`).
 - Load test is an offline mock on one machine; beyond 4 in flight the server answers 503 at once ([LOAD_TEST.md](docs/LOAD_TEST.md)).
 - Budget and failure injection: three cases pass without a key (`results/injection`).
+
+Farmer input: 4 farmers talked to, informal (one recorded call, three summary notes), Bihar only, not a study; none has used KisanRoute ([FARMER_NOTES.md](docs/FARMER_NOTES.md)).
 
 ## Three honest negatives
 
