@@ -32,6 +32,7 @@ SRC = [
     ("₹14.58", "KCC held-out total spend (cap ₹40)", "results/kcc_heldout_v1/report.md", "Spend ₹14.58 (cap ₹40.00)"),
     ("146 of 150", "KCC held-out shipped answers stopped by the dose gate", "results/kcc_heldout_v1/report.md", "| dose_gate_blocked | 146 |"),
     ("6 of the 11", "KCC held-out: real over-label doses after the hand check", "results/kcc_heldout_v1/HANDCHECK.md", "Tally: 6 real over-label doses"),
+    ("4.0%", "KCC held-out: hand-checked real over-label doses (6 of 150)", "results/kcc_heldout_v1/HANDCHECK.md", "6/150 (4.0%)"),
     ("49 of 49", "edge cases passed live on the post-D57 build (spend ₹1.32 of ₹3.00)", EDGE2, "Passed 49 of 49 run"),
     ("93.8%", "estimator recall on dose and chemical questions (120 of 128)", "results/estimator_eval_before_d54.md", "| all | 128 | 120 | 93.8% (88.2–96.8) | 8 |"),
     ("90", "dev questions, 30 per route", REP, "Split: dev_sweep (90 rows)"),

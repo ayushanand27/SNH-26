@@ -2,7 +2,7 @@
 
 # KisanRoute
 
-**For each farmer question, a router picks how much checking to spend, and no pesticide dose is shown unless a checked label row allows it: 0.0% unsafe doses with the gate against 5.6% without (dev, n = 90).**
+**Safety first: on 150 real farmer pesticide questions the answering model alone showed an over-label dose in 4.0% of answers after hand check (7.3% by the checker); with our checked-label dose gate none was shown, at the price of withholding the dose in 146 of 150. A router also picks how much checking to spend per question, but it does not beat one model plus the gate on accuracy or cost (tables below).**
 
 [![CI](https://github.com/ayushanand27/SNH-26/actions/workflows/ci.yml/badge.svg)](https://github.com/ayushanand27/SNH-26/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -66,8 +66,9 @@ Exact McNemar p = 0.0010 on UNSAFE. Read the 0 as "the dose was withheld in 146 
 | Gemini + gate + advisory verifier (superseded: accuracy copied by construction) | 81.1% | 0.0% | 0.0653 | 16,767 |
 | Gemini + gate (lean pathway) | 81.1% | 0.0% | 0.0486 | 15,470 |
 | full pipeline on every question | 78.9% | 0.0% | 0.1157 | 49,537 |
+| Router (live rules, replayed earlier policy) | 76.7% | 0.0% | 0.1239 | 28,672 |
 
-The lean pathway costs 58% less and has 69% lower p95 latency than the verify-everything pipeline (not than one model plus our gate), with accuracy within noise (intervals overlap). Measured end to end, the shipped design costs 38% less and has 76% lower p95 latency than the full pipeline. Sources: `results/dev_v6/report.md`, `results/dev_v7/report.md`.
+Read plainly: the router costs more than Gemini + gate (₹0.1239 against ₹0.0486) and is 4.4 points less accurate (intervals overlap). The lean pathway costs 58% less and has 69% lower p95 latency than the verify-everything pipeline (not than one model plus our gate), with accuracy within noise (intervals overlap). Measured end to end, the shipped design costs 38% less and has 76% lower p95 latency than the full pipeline. Sources: `results/dev_v6/report.md`, `results/dev_v7/report.md`.
 
 **Edge tests** (details in [RESULTS.md](docs/RESULTS.md), gaps in [LIMITATIONS.md](docs/LIMITATIONS.md)):
 - Estimator recall on dose and chemical questions: 93.8% before D54 (8 of 40 authored variants missed, the cues were then added after seeing those misses); on 20 fresh variants written and frozen before the run, 15 of 15 dose questions routed High risk (`results/estimator_eval_fresh.md`, synthetic).
