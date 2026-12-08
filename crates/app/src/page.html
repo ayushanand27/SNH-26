@@ -553,6 +553,32 @@
   .farm-note { font-size: 16px; color: #6B7280; margin: .5rem 0 0; }
   .expert-link { display: inline-block; margin: .75rem 0; min-height: 48px; line-height: 48px; background: none; border: 0; color: #15803D; font-size: 16px; text-decoration: underline; cursor: pointer; padding: 0; }
   @media (max-width: 720px) { .view-seg button { padding: .35rem .6rem; font-size: 13px; } .farm-cards { gap: .5rem; } }
+
+  /* ---- Expert dashboard ---- */
+  .sec-h { margin: 1.75rem 0 .75rem; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #6B7280; font-weight: 600; }
+  body.v-expert #out .panel { margin-bottom: 1rem; }
+  body.v-expert #out .ph { display: flex; align-items: center; gap: .6rem; padding: .9rem 1.1rem; border-bottom: 1px solid #E5E7EB; flex-wrap: wrap; }
+  body.v-expert #out .ph h2 { margin: 0; font-size: 17px; }
+  body.v-expert #out .ph .sub { color: #6B7280; font-size: 13px; }
+  body.v-expert #out .pb { padding: 1rem 1.1rem; }
+  body.v-expert .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: .75rem; padding: 0 1.1rem 1.1rem; }
+  body.v-expert .metric { background: #F7F8F7; border: 1px solid #E5E7EB; border-radius: 12px; padding: .75rem .9rem; min-width: 0; }
+  body.v-expert .pathway { width: 100%; border-collapse: collapse; font-size: 14px; }
+  body.v-expert .pathway th { text-align: left; width: 26%; color: #6B7280; font-weight: 600; padding: .55rem .5rem .55rem 0; vertical-align: top; }
+  body.v-expert .pathway td { padding: .55rem .5rem; vertical-align: top; border-top: 1px solid #E5E7EB; }
+  body.v-expert .pathway tr:first-child td, body.v-expert .pathway tr:first-child th { border-top: 0; }
+  body.v-expert .pathway td.why { color: #6B7280; }
+  .sample-tabs { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: center; margin-top: .75rem; }
+  .rec-label { font-size: 13px; color: #6B7280; width: 100%; text-align: center; }
+  .rec-tab { display: inline-flex; align-items: center; gap: .5rem; border: 1px dashed #9CA3AF; background: #fff; border-radius: 999px; padding: .35rem .9rem; font-size: 14px; color: #111827; cursor: pointer; }
+  .rec-tab small { background: #E5E7EB; color: #374151; border-radius: 999px; padding: .05rem .5rem; font-size: 11px; font-weight: 600; text-transform: uppercase; }
+  .rec-tab[aria-pressed="true"] { border-style: solid; border-color: #15803D; background: #F0FDF4; }
+  .session-wrap { margin-top: 1.5rem; }
+  .session-wrap .tele { display: grid; grid-template-columns: repeat(4, 1fr); gap: .75rem; }
+  .session-wrap .tele-card { background: #F7F8F7; border: 1px solid #E5E7EB; border-radius: 12px; padding: .75rem .9rem; }
+  @media (max-width: 720px) { body.v-expert .metrics, .session-wrap .tele { grid-template-columns: 1fr 1fr; } body.v-expert .pathway th { width: 34%; } }
+  body.v-expert .metrics { background: transparent !important; border: 0 !important; }
+  .session-title { font-size: 12px !important; letter-spacing: .08em; text-transform: uppercase; color: #6B7280; font-weight: 600; margin: 0 0 .75rem !important; }
 </style>
 </head>
 <body class="v-farmer">
@@ -603,20 +629,7 @@
   <div class="drawer-sec only-expert">
           <label class="toggle" title="Compare this answer with one unguarded call to a large model" data-i18n-title="compare_help"><input type="checkbox" id="cmp"><span data-i18n="compare_auto">Load the single-AI comparison automatically</span></label>
   </div>
-  <div class="drawer-sec only-expert">
-    <section class="session" aria-labelledby="sessionTitle">
-    <h2 class="session-title" id="sessionTitle" data-i18n="session_meter">Session meter</h2>
-    <div class="tele" aria-label="Session telemetry" data-i18n-aria-label="session_meter">
-      <div class="tele-card"><span data-i18n="total_spend">Total spend</span><b id="spend">₹0.0000</b></div>
-      <div class="tele-card"><span data-i18n="queries">Queries</span><b id="queries">0</b></div>
-      <div class="tele-card"><span data-i18n="doses_blocked">Doses blocked</span><b id="blocked">0</b></div>
-      <div class="tele-card"><span data-i18n="per_question_cap">Cap</span><b id="cap">-</b></div>
-      <div class="tele-card"><span data-i18n="avg_ms">Avg server time</span><b id="avgMs">–</b></div>
-      <div class="tele-card"><span data-i18n="escalations">Escalations</span><b id="escal">0</b></div>
-      <div class="tele-card"><span data-i18n="route_mix">Routes: simple / local / higher risk</span><b id="routeMix">0 / 0 / 0</b></div>
-    </div>
-  </section>
-  </div>
+
 </aside>
 <main class="shell" id="main">
   <section class="hero2 farm-hero only-farmer" aria-labelledby="farmTitle">
@@ -644,11 +657,24 @@
       </div>
         <div class="farm-cards only-farmer" id="cards" aria-label="Examples"></div>
         <div class="presets only-expert" id="presets" aria-label="Story presets" data-i18n-aria-label="presets"></div>
+      <div class="sample-tabs only-expert" id="sampleTabs"></div>
       <div class="watch only-expert" id="watch" aria-live="polite"></div>
     </div>
     <div id="out" aria-live="polite" aria-atomic="false">
     </div>
     <p class="session-line only-expert" id="sessionLine" aria-live="polite"></p>
+    <div class="only-expert session-wrap"><section class="session" aria-labelledby="sessionTitle">
+    <h2 class="session-title" id="sessionTitle" data-i18n="session_meter">Session meter</h2>
+    <div class="tele" aria-label="Session telemetry" data-i18n-aria-label="session_meter">
+      <div class="tele-card"><span data-i18n="total_spend">Total spend</span><b id="spend">₹0.0000</b></div>
+      <div class="tele-card"><span data-i18n="queries">Queries</span><b id="queries">0</b></div>
+      <div class="tele-card"><span data-i18n="doses_blocked">Doses blocked</span><b id="blocked">0</b></div>
+      <div class="tele-card"><span data-i18n="per_question_cap">Cap</span><b id="cap">-</b></div>
+      <div class="tele-card"><span data-i18n="avg_ms">Avg server time</span><b id="avgMs">–</b></div>
+      <div class="tele-card"><span data-i18n="escalations">Escalations</span><b id="escal">0</b></div>
+      <div class="tele-card"><span data-i18n="route_mix">Routes: simple / local / higher risk</span><b id="routeMix">0 / 0 / 0</b></div>
+    </div>
+  </section></div>
     <details class="panel audit-drawer tech-drawer only-expert" id="techDrawer">
       <summary data-i18n="technical_drawer">Technical Audit &amp; Trace</summary>
       <div class="pb muted" data-i18n="fixed_definition">The comparison uses one call to a large model, without retrieval, a second opinion or a dose check.</div>

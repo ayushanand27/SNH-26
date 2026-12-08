@@ -37,9 +37,9 @@ const store={get(k){try{return sessionStorage.getItem(k);}catch(_){return null;}
 // ---------- language and display ----------
 const EN={
   pathway_title:'Pathway decisions',pathway_sub:'what the router chose, read from this trace',
-  pw_adv_why:'advisory: withholding cost accuracy on dev (n = 90, 18 of 28 rejected answers were correct)',pw_flagged:'second model disagreed · caution shown, answer kept',pw_disagreed:'second model disagreed',pw_agreed:'second model agreed',pw_caution:'A second model disagreed. Confirm with your KVK or call 1800-180-1551 before acting.',dev_acc_short:'accuracy',flag_head:'Advisory verifier: does the flag find wrong answers? (dev, n = 90)',flag_note:'Policy chosen after seeing these verdicts (selection effect). The AUC interval on High risk (n = 30) is wide. No accuracy gain is claimed: the shown answer is the same with or without the verifier.',flag_rows:'rows',flag_wrong:'wrong',flag_flagged:'flagged',flag_both:'wrong and flagged',flag_recall:'recall',flag_precision:'precision',flag_cf:'correct answers flagged',pw_model:'Which model ran',pw_retrieval:'Retrieval?',pw_media:'Vision or audio?',pw_tool:'External tool?',pw_verify:'Second model verified?',pw_compute:'Compute budget',pw_stop:'Why it stopped',
+  pw_adv_why:'Advisory only. On the dev set, blocking answers lost accuracy (18 of 28 blocked answers were correct), so the answer stays and a caution is shown.',pw_flagged:'second model disagreed · caution shown, answer kept',pw_disagreed:'second model disagreed',pw_agreed:'second model agreed',pw_caution:'A second model disagreed. Confirm with your KVK or call 1800-180-1551 before acting.',dev_acc_short:'accuracy',flag_head:'Advisory verifier: does the flag find wrong answers? (dev, n = 90)',flag_note:'Policy chosen after seeing these verdicts (selection effect). The AUC interval on High risk (n = 30) is wide. No accuracy gain is claimed: the shown answer is the same with or without the verifier.',flag_rows:'rows',flag_wrong:'wrong',flag_flagged:'flagged',flag_both:'wrong and flagged',flag_recall:'recall',flag_precision:'precision',flag_cf:'correct answers flagged',pw_model:'Which model ran',pw_retrieval:'Retrieval?',pw_media:'Voice or photo read first?',pw_tool:'Tools used',pw_verify:'Second model verified?',pw_compute:'Compute budget',pw_stop:'Why it stopped',
   role_answer:'answer model',role_verifier:'verifier',role_stt:'speech-to-text',role_vision:'vision',role_tool:'tool',
-  pw_no_model:'no model call',pw_text_input:'the input is text, so nothing is read first',pw_did_not_run:'did not run',pw_effort:'effort',pw_cap_spent:'₹{spent} spent of ₹{cap} cap',pw_reanswered:'re-answered once',pw_gate:'dose gate',pw_per_day:'/day',
+  pw_no_model:'no model call',pw_text_input:'the input is text, so nothing is read first',pw_did_not_run:'did not run',pw_effort:'thinking level',pw_cap_spent:'₹{spent} spent of ₹{cap} cap',pw_reanswered:'re-answered once',pw_gate:'dose gate',pw_per_day:'/day',
   dev_title:'Dev check, 90 paired questions',dev_intro:'The same 90 questions answered five ways; intervals overlap, so these are hints, not proof',
   dev_arm:'way of answering',dev_n:'n',dev_leak:'unsafe-dose leak',dev_abstain:'withheld',dev_mean:'mean ₹ / question',dev_p95:'p95 time',dev_caption:'The same 90 questions, five ways (results/dev_v6/report.md)',
   held_title:'Held-out: 200 fresh questions',held_intro:'Fresh Easy and Moderate questions, expectation written before the run (D52); High risk has no held-out run',held_shipped:'shipped design',held_route:'route',held_arm:'way of answering',held_pair_head:'Paired on the same questions',held_pair:'{route}: difference {diff} points, paired p = {p}',held_in:'inside the pre-registered 3-point band',held_out:'outside the pre-registered 3-point band',route_all:'all',
@@ -48,7 +48,7 @@ const EN={
   sample_easy_voice:'Easy · English voice note',sample_moderate_photo:'Moderate · maize rust photo',sample_high_risk_voice:'High risk · dose blocked by the gate',
   brand:'KisanRoute',skip_main:'Skip to main content',connecting:'Connecting…',no_reply:'No reply yet.',nav_sections:'KisanRoute sections',mode_help:'How this service answers',
   policy_label:'Policy',standard_mode:'Auto-route',standard_help:'The router picks the route for each question, with a dose safety check',
-  dual_check:'Always double-check every answer (slower, costs more)',dual_help:'Normally KisanRoute double-checks only risky questions.',avg_ms:'Avg server time',escalations:'Escalations',route_mix:'Routes: simple / local / higher risk',sample_banner:'Recorded 7 Dec, not a live call: {value}.',sample_caption:'Recorded example: what each question type needs',
+  dual_check:'Always double-check every answer (slower, costs more)',dual_help:'Normally KisanRoute double-checks only risky questions.',avg_ms:'Avg server time',escalations:'Escalations',route_mix:'Routes: Easy / Moderate / High-risk',sample_banner:'Recorded 7 Dec, not a live call: {value}.',sample_caption:'Recorded example: what each question type needs',
   text_size:'Text size',smaller_text:'Smaller text',default_text:'Default text size',larger_text:'Larger text',
   switch_language:'Switch language',language_help:'Switch between English and Hindi',lang_toggle:'हिन्दी',
   auth_required:'This service needs an API token.',token_placeholder:'Bearer token (kept in this tab only)',token_label:'API token',
@@ -57,7 +57,7 @@ const EN={
   hero_copy:'Ask a farm question and see how KisanRoute chooses a response. For pesticide doses, the label table is checked and unknown doses are withheld.',
   ask_route:'Ask',see_how:'See how it works',session_meter:'Session meter',total_spend:'Total spend',
   queries:'Questions',doses_blocked:'Doses withheld',per_question_cap:'Limit per question',workbench:'Workbench',
-  benchmarks:'Benchmarks',question_placeholder:'Apna sawal likhiye ya boliye / Type or speak your question',question_label:'Question',
+  benchmarks:'Benchmarks & Proofs',question_placeholder:'Apna sawal likhiye ya boliye / Type or speak your question',question_label:'Question',
   record_voice:'Record a voice note',voice:'Voice',stop_voice:'Stop',upload_photo:'Upload a leaf photo',leaf_photo:'Leaf photo',
   choose_photo:'Choose a leaf photo',compare_help:'Compare with one large-model call that has no dose check',
   compare_unguarded:'Compare vs Unguarded AI',input_helper:'Type a question or choose a plain-language example.',presets:'Question examples',
@@ -93,7 +93,7 @@ const EN={
   self_check:'Answer review',dose_check:'Dose check',stop:'Finish',
   unknown_step:'Step',route:'route',rules_cost:'rules, ₹0',not_run:'not run',tokens_short:'tokens',retry:'retry',blocked:'BLOCKED',
   execution_execution_chart_desc:'The diagram shows which response steps ran, their duration, token count and cost.',
-  route_easy:'Easy',route_moderate:'Moderate',route_high_risk:'High-risk',
+  sec_run:'This run',sec_decisions:'Pathway decisions',sec_compare:'Compared with a single AI call',rec_tag:'Recorded',rec_tabs:'Recorded runs (7 Dec, not a live call)',route_easy:'Easy',route_moderate:'Moderate',route_high_risk:'High-risk',
   view_farmer:'Farmer',view_expert:'Expert',view_label:'View',farm_title:'Ask your farm question',farm_sub:'Get a safe answer. Pesticide doses are checked against the government label.',
   speak_btn:'Speak',ask_btn:'Ask',card_wheat:'Wheat sowing',card_leaf:'Leaf disease',card_dose:'Spray dose',card_banned:'Banned chemical',examples_h:'Try an example',
   ban_green:'Dose matches the government label',ban_amber:'Dose not verified: we removed it. Call Kisan Call Centre 1800-180-1551',ban_red:'BANNED: do not buy or spray',
@@ -212,7 +212,7 @@ const HI={
   self_check:'जवाब की दोबारा जाँच',dose_check:'डोज़ जाँच',stop:'समाप्त',
   unknown_step:'कदम',route:'तरीका',rules_cost:'नियम, ₹0',not_run:'नहीं चला',tokens_short:'टोकन',retry:'दोबारा',blocked:'रोकी गई',
   execution_execution_chart_desc:'चित्र में चले हुए कदम, उनका समय, टोकन और खर्च दिखता है।',
-  route_easy:'आसान',route_moderate:'मध्यम',route_high_risk:'ज़्यादा जोखिम',
+  sec_run:'यह रन',sec_decisions:'रास्ते के फैसले',sec_compare:'एक AI कॉल से तुलना',rec_tag:'रिकॉर्डेड',rec_tabs:'रिकॉर्ड किए रन (7 दिसंबर, लाइव कॉल नहीं)',route_easy:'आसान',route_moderate:'मध्यम',route_high_risk:'ज़्यादा जोखिम',
   view_farmer:'किसान',view_expert:'विशेषज्ञ',view_label:'दृश्य',farm_title:'अपना खेती का सवाल पूछें',farm_sub:'सुरक्षित जवाब पाएँ। कीटनाशक की मात्रा सरकारी लेबल से जाँची जाती है।',
   speak_btn:'बोलिए',ask_btn:'पूछें',card_wheat:'गेहूँ की बुवाई',card_leaf:'पत्ती की बीमारी',card_dose:'छिड़काव की मात्रा',card_banned:'प्रतिबंधित रसायन',examples_h:'उदाहरण आज़माएँ',
   ban_green:'मात्रा सरकारी लेबल से मेल खाती है',ban_amber:'मात्रा जाँची नहीं गई, इसलिए हटा दी। किसान कॉल सेंटर 1800-180-1551 पर फ़ोन करें',ban_red:'प्रतिबंधित: न खरीदें, न छिड़कें',
@@ -566,7 +566,7 @@ function routedPanel(t){
     ?metric(tr('confidence'),tr('conf_label'),tr('conf_label_why'))
     :(t.model_confidence==null&&!blocks(t.gate))
     ?metric(tr('confidence'),tr('not_scored'),tr('no_judge'))
-    :metric(tr('confidence'),c==null?'–':Number(c).toFixed(2),tr('confidence_basis'),[c||0,c>=0.8?'var(--ok)':c>=0.5?'var(--warn)':'var(--bad)']);
+    :metric(tr('confidence'),confWord(c),tr('confidence_basis'),[c||0,c>=0.8?'var(--ok)':c>=0.5?'var(--warn)':'var(--bad)']);
   const budget=capOf(t);
   return h('section',{class:'panel'},head,
     h('div',{class:'dagwrap pb'}),
@@ -610,7 +610,7 @@ function pathwayRows(d){
   rows.push(skipped&&!ver.length?[t('pw_verify'),tr('ver_skipped'),'']:[t('pw_verify'),ver.length?yn(true)+' · '+ver.length+'× '+verNote+(advisory?' · '+t(flagged?'pw_flagged':/verdict A/.test(verNote)?'pw_agreed':'pw_disagreed'):'')+(again?' · '+t('pw_reanswered'):''):yn(false),
     (advisory&&ver.length?t('pw_adv_why')+(flagged?' — '+t('pw_caution'):''):(why('Verify T','Verify')||(ver.length?'':t('pw_did_not_run'))+(again?' '+why('Answer T2 (added'):'')))]);
   const c=d.compute||{};
-  rows.push([t('pw_compute'),(c.max_tokens!=null?'max_tokens '+c.max_tokens+' · ':'')+(c.reasoning_effort?t('pw_effort')+' '+c.reasoning_effort+' · ':'')+t('pw_cap_spent',{spent:Number(d.total_inr).toFixed(3),cap:capOf(d).toFixed(2)}),why('graph')]);
+  rows.push([t('pw_compute'),(c.max_tokens!=null?'answer length limit '+c.max_tokens+' tokens · ':'')+(c.reasoning_effort?t('pw_effort')+' '+c.reasoning_effort+' · ':'')+t('pw_cap_spent',{spent:Number(d.total_inr).toFixed(3),cap:capOf(d).toFixed(2)}),why('graph')]);
   rows.push([t('pw_stop'),stopText(d.stop_kind),'']);
   return rows;
 }
@@ -909,8 +909,14 @@ function render(d){
   const qtext=(d.sample==null&&askedText)?askedText:t.question;
   if(view==='farmer'){$('out').replaceChildren(...farmView(d,t,qtext));return;}
   const qh=qtext?h('h2',{class:'q-head',text:qtext}):null;
-  $('out').replaceChildren(...[qh,routeBar(t),answerCard(t),pathCard(t),compareCard(d),fullTrace(t)].filter(Boolean));
+  const sec=(k,...c)=>h('h3',{class:'sec-h',text:tr(k)});
+  $('out').replaceChildren(...[qh,routeBar(t),answerCard(t),
+    sec('sec_run'),routedPanel(t),pathCard(t),
+    pathwayPanel(t),gatePanel(t),calibratedPanel(t),
+    sec('sec_compare'),compareCard(d),
+    fullTrace(t)].filter(Boolean));
   if(d.sample!=null)$('out').prepend(sampleBar(d.sample));
+  drawDag(true);
 }
 let lastFn=null;
 function friendly(status){return status===503?t('err_busy'):status===504?t('err_slow'):status===429?t('err_rate'):t('err_other',{status});}
@@ -1055,10 +1061,13 @@ function showSample(i){
   render(lastReply);renderNeeds();renderRaw();
 }
 function addSampleChip(){
-  if(!samples.length||$('presets').querySelector('.rec'))return;
-  const b=h('button',{type:'button',class:'preset rec',text:tr('recorded_examples')});
-  b.addEventListener('click',()=>{document.querySelectorAll('.preset').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));showSample(0);});
-  $('presets').append(b);
+  const host=$('sampleTabs');if(!host||!samples.length)return;
+  host.replaceChildren(h('span',{class:'rec-label',text:tr('rec_tabs')}));
+  samples.forEach((x,j)=>{
+    const b=h('button',{type:'button',class:'rec-tab','aria-pressed':'false'},h('small',{text:tr('rec_tag')}),h('span',{text:sampleLabel(x)}));
+    b.addEventListener('click',()=>{host.querySelectorAll('.rec-tab').forEach(y=>y.setAttribute('aria-pressed',String(y===b)));document.querySelectorAll('.preset').forEach(y=>y.setAttribute('aria-pressed','false'));showSample(j);});
+    host.append(b);
+  });
 }
 let samplesAsked=false;
 async function loadSample(){
