@@ -9,7 +9,7 @@
 [![Rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-orange.svg)](Cargo.toml)
 [![Live demo](https://img.shields.io/badge/live%20demo-Azure-0078D4.svg)](https://kisanroute.proudbeach-00e2b0a0.southeastasia.azurecontainerapps.io)
 
-Live demo: <https://kisanroute.proudbeach-00e2b0a0.southeastasia.azurecontainerapps.io> · Demo video: (Drive link) · [Impact](docs/IMPACT.md)
+Live demo: <https://kisanroute.proudbeach-00e2b0a0.southeastasia.azurecontainerapps.io> · Demo video: (link added after recording) · [Impact](docs/IMPACT.md)
 
 </div>
 

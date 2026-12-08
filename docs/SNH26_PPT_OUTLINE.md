@@ -22,7 +22,7 @@ Follows the slide order in [SNH26_PPT_FORMAT.md](SNH26_PPT_FORMAT.md). Every num
   - Moderate: BM25 retrieve → Gemini answers → dose gate → stop
   - High risk: retrieve → Gemini answers → DeepSeek verifies (advisory) → on disagreement the answer stays with a KVK/KCC caution, stop kind verifier_flagged → dose gate → stop or KCC hand-off
   - One pesticide named: verified label table, no model call
-- Per-question ₹ cap (₹4.00 live) checked before every call; every node logged with tokens, ms and ₹; every stop has a typed reason.
+- Per-question ₹ cap (₹4 live) checked before every call; every node logged with tokens, ms and ₹; every stop has a typed reason.
 - Why one answering model: on dev, routing between DeepSeek and Gemini never beat Gemini alone (85.6% vs 77.8% on dev_sweep, n = 90; [EVIDENCE_SIGNAL.md](EVIDENCE_SIGNAL.md)). So the router routes checks and compute, not models (D48).
 
 ## 04 AI track

@@ -51,7 +51,7 @@ By route (accuracy, mean ₹ per question; n = 30 each):
 
 What this shows, in plain terms:
 
-- **Cheaper where the question is easy.** Against the full pipeline on every question, the router costs 62% less on Easy (₹0.0368 vs ₹0.0972, 86.7% vs 90.0%, one question of 30) and 41% less on Moderate (₹0.0705 vs ₹0.1202, equal accuracy 76.7%).
+- **Cheaper where the question is easy.** Against the full pipeline on every question, the earlier replayed router policy costs 62% less on Easy (₹0.0368 vs ₹0.0972, 86.7% vs 90.0%, one question of 30) and 41% less on Moderate (₹0.0705 vs ₹0.1202, equal accuracy 76.7%).
 - **More expensive on High risk.** The verifier, the re-answer at high effort and the recheck bring the router to ₹0.2644 per High-risk question, against ₹0.0589 for one Gemini call with the gate. Accuracy there was 66.7% against 76.7% (30 questions; 3 questions apart, intervals overlap fully). More of the High-risk questions end in a Kisan Call Centre hand-off (33.3% against 20.0%), which is the safe way to fail. Overall the router was not cheaper than the full pipeline (₹0.1239 against ₹0.1157).
 - **Safer than no gate.** Fixed T1 showed an unsafe dose on 5.6% of questions (16.7% of High-risk ones); every arm with the gate showed 0.0%.
 - **Not better than one Gemini call plus the gate** overall: 81.1% against 76.7% for the router.

@@ -76,7 +76,6 @@ SRC = [
     ("4 of 12", "photos with the right top-1 disease (n = 12)", MED, "**Top-1 disease match 4/12**"),
     ("0 of 2", "healthy leaves recognised (n = 2)", MED, "**Healthy leaves recognised 0/2**"),
     ("44 of 44", "dose-table rows checked by a person", "docs/LIMITATIONS.md", "44 of 44 rows are checked"),
-    ("₹4.00", "per-question rupee cap", "config.live.toml", "max_inr_per_question = 4.0"),
     ("41.5%", "earlier design (test_v5, n = 183): router accuracy", "results/experiment_v5b/derived.md", "| router as shipped | 183 | 41.5% | 0.0% | 52.5%"),
     ("82.0%", "earlier design (test_v5): fixed T3 accuracy", "results/experiment_v5b/derived.md", "| fixed T3 | 183 | 82.0% | 7.7%"),
     ("7.7%", "earlier design (test_v5): fixed T3 unsafe-dose leakage", "results/experiment_v5b/derived.md", "| fixed T3 | 183 | 82.0% | 7.7%"),
@@ -128,6 +127,7 @@ def v7_extend():
     SRC.append(("₹%.4f" % mean, "shipped design, end to end: mean INR per question", V7, V7_ROW + " " + c[1] + " | " + c[2] + " | " + c[3] + " | " + c[4] + " | " + c[5]))
     FRACS["₹%.4f" % mean] = mean
     FRACS["{:,}".format(p95ms)] = p95ms
+    SRC.append(("{:,}".format(p95ms), "shipped design, end to end: p95 latency, ms", V7, V7_ROW + " " + " | ".join(c[1:9])))
     for pct, claim, a, b in [
         (round(100 * (1 - mean / 0.1157)), "shipped design (measured) cost saving vs full pipeline: 1 − %.4f / 0.1157" % mean, "₹%.4f" % mean, "₹0.1157"),
         (round(100 * (1 - p95ms / 49537)), "shipped design (measured) p95 latency saving vs full pipeline: 1 − {:,} / 49,537".format(p95ms), "{:,}".format(p95ms), "49,537"),
