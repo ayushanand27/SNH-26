@@ -53,7 +53,7 @@ Add `--json` for the full trace (route, plan, per-node ₹ and ms, compute, stop
 | Expected output | Evidence | Status |
 |---|---|---|
 | At least 3 components or models | Gemini 3.8 Flash, DeepSeek v4.1 Flash, BM25 retriever, dose gate, label lookup, Whisper, vision model | done |
-| Dynamic routing (estimator recall in `results/estimator_eval.md`) | Route and graph chosen per question (commands above) | done |
+| Dynamic routing (estimator recall in `results/estimator_eval.md`) | Route and graph chosen per question (commands above). Easy vs High risk works (dose recall in `results/estimator_eval_fresh.md`); Moderate is almost never chosen (0 of 14 hand-labelled Moderate routed Moderate) | done for Easy and High risk; Moderate weak |
 | Confidence estimation | Verifier verdict, gate verdict and final confidence in every trace | done, measured on dev: verifier AUC 0.72 (High risk, n = 30), 0.77 (all, n = 90); dose gate on every route (`results/dev_v6/report.md`) |
 | Cost and latency tracking | Tokens, ms and ₹ per node in every trace; p50/p95 latency and mean/p95 ₹ per arm in experiment reports | done |
 | Automatic escalation (edge-tested: `results/edge_nokey`, `results/injection`) | Advisory caution with a KVK/KCC pointer on a verifier disagreement (no accuracy gain claimed); KCC hand-off on a blocked dose, failed step or cap | done |
