@@ -39,7 +39,7 @@ if ($Mode -eq "live") {
   $log = (Get-Content $srvlog, $srverr -ErrorAction SilentlyContinue) -join "`n"
   if ($log -match "no cloud provider key|key is not set") { Stop-Process -Id $srv.Id -Force -ErrorAction SilentlyContinue; throw "The server started without the keys (see $srverr): not a live run. Nothing was spent." }
 }
-$reqmodel = @(if ($Mode -eq "live") { "--require-model" })
+$reqmodel = @(if ($Mode -eq "live") { "--require-model"; "--unique" })
 $hey = Get-Command hey -ErrorAction SilentlyContinue
 try {
   foreach ($l in $levels) {
