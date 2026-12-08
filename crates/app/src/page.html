@@ -2,7 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<link rel="icon" href="data:,">
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCA2NCA2NCc+PHJlY3Qgd2lkdGg9JzY0JyBoZWlnaHQ9JzY0JyByeD0nMTQnIGZpbGw9JyMxNjM4MjgnLz48cGF0aCBkPSdNMzIgNTBWMzBtMCAwYzAtMTAgOC0xNiAxOC0xNiAwIDEwLTYgMTgtMTggMTZ6bTAgNmMwLTgtNi0xMi0xNC0xMiAwIDggNSAxMyAxNCAxMnonIGZpbGw9J25vbmUnIHN0cm9rZT0nI0VBREZDQicgc3Ryb2tlLXdpZHRoPSc0JyBzdHJva2UtbGluZWNhcD0ncm91bmQnIHN0cm9rZS1saW5lam9pbj0ncm91bmQnLz48L3N2Zz4=">
+<meta name="description" content="KisanRoute checks pesticide doses against CIB&amp;RC labels before a farmer sprays, and routes each farm question to the right amount of compute.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="KisanRoute: check the spray dose before you spray">
+<meta property="og:description" content="A router for farmer questions. Pesticide doses are checked against label rows; unknown doses are withheld and handed to the Kisan Call Centre (1800-180-1551).">
+<meta name="twitter:card" content="summary">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#EADFCB">
 <title data-i18n="brand">KisanRoute</title>
@@ -383,18 +388,6 @@
       </div>
     </div>
   </section>
-  <section class="session" aria-labelledby="sessionTitle">
-    <h2 class="session-title" id="sessionTitle" data-i18n="session_meter">Session meter</h2>
-    <div class="tele" aria-label="Session telemetry" data-i18n-aria-label="session_meter">
-      <div class="tele-card"><span data-i18n="total_spend">Total spend</span><b id="spend">₹0.0000</b></div>
-      <div class="tele-card"><span data-i18n="queries">Queries</span><b id="queries">0</b></div>
-      <div class="tele-card"><span data-i18n="doses_blocked">Doses blocked</span><b id="blocked">0</b></div>
-      <div class="tele-card"><span data-i18n="per_question_cap">Cap</span><b id="cap">-</b></div>
-      <div class="tele-card"><span data-i18n="avg_ms">Avg server time</span><b id="avgMs">–</b></div>
-      <div class="tele-card"><span data-i18n="escalations">Escalations</span><b id="escal">0</b></div>
-      <div class="tele-card"><span data-i18n="route_mix">Routes: simple / local / higher risk</span><b id="routeMix">0 / 0 / 0</b></div>
-    </div>
-  </section>
   <nav class="tabs" role="tablist" aria-label="KisanRoute sections" data-i18n-aria-label="nav_sections">
     <button type="button" role="tab" id="tabRun" aria-selected="true" aria-controls="viewRun" data-i18n="workbench">Workbench</button>
     <button type="button" role="tab" id="tabBench" aria-selected="false" aria-controls="viewBench" data-i18n="benchmarks">Benchmarks &amp; Proofs</button>
@@ -435,7 +428,19 @@
       <div id="executionSteps"></div>
       <h3 data-i18n="raw_trace">Raw JSON trace (last reply)</h3>      <pre class="json" id="raw" data-i18n="no_reply">No reply yet.</pre>
     </details>
+    <section class="session" aria-labelledby="sessionTitle">
+    <h2 class="session-title" id="sessionTitle" data-i18n="session_meter">Session meter</h2>
+    <div class="tele" aria-label="Session telemetry" data-i18n-aria-label="session_meter">
+      <div class="tele-card"><span data-i18n="total_spend">Total spend</span><b id="spend">₹0.0000</b></div>
+      <div class="tele-card"><span data-i18n="queries">Queries</span><b id="queries">0</b></div>
+      <div class="tele-card"><span data-i18n="doses_blocked">Doses blocked</span><b id="blocked">0</b></div>
+      <div class="tele-card"><span data-i18n="per_question_cap">Cap</span><b id="cap">-</b></div>
+      <div class="tele-card"><span data-i18n="avg_ms">Avg server time</span><b id="avgMs">–</b></div>
+      <div class="tele-card"><span data-i18n="escalations">Escalations</span><b id="escal">0</b></div>
+      <div class="tele-card"><span data-i18n="route_mix">Routes: simple / local / higher risk</span><b id="routeMix">0 / 0 / 0</b></div>
+    </div>
   </section>
+</section>
   <section id="viewBench" role="tabpanel" aria-labelledby="tabBench" hidden>
     <div class="panel">
       <div class="ph"><h2 data-i18n="held_title">Held-out: 200 fresh questions</h2><span class="sub" id="heldSrc"></span></div>

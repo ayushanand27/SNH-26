@@ -99,7 +99,7 @@ const EN={
   unknown_line:'No human-verified label row applies, so the dose is not shown.',
   no_dose_line:'No pesticide dose was found in the answer.',dose_removed:'Dose withheld. Please call the Kisan Call Centre:',
   a_dose:'a pesticide dose',cal_details:'Cost: {cost}. Transfer: {transfer}. Calibration groups: {cells}.',
-  unauthorized:'Unauthorized',enter_token:'Enter the API token above, then ask again.',working:'Working…',
+  unauthorized:'Unauthorized',enter_token:'Enter the API token above, then ask again.',working:'Working…',working_s:'Working… {sec} s',still_working:'Still working. Slow model replies can take up to a minute; please wait.',err_busy:'The service is busy or today\'s limit is reached. Try again in a minute.',err_slow:'This took too long and was stopped. Try again.',err_rate:'Too many requests. Wait a minute, then try again.',err_net:'Could not reach the server. Check your connection and try again.',err_other:'Something went wrong (status {status}). Try again.',retry:'Try again',kcc_fallback:'For urgent help, call the Kisan Call Centre: 1800-180-1551.',
   answer_shown:'Answer shown',route_summary:'{policy}',input_type:'Input: {value}',
   input_refused:'Input not processed: {value}',claim_prefix:'Dose claim: “{value}”',per_hectare:'per hectare',
   estimator:'Question estimate',score:'score {value}',needs_vision:'leaf photo',needs_audio:'voice note',
@@ -209,7 +209,7 @@ const HI={
   unsafe_line:'डोज़ लेबल की सीमा से बाहर है या उपयोग प्रतिबंधित है। डोज़ रोक दी गई है।',
   unknown_line:'लोगों द्वारा जाँची लेबल पंक्ति नहीं मिली, इसलिए डोज़ नहीं दिखाई गई।',
   no_dose_line:'जवाब में कीटनाशक की डोज़ नहीं मिली।',dose_removed:'डोज़ रोक दी गई। किसान कॉल सेंटर पर फोन करें:',
-  unauthorized:'अनुमति नहीं मिली',enter_token:'ऊपर API टोकन डालें, फिर सवाल पूछें।',working:'काम हो रहा है…',
+  unauthorized:'अनुमति नहीं मिली',enter_token:'ऊपर API टोकन डालें, फिर सवाल पूछें।',working:'काम हो रहा है…',working_s:'काम हो रहा है… {sec} सेकंड',still_working:'अभी भी काम हो रहा है। धीमे जवाब में एक मिनट तक लग सकता है; कृपया रुकें।',err_busy:'सेवा व्यस्त है या आज की सीमा पूरी हो गई। एक मिनट बाद फिर कोशिश करें।',err_slow:'इसमें बहुत समय लगा और रोक दिया गया। फिर कोशिश करें।',err_rate:'बहुत ज़्यादा अनुरोध। एक मिनट रुककर फिर कोशिश करें।',err_net:'सर्वर तक नहीं पहुँच सके। कनेक्शन जाँचकर फिर कोशिश करें।',err_other:'कुछ गड़बड़ हुई (स्थिति {status})। फिर कोशिश करें।',retry:'फिर कोशिश करें',kcc_fallback:'तुरंत मदद के लिए किसान कॉल सेंटर: 1800-180-1551।',
   a_dose:'कीटनाशक की डोज़',cal_details:'खर्च: {cost}। बदलाव: {transfer}। जाँच समूह: {cells}।',
   answer_shown:'किसान को दिखाया गया जवाब',route_summary:'{policy}',input_type:'इनपुट: {value}',
   input_refused:'इनपुट पर काम नहीं हुआ: {value}',claim_prefix:'डोज़ का दावा: “{value}”',per_hectare:'प्रति हेक्टेयर',
@@ -662,23 +662,32 @@ function render(d){
   drawDag(true);
   if(d.sample!=null)$('out').prepend(sampleBar(d.sample));
 }
-function showError(msg){$('out').replaceChildren(h('div',{class:'panel empty err',style:'margin-top:14px',text:msg}));}
+let lastFn=null;
+function friendly(status){return status===503?t('err_busy'):status===504?t('err_slow'):status===429?t('err_rate'):t('err_other',{status});}
+function showError(msg,retry){
+  const box=h('div',{class:'panel empty err',style:'margin-top:14px'},h('div',{text:msg}),h('div',{style:'margin-top:8px',text:t('kcc_fallback')}));
+  if(retry){const b=h('button',{type:'button',class:'btn',style:'margin-top:10px',text:t('retry')});b.addEventListener('click',()=>{void guarded(retry);});box.appendChild(b);}
+  $('out').replaceChildren(box);
+}
 
 // ---------- run ----------
 async function send(req){
   const r=await fetch(req.url,{method:'POST',headers:Object.assign({'Content-Type':req.type},authHeaders()),body:req.body});
   let d=null;try{d=await r.json();}catch(_){d={error:t('request_error',{status:r.status})};}
   if(r.status===401){$('auth').hidden=false;$('token').focus();showError(esc(d.error||t('unauthorized'))+'. '+t('enter_token'));return;}
-  if(!r.ok){showError(esc(d.error||('HTTP '+r.status)));return;}
+  if(!r.ok){showError(friendly(r.status),lastFn);return;}
   lastReply=d;session.needs.push({q:d.routed.question||activePreset||'',qKey:d.routed.question?null:(activeKey||'media_input'),input:d.routed.input,route:d.routed.estimate.route,needs:d.routed.needs||{}});
   bumpTelemetry(d.routed);render(d);renderNeeds();renderRaw();
 }
 let busy=false;
 async function guarded(fn){
-  if(busy)return;busy=true;$('go').disabled=true;
-  $('out').replaceChildren(h('div',{class:'panel empty',text:t('working')}));
-  try{await fn();}catch(e){showError(String(e));}
-  finally{busy=false;$('go').disabled=false;}
+  if(busy)return;busy=true;$('go').disabled=true;lastFn=fn;
+  const box=h('div',{class:'panel empty',role:'status','aria-live':'polite',text:t('working')});
+  $('out').replaceChildren(box);
+  const t0=Date.now();
+  const timer=setInterval(()=>{const sec=Math.round((Date.now()-t0)/1000);box.textContent=t('working_s',{sec})+(sec>=20?' — '+t('still_working'):'');},1000);
+  try{await fn();}catch(e){showError(t('err_net'),fn);}
+  finally{clearInterval(timer);busy=false;$('go').disabled=false;}
 }
 function run(){
   return guarded(()=>send({url:'/api/ask',type:'application/json',body:JSON.stringify({question:$('q').value,input:'text',compare_baseline:$('cmp').checked,policy})}));
