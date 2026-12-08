@@ -2,20 +2,19 @@
 
 # KisanRoute
 
-**A Rust inference router for Indian farmer questions that never shows a pesticide dose unless a human-checked label row allows it.**
+**A Rust inference router that picks a path for each Indian farmer question and never shows a pesticide dose unless a human-checked label row allows it.**
+
+SNH'26 · Problem **SNH-AI-02 NeuroRoute** · AI track · Ayush Anand, Manipal University Jaipur
+
+**Live:** <https://kisanroute.proudbeach-00e2b0a0.southeastasia.azurecontainerapps.io> · **Demo video:** link in the submission form · **PPT:** link in the submission form
 
 [![CI](https://github.com/ayushanand27/SNH-26/actions/workflows/ci.yml/badge.svg)](https://github.com/ayushanand27/SNH-26/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-orange.svg)](Cargo.toml)
-[![Live demo](https://img.shields.io/badge/live%20demo-Azure-0078D4.svg)](https://kisanroute.proudbeach-00e2b0a0.southeastasia.azurecontainerapps.io)
-
-Live demo: <https://kisanroute.proudbeach-00e2b0a0.southeastasia.azurecontainerapps.io> · Demo video: (link added after recording) · [Impact](docs/IMPACT.md)
 
 </div>
 
-SpectoV National Hackathon SNH'26, AI track, problem **SNH-AI-02 NeuroRoute** (Rust). Team lead Ayush Anand, Manipal University Jaipur.
-
-![KisanRoute web page: headline, ask box, preset questions and a sample recorded live on 7 Dec 2026](docs/assets/home_desktop.png)
+![KisanRoute web page: Farmer view with the ask box and four example questions](docs/assets/home_desktop.png)
 
 ## What it does
 
@@ -24,23 +23,23 @@ SpectoV National Hackathon SNH'26, AI track, problem **SNH-AI-02 NeuroRoute** (R
 - **Escalates once when unsure.** An Easy or Moderate answer whose dose was withheld, or whose check confidence is low, is re-run on the next route inside the same cap; the trace shows both runs (added 8 Dec, not in the measured results).
 - **Logs the cost of every step**: tokens, ms and ₹ per node, a ₹4 per-question cap and a ₹150 daily cap, and a typed reason for every stop.
 
-## Problem statement checklist
+## NeuroRoute requirements → code
 
-| PS requirement | Status | Evidence |
+| Requirement | What KisanRoute does | File(s) |
 |---|---|---|
-| Which model runs | Done: Gemini 3.8 Flash answers every route; label lookup needs no model | [REQUIREMENTS.md](docs/REQUIREMENTS.md#2-decisions-per-input) |
-| Retrieval needed? | Done: Easy skips; Moderate and High risk retrieve (BM25). No accuracy effect on dev (0 / 0 discordant) | [RESULTS.md](docs/RESULTS.md) |
-| Vision / audio needed? | Done: Whisper for voice, Gemini for photos; measured on n = 12 each | [MEDIA_EVAL.md](docs/MEDIA_EVAL.md) |
-| External tool? | Done: dose gate on every route, BM25, label table | [DOSE_GATE.md](docs/DOSE_GATE.md) |
-| Second model verifies? | Done: DeepSeek v4.1 Flash on High risk, advisory (adds a KVK/KCC caution, never withholds) | [DECISIONS.md](docs/DECISIONS.md) D50 |
-| Compute budget, when to stop | Done: per-route compute, ₹4 per-question cap, typed stop kinds | `crates/core/src/stop.rs`, `config.live.toml` |
-| Estimator → graph → execution → confidence → escalation | Done | [ARCHITECTURE.md](docs/ARCHITECTURE.md) |
-| At least 3 components or models | Done: Gemini, DeepSeek, Whisper, BM25, dose gate, label lookup | [THIRD_PARTY.md](docs/THIRD_PARTY.md) |
-| Dynamic routing, confidence estimation | Implemented: rule estimator; verifier AUC 0.72 on High risk (n = 30, wide interval) | `results/dev_v6/report.md` |
-| Cost and latency tracking | Done: tokens, ms and ₹ per node; latency is seconds, not the PS example milliseconds | [RESULTS.md](docs/RESULTS.md) |
-| Measurable improvement over a fixed pipeline | **Partial.** Safety and cost gains; on fresh questions accuracy ties a fixed Gemini + gate | [RESULTS.md](docs/RESULTS.md), [NUMBERS.md](docs/NUMBERS.md) |
+| Complexity estimator | Rules score each question Easy, Moderate or High risk, with reasons | `crates/core/src/estimator.rs` |
+| Dynamic execution graph | A plan (DAG) per route; nodes added at run time are logged with why | `crates/core/src/plan.rs`, `crates/core/src/graph.rs` |
+| Model selection | Gemini 3.8 Flash answers; a named pesticide is answered from the label table with no model | `config.live.toml` `[routing]`, `crates/core/src/label.rs` |
+| Retrieval decision | Easy skips; Moderate and High risk retrieve KCC passages (BM25) | `crates/core/src/bm25.rs`, `crates/core/src/needs.rs` |
+| Confidence scoring | `min(judge, evidence, gate)`; capped at 0.4 when the second model disagrees | `crates/core/src/safety.rs`, `crates/core/src/confidence.rs` |
+| Verification (second model) | DeepSeek v4.1 Flash checks High-risk answers, advisory | `crates/app/src/executor.rs` (Verify node) |
+| Escalation + human hand-off | Easy or Moderate re-run once on the next route if a dose is withheld or confidence is low; else KVK / 1800-180-1551 | `crates/app/src/executor.rs` (`escalate_route`) |
+| Stopping and budget | ₹4 per question checked before every call, ₹150 a day, typed stop reasons | `crates/core/src/budget.rs`, `crates/core/src/stop.rs` |
+| Cost, latency, tokens | Every node logs tokens, ms and ₹; shown in the Expert view | `crates/core/src/cost.rs`, `crates/app/src/page.js` |
+| Comparison vs fixed pipeline | Paired runs against one model alone and one model + gate | `crates/app/src/kccheld.rs`, `crates/app/src/devshipped.rs`, `results/` |
+| Dose safety gate | Unit-aware check against 44 hand-checked CIB&RC rows; fails closed | `crates/core/src/dose.rs`, `data/dose_table.csv` |
 
-Full map to code and tests: [REQUIREMENTS.md](docs/REQUIREMENTS.md). Every number below has a source row in [NUMBERS.md](docs/NUMBERS.md).
+Every number below has a source row in [NUMBERS.md](docs/NUMBERS.md); what is not shown is in [LIMITATIONS.md](docs/LIMITATIONS.md).
 
 ## Results (honest)
 
@@ -74,13 +73,15 @@ flowchart TD
     CE -->|one pesticide named| LB[Label table, no model call]
     CE -->|Easy| A1[Gemini answers, low compute]
     CE -->|Moderate| R2[BM25 retrieve] --> A2[Gemini answers]
-    CE -->|High risk| R3[BM25 retrieve] --> A3[Gemini answers] --> V[DeepSeek verifies, advisory; skipped when the gate will remove the dose]
+    CE -->|High risk| R3[BM25 retrieve] --> A3[Gemini answers] --> V[DeepSeek verifies, advisory]
     V -->|disagrees| CA[Keep answer, add KVK or 1800-180-1551 caution]
     A1 --> DG[Dose gate]
     A2 --> DG
     V --> DG
     CA --> DG
-    DG -->|blocked| KCC[Hand off to Kisan Call Centre 1800-180-1551]
+    DG -->|blocked on Easy or Moderate| ESC[Re-run once on the next route]
+    ESC --> DG
+    DG -->|still blocked| KCC[Hand off to Kisan Call Centre 1800-180-1551]
     DG -->|allowed or no dose| OUT[Answer + trace + cost log]
     LB --> OUT
 ```
@@ -109,9 +110,11 @@ CI runs `cargo fmt --check`, `cargo clippy -D warnings` (`unwrap`, `expect`, `db
 
 The router does not beat one model plus the gate on accuracy or cost; the gate is strict and withholds most doses; photo diagnosis is weak; the dose table has one human reviewer. Full list: [LIMITATIONS.md](docs/LIMITATIONS.md). A research prototype, not a substitute for an agricultural officer.
 
-## Third-party technology
+## Third-party technology and help
 
-Gemini 3.8 Flash and DeepSeek v4.1 Flash through the Velona gateway; Groq Whisper for voice; BhashaBench-Krishi questions; Kisan Call Centre (KCC) records from a Hugging Face mirror (not redistributed in the image); the CIB&RC "Major Uses of Pesticides (Insecticides)" list as on 30.09.2026, a government publication marked for guidance, not legal purposes; routing ideas from RouteLLM, FrugalGPT and AutoMix. AI coding assistants were used during development. Details: [THIRD_PARTY.md](docs/THIRD_PARTY.md), [NOTICE](NOTICE).
+Gemini 3.8 Flash and DeepSeek v4.1 Flash through the Velona gateway; Groq Whisper for voice; BhashaBench-Krishi; Kisan Call Centre records (Hugging Face mirror, not redistributed); the CIB&RC "Major Uses of Pesticides" list (30.09.2026, for guidance); routing ideas from RouteLLM, FrugalGPT and AutoMix, no code copied. Details: [THIRD_PARTY.md](docs/THIRD_PARTY.md), [NOTICE](NOTICE).
+
+**Built with help from** Claude and Gemini as coding assistants. The design, the data checks and the dose-table verification against the CIB&RC list were done by me.
 
 ## License
 
