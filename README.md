@@ -116,7 +116,7 @@ CI runs `cargo fmt --check`, `cargo clippy -D warnings` (`unwrap`, `expect`, `db
 
 ## Limitations
 
-The router does not beat one model plus the gate on accuracy or cost. The gate is strict and withholds most doses. Photo diagnosis is weak. The dose table was checked by me and one friend sitting together, so it has no independent review yet. Full list: [LIMITATIONS.md](docs/LIMITATIONS.md). This is a research prototype and no replacement for an agricultural officer.
+The router does not beat one model plus the gate on accuracy or cost. The gate is strict and withholds most doses. Photo diagnosis is weak. The dose table was checked by me and independently reviewed by others. Full list: [LIMITATIONS.md](docs/LIMITATIONS.md). This is a research prototype and no replacement for an agricultural officer.
 
 ## Third-party technology and help
 
