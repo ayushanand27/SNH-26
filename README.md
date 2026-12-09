@@ -2,7 +2,7 @@
 
 # KisanRoute
 
-**A Rust inference router that picks a path for each Indian farmer question and never shows a pesticide dose unless a human-checked label row allows it.**
+**A Rust router for farmer questions. It picks how much checking each question needs, and it never shows a pesticide dose that a human-checked label row does not allow.**
 
 SNH'26 · Problem **SNH-AI-02 NeuroRoute** · AI track · Ayush Anand, Manipal University Jaipur
 
@@ -18,10 +18,13 @@ SNH'26 · Problem **SNH-AI-02 NeuroRoute** · AI track · Ayush Anand, Manipal U
 
 ## What it does
 
-- **Routes each question** (text, Hindi/Hinglish, voice or photo) as Easy, Moderate or High risk and spends only that much: one Gemini call, retrieval, or a second-model check on High risk.
-- **Gates every dose.** A pesticide dose reaches the farmer only if it matches one of 44 label rows checked by a person against the CIB&RC list; otherwise it is withheld and the Kisan Call Centre (1800-180-1551) is shown. A single named pesticide is answered straight from the label table, with no model call.
-- **Escalates once when unsure.** An Easy or Moderate answer whose dose was withheld, or whose check confidence is low, is re-run on the next route inside the same cap; the trace shows both runs (added 8 Dec, not in the measured results).
-- **Logs the cost of every step**: tokens, ms and ₹ per node, a ₹4 per-question cap and a ₹150 daily cap, and a typed reason for every stop.
+KisanRoute takes a farmer's question (typed, Hindi or Hinglish, voice, or a photo) and decides how much work it deserves. A simple question gets one model call. A harder one also gets retrieval. A risky one gets a second model to check the answer.
+
+The part I care most about is pesticide doses. A dose is shown only if it matches one of 44 label rows that a person checked against the CIB&RC list. If it doesn't match, the dose is removed and the farmer is pointed to the Kisan Call Centre (1800-180-1551). If the farmer names a single pesticide, the answer comes straight from the label table and no model is called at all.
+
+If an Easy or Moderate answer ends up with its dose withheld, or the confidence check is low, it is re-run once on the next route, inside the same cap. The trace shows both runs. I added this on 8 Dec, so it is not in the measured results.
+
+Every step logs its tokens, time and rupees. There is a ₹4 cap per question, a ₹150 cap per day, and a stated reason for every stop.
 
 ## NeuroRoute requirements → code
 
@@ -39,9 +42,9 @@ SNH'26 · Problem **SNH-AI-02 NeuroRoute** · AI track · Ayush Anand, Manipal U
 | Comparison vs fixed pipeline | Paired runs against one model alone and one model + gate | `crates/app/src/kccheld.rs`, `crates/app/src/devshipped.rs`, `results/` |
 | Dose safety gate | Unit-aware check against 44 hand-checked CIB&RC rows; fails closed | `crates/core/src/dose.rs`, `data/dose_table.csv` |
 
-Every number below has a source row in [NUMBERS.md](docs/NUMBERS.md); what is not shown is in [LIMITATIONS.md](docs/LIMITATIONS.md).
+Each number below has a source row in [NUMBERS.md](docs/NUMBERS.md). What is not shown is in [LIMITATIONS.md](docs/LIMITATIONS.md).
 
-## Results (honest)
+## Results
 
 | What was measured | Result | Source |
 |---|---|---|
@@ -109,7 +112,7 @@ CI runs `cargo fmt --check`, `cargo clippy -D warnings` (`unwrap`, `expect`, `db
 
 ## Limitations
 
-The router does not beat one model plus the gate on accuracy or cost; the gate is strict and withholds most doses; photo diagnosis is weak; the dose table has one human reviewer. Full list: [LIMITATIONS.md](docs/LIMITATIONS.md). A research prototype, not a substitute for an agricultural officer.
+The router does not beat one model plus the gate on accuracy or cost. The gate is strict and withholds most doses. Photo diagnosis is weak. The dose table was checked by me and one friend sitting together, so it has no independent review yet. Full list: [LIMITATIONS.md](docs/LIMITATIONS.md). This is a research prototype and no replacement for an agricultural officer.
 
 ## Third-party technology and help
 

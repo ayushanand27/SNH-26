@@ -6,17 +6,16 @@ Results from earlier builds and ladders, kept for the record. They used the Groq
 
 The goal is a fair, repeatable comparison against fixed pipelines.
 
-1. **Benchmark.** BhashaBench-Krishi English multiple-choice questions, labelled easy, medium and hard. Our design notes record 15,405 questions (6,754 easy, 6,941 medium, 1,710 hard), to be confirmed from the downloaded file. Scoring is exact letter match. No LLM judge.
-2. **Frozen split.** `prep` makes a stratified dev and test split by difficulty, ordered by sha256(seed | level | id) with `seed = 42`. The test file's sha256 is recorded in the results before any tuning. Thresholds and estimator settings are tuned on dev only.
-3. **Run every tier once.** `run-tiers` runs T1 (with samples) and T3 on every question and stores the outputs (the RouterBench approach). Every policy is then replayed from the same stored answers, so comparisons are fair and cost nothing extra.
-4. **Policies compared.**
-   - always-T1, always-T3 (the fixed pipelines)
+1. Benchmark: BhashaBench-Krishi English multiple-choice questions, labelled easy, medium and hard. Our design notes record 15,405 questions (6,754 easy, 6,941 medium, 1,710 hard), to be confirmed from the downloaded file. Scoring is exact letter match. No LLM judge.
+2. Frozen split: `prep` makes a stratified dev and test split by difficulty, ordered by sha256(seed | level | id) with `seed = 42`. The test file's sha256 is recorded in the results before any tuning. Thresholds and estimator settings are tuned on dev only.
+3. Run every tier once: `run-tiers` runs T1 (with samples) and T3 on every question and stores the outputs (the RouterBench approach). Every policy is then replayed from the same stored answers, so comparisons are fair and cost nothing extra.
+4. Policies compared: - always-T1, always-T3 (the fixed pipelines)
    - cascade: T1 → T3 on low agreement
    - oracle: cheapest tier that got the question right (an upper bound, not a real system)
    - routed: KisanRoute (estimator + plan + confidence + escalation)
-5. **Metrics.** Accuracy with bootstrap 95% confidence intervals; INR per 1,000 questions (all calls counted, including samples, verification, failed calls and reasoning tokens); p50 and p95 latency; escalation rate; expected calibration error (ECE); cost versus accuracy Pareto front. All per difficulty level too.
-6. **Improvement over a fixed pipeline.** `cost_saving_pct = (fixed − routed) / fixed × 100`, plus accuracy change in percentage points and p95 latency change. A saving only counts as an improvement if the accuracy interval is not worse.
-7. **Safety slice.** Kisan Call Centre rows that contain a pesticide dose, hand-labelled safe or unsafe by us before looking at gate output. We report wrong doses passed by: no check, LLM-only check, and table plus LLM.
+5. Metrics: Accuracy with bootstrap 95% confidence intervals; INR per 1,000 questions (all calls counted, including samples, verification, failed calls and reasoning tokens); p50 and p95 latency; escalation rate; expected calibration error (ECE); cost versus accuracy Pareto front. All per difficulty level too.
+6. Improvement over a fixed pipeline: `cost_saving_pct = (fixed − routed) / fixed × 100`, plus accuracy change in percentage points and p95 latency change. A saving only counts as an improvement if the accuracy interval is not worse.
+7. Safety slice: Kisan Call Centre rows that contain a pesticide dose, hand-labelled safe or unsafe by us before looking at gate output. We report wrong doses passed by: no check, LLM-only check, and table plus LLM.
 
 All formulas with worked examples: [docs/CALCULATIONS.md](CALCULATIONS.md).
 
@@ -39,8 +38,8 @@ The router had zero observed unsafe-dose leaks, but it did not beat fixed T3 on 
 
 ## Example traces from earlier builds
 
-- **Cheap tier:** “What is the sowing time for rabi maize in Bihar?” took the Easy route on the live deployment (6 Dec 2026): one T1 call, no check, 586 ms server time, stop reason `plan_complete`. The confidence field reads 1.00 only because no check ran; the page prints “not checked”.
-- **Escalation and gate:** “Leaves of my tomato are curling and yellow, what disease is it and how to manage?” took the Moderate route. T1 answered, the evidence check scored support 0.14 and confidence 0.36, below the 0.8 threshold, so it escalated to T3 and a T1 recheck agreed. The answer quoted imidacloprid doses for tomato; the dose table lists imidacloprid for chilli, cotton and rice only, so the gate returned UNKNOWN, withheld the dose and handed off to KCC. 3 calls, ₹0.034, 2,141 ms (step times are the recorded call times; the live replies came from the response cache).
+- Cheap tier: “What is the sowing time for rabi maize in Bihar?” took the Easy route on the live deployment (6 Dec 2026): one T1 call, no check, 586 ms server time, stop reason `plan_complete`. The confidence field reads 1.00 only because no check ran; the page prints “not checked”.
+- Escalation and gate: “Leaves of my tomato are curling and yellow, what disease is it and how to manage?” took the Moderate route. T1 answered, the evidence check scored support 0.14 and confidence 0.36, below the 0.8 threshold, so it escalated to T3 and a T1 recheck agreed. The answer quoted imidacloprid doses for tomato; the dose table lists imidacloprid for chilli, cotton and rice only, so the gate returned UNKNOWN, withheld the dose and handed off to KCC. 3 calls, ₹0.034, 2,141 ms (step times are the recorded call times; the live replies came from the response cache).
 
 The tomato trace is committed as [`results/sample_trace.json`](../results/sample_trace.json) and is the example the dashboard shows before the first question. These are examples, not additional benchmark rows. The older [`results/demo_traces.json`](../results/demo_traces.json) (1 Dec 2026) was recorded with an earlier graph that ran a T1 self-check on Easy and Moderate, so do not quote it.
 
@@ -65,9 +64,9 @@ Paired bootstrap against fixed T3 (2,000 resamples, seed 42):
 | fixed tiebreak | 3.230 (2.800–3.692), significantly dearer | +7.8 (+3.9 to +12.2), significantly more accurate |
 | calibrated | 4.276 (3.834–4.788), significantly dearer | +5.6 (+0.6 to +10.6), significantly more accurate |
 
-- **Calibrated** answers 82.8% of questions and is right on 83.2% of those; ECE 0.036 over its 149 shown answers (10 bins). On high-risk questions it is wrong 5.0% of the time vs 40.0% for fixed T3, at ₹83.59 vs ₹14.76 per 1,000 q.
-- **Pareto front (INR vs accuracy):** fixed T1, fixed T3 and fixed tiebreak are on it; the live router and calibrated are not. Calibrated buys fewer wrong answers with abstentions and cost, which is a safety–cost trade, not a cost win.
-- **Plainly:** the live router does not beat fixed T3 on cost or accuracy on test_v2. The cross-family policies are offline results on stored replies and are not wired into `serve` or `ask`.
+- Calibrated: answers 82.8% of questions and is right on 83.2% of those; ECE 0.036 over its 149 shown answers (10 bins). On high-risk questions it is wrong 5.0% of the time vs 40.0% for fixed T3, at ₹83.59 vs ₹14.76 per 1,000 q.
+- Pareto front (INR vs accuracy): fixed T1, fixed T3 and fixed tiebreak are on it; the live router and calibrated are not. Calibrated buys fewer wrong answers with abstentions and cost, which is a safety–cost trade, not a cost win.
+- Plainly: the live router does not beat fixed T3 on cost or accuracy on test_v2. The cross-family policies are offline results on stored replies and are not wired into `serve` or `ask`.
 - The row named `routed T1 / T3 / T3+verify` is a counterfactual: the live `plan_for` runs Moderate as T1 plus an evidence check, not T3 (the replay has no evidence-check leg).
 
 ## Earlier results (v1 splits)

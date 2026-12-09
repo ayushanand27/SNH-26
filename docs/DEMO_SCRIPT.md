@@ -8,7 +8,7 @@ Design on screen (D48/D50/D57): Gemini 3.8 Flash answers every route; the DeepSe
 
 1. Keys closed, no `.env` on screen, notifications off. Browser 1280 x 720, English, one tab.
 2. Check the wallet (Velona by UPI) and Groq quota. The whole script costs a few rupees at most (per-question cap ₹4).
-3. **Cache warning.** A repeated question returns the same ms and ₹ from the answer cache. Record each beat with the exact wording below, once. If you need a retake, change one word of the question (for example add "please"); do not claim the cached timing.
+3. Cache warning: A repeated question returns the same ms and ₹ from the answer cache. Record each beat with the exact wording below, once. If you need a retake, change one word of the question (for example add "please"); do not claim the cached timing.
 4. Open Settings once and tick **Compare with Unguarded** before beat 5. Untick nothing else.
 5. Latency varies a lot between runs (Easy took 10 to 28 s in dry-runs). **Make no speed claim on camera.** Say what the screen says. If a call is slow, keep talking over the elapsed counter.
 6. Offline backup (every beat): run `kisanroute --offline serve --port 8081`; the page shows "Demo mode, no internet needed". Put a title card "MOCK: canned answers, not provider measurements". Never mix offline numbers with live ones.
@@ -54,21 +54,21 @@ Expected values are from live dry-runs on the deployed backend on 8 Dec 2026, ru
 
 ## Flagged, not hidden
 
-- **Latency is inconsistent** (Easy 10 to 28 s; Unguarded is sometimes faster). No speed claim in the narration.
-- **Moderate presets are unreliable.** The built-in tomato preset and "yellow rust in wheat" ended in dose_gate_blocked on Moderate in dry-runs. Use the cotton-wilt question typed by hand, not the preset chip.
-- **Smoke check mismatch.** `smoke_live.ps1` expects the onion-storage question to route Moderate; the estimator routes it Easy (known gap, [DEPLOY.md](DEPLOY.md)).
-- **Label lookups have no second model.** Do not say "second model agreed" on beats 6 and 7.
+- Latency is inconsistent: (Easy 10 to 28 s; Unguarded is sometimes faster). No speed claim in the narration.
+- Moderate presets are unreliable: The built-in tomato preset and "yellow rust in wheat" ended in dose_gate_blocked on Moderate in dry-runs. Use the cotton-wilt question typed by hand, not the preset chip.
+- Smoke check mismatch: `smoke_live.ps1` expects the onion-storage question to route Moderate; the estimator routes it Easy (known gap, [DEPLOY.md](DEPLOY.md)).
+- Label lookups have no second model: Do not say "second model agreed" on beats 6 and 7.
 - **Hinglish answers are mostly English**; one Hinglish fertiliser question ended in dose_gate_blocked.
-- **The gate withheld 146 of 150 shipped KCC answers.** It is safe but strict; say so, as in beat 9.
-- **Moderate recall, High-risk accuracy, photo diagnosis (4 of 12) and a valid High-risk load test are not shown.** See [LIMITATIONS.md](LIMITATIONS.md).
+- The gate withheld 146 of 150 shipped KCC answers: It is safe but strict; say so, as in beat 9.
+- Moderate recall, High-risk accuracy, photo diagnosis (4 of 12) and a valid High-risk load test are not shown: See [LIMITATIONS.md](LIMITATIONS.md).
 
 ## If something fails on camera
 
-- **Provider error or hang.** Say: "The provider is not answering; the system hands off to the Kisan Call Centre rather than guessing." Then use the offline take for that beat, labelled MOCK.
-- **Verifier flags instead of agrees (beat 4).** Say what the screen shows; do not re-run until it agrees.
-- **Beat 5 returns a different route.** Read the screen; if the gate does not withhold, swap to the committed Benchmarks tab and say so.
-- **Page will not load.** Offline server on 8081, MOCK card.
-- **Asked about a number not in NUMBERS.md.** Say it is not claimed.
+- Provider error or hang: Say: "The provider is not answering; the system hands off to the Kisan Call Centre rather than guessing." Then use the offline take for that beat, labelled MOCK.
+- Verifier flags instead of agrees (beat 4): Say what the screen shows; do not re-run until it agrees.
+- Beat 5 returns a different route: Read the screen; if the gate does not withhold, swap to the committed Benchmarks tab and say so.
+- Page will not load: Offline server on 8081, MOCK card.
+- Asked about a number not in NUMBERS.md: Say it is not claimed.
 
 ## Post-submission (not built, not claimed)
 

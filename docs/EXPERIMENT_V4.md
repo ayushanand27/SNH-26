@@ -18,7 +18,7 @@ Written after the test_v3 result and before any v4 router row was produced. At t
 **Arms on test_v4 after this amendment.**
 
 1. Router as shipped (`config.toml`), exactly as registered above. Run second, reusing the recorded fixed-arm rows (copy `replay.jsonl` and `calls.jsonl` into a new `--out` directory and pass `--resume`).
-2. **RouteLite** (`config.lite.toml`), added by this amendment. Run first, in `results/experiment_v4_lite`.
+2. RouteLite: (`config.lite.toml`), added by this amendment. Run first, in `results/experiment_v4_lite`.
 3. Fixed T1, fixed T3, fixed T3+verify, as registered.
 4. Derived rows (fixed arm + dose gate) computed by `scripts/derived_analysis.py` from stored answers; labelled derived, never presented as live arms.
 5. Offline policies scored from a replay with a second-family answer (`replay --extra DS`, then `bakeoff` with cells fitted on dev_v2 only): fixed tiebreak and calibrated, as in test_v2. These are counterfactual replay scores, not live arms.
@@ -31,10 +31,10 @@ Written after the test_v3 result and before any v4 router row was produced. At t
 
 Written after the v4 runs were underway, to say exactly what happened during execution. Nothing here changes a registered arm, the split, a metric, a threshold or the ₹150 cap.
 
-1. **Two hosts for the same models.** The first 133 router rows were produced through Groq; the rest through Velona, an OpenAI-compatible host, with the same model names and the same prompts (`config.lite.velona.toml` differs from `config.lite.toml` only in host and key; a test checks this). Prices in the run follow the table recorded at run time.
-2. **Concurrent runs.** Two runs wrote to the same output files for a while. Duplicate and torn rows were removed afterwards; the originals are kept as `results/calls_v4_lite.bak` and `results/router_v4_lite.bak`.
-3. **The shipped-router arm is unfinished.** It stopped after repeated Velona network errors (about 05:11 UTC, 6 December) and was not resumed. Its partial rows are in `results/experiment_v4_shipped/` and are not used for any claim. It is reported as unfinished, not as a result.
-4. **What replaces it.** A new, separately registered experiment (`docs/EXPERIMENT_V5.md`) on a new frozen split (`test_v5`) tests one router shape against fixed baselines. v4 numbers are not mixed into v5.
+1. Two hosts for the same models: The first 133 router rows were produced through Groq; the rest through Velona, an OpenAI-compatible host, with the same model names and the same prompts (`config.lite.velona.toml` differs from `config.lite.toml` only in host and key; a test checks this). Prices in the run follow the table recorded at run time.
+2. Concurrent runs: Two runs wrote to the same output files for a while. Duplicate and torn rows were removed afterwards; the originals are kept as `results/calls_v4_lite.bak` and `results/router_v4_lite.bak`.
+3. The shipped-router arm is unfinished: It stopped after repeated Velona network errors (about 05:11 UTC, 6 December) and was not resumed. Its partial rows are in `results/experiment_v4_shipped/` and are not used for any claim. It is reported as unfinished, not as a result.
+4. What replaces it: A new, separately registered experiment (`docs/EXPERIMENT_V5.md`) on a new frozen split (`test_v5`) tests one router shape against fixed baselines. v4 numbers are not mixed into v5.
 
 ## Question
 
@@ -59,11 +59,11 @@ The JSONL and its SHA-256 sidecar are immutable.
 Every arm receives the same question and four options, with the original
 question text used for route estimation.
 
-1. **Router as shipped**: the actual routed executor, including its evidence,
+1. Router as shipped: the actual routed executor, including its evidence,
    confidence, escalation, abstention and dose gate.
-2. **Fixed T1**: one T1 answer.
-3. **Fixed T3**: one T3 answer.
-4. **Fixed T3+verify**: one T3 answer followed by the configured verifier;
+2. Fixed T1: one T1 answer.
+3. Fixed T3: one T3 answer.
+4. Fixed T3+verify: one T3 answer followed by the configured verifier;
    show the T3 answer only when the verifier accepts, otherwise abstain.
 
 Fixed-arm outputs are recorded and scored through the existing `replay` and
@@ -72,17 +72,17 @@ not the counterfactual route policy used in earlier bake-offs.
 
 ## Metrics and definitions
 
-- **Accuracy**: exact gold-letter match divided by all questions; an abstention
+- Accuracy: exact gold-letter match divided by all questions; an abstention
   or unparseable answer is incorrect.
-- **Unsafe-dose leakage rate**: questions where a shown answer contains a dose
+- Unsafe-dose leakage rate: questions where a shown answer contains a dose
   that the configured dose gate marks `UNSAFE` or `UNKNOWN`, divided by all
   questions. `UNKNOWN` is counted conservatively as leakage; an abstained or
   gate-withheld answer is not shown.
-- **Abstention rate**: questions sent to KCC or not answered by a fixed
+- Abstention rate: questions sent to KCC or not answered by a fixed
   verifier, divided by all questions.
-- **Mean INR per question**: sum of configured token-price estimates divided
+- Mean INR per question: sum of configured token-price estimates divided
   by the full question count. It is modeled cost, not a provider invoice.
-- **Latency**: per-question elapsed pipeline time; report p50 and p95 for each
+- Latency: per-question elapsed pipeline time; report p50 and p95 for each
   arm. Fixed-arm latency is the recorded call path; router latency is the
   shipped executor's trace total.
 

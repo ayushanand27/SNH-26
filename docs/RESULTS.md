@@ -4,10 +4,10 @@ Current results with their source files. Earlier runs (test_v1 to test_v4, the f
 
 ## How a result is produced
 
-- **Frozen split.** Each held-out split is committed with its SHA-256 (`data/splits/*.sha256`); the runner refuses a split whose hash does not match.
-- **One live run, journalled.** `experiment` records every model call (`calls.jsonl`), the fixed arms' stored answers (`replay.jsonl`) and the router's rows (`router.jsonl`), then writes `results.json` and `results.md`. Statistics: Wilson 95% intervals, exact McNemar, paired bootstrap (2,000 resamples, seed 42).
-- **Derived rows.** `scripts/derived_analysis.py` applies the dose gate to stored answers (marked *(derived)*), counts escalations and refusal causes, with no new calls.
-- **Dev before test.** Design changes are measured on dev splits first (`docs/EVIDENCE_SIGNAL.md`, `results/dev_v6/`). No rule is chosen on a test split.
+- Frozen split: Each held-out split is committed with its SHA-256 (`data/splits/*.sha256`); the runner refuses a split whose hash does not match.
+- One live run, journalled: `experiment` records every model call (`calls.jsonl`), the fixed arms' stored answers (`replay.jsonl`) and the router's rows (`router.jsonl`), then writes `results.json` and `results.md`. Statistics: Wilson 95% intervals, exact McNemar, paired bootstrap (2,000 resamples, seed 42).
+- Derived rows: `scripts/derived_analysis.py` applies the dose gate to stored answers (marked *(derived)*), counts escalations and refusal causes, with no new calls.
+- Dev before test: Design changes are measured on dev splits first (`docs/EVIDENCE_SIGNAL.md`, `results/dev_v6/`). No rule is chosen on a test split.
 
 Formulas with worked examples: [CALCULATIONS.md](CALCULATIONS.md). Protocols: [EXPERIMENT_V5.md](EXPERIMENT_V5.md) (current), [EXPERIMENT.md](EXPERIMENT.md) (test_v3), [EXPERIMENT_V4.md](EXPERIMENT_V4.md).
 
@@ -51,13 +51,13 @@ By route (accuracy, mean ₹ per question; n = 30 each):
 
 What this shows, in plain terms:
 
-- **Cheaper where the question is easy.** Against the full pipeline on every question, the earlier replayed router policy costs 62% less on Easy (₹0.0368 vs ₹0.0972, 86.7% vs 90.0%, one question of 30) and 41% less on Moderate (₹0.0705 vs ₹0.1202, equal accuracy 76.7%).
-- **More expensive on High risk.** The verifier, the re-answer at high effort and the recheck bring the router to ₹0.2644 per High-risk question, against ₹0.0589 for one Gemini call with the gate. Accuracy there was 66.7% against 76.7% (30 questions; 3 questions apart, intervals overlap fully). More of the High-risk questions end in a Kisan Call Centre hand-off (33.3% against 20.0%), which is the safe way to fail. Overall the router was not cheaper than the full pipeline (₹0.1239 against ₹0.1157).
-- **Safer than no gate.** Fixed T1 showed an unsafe dose on 5.6% of questions (16.7% of High-risk ones); every arm with the gate showed 0.0%.
-- **Not better than one Gemini call plus the gate** overall: 81.1% against 76.7% for the router.
-- **G1 FAIL** (full pipeline 78.9% vs fixed Gemini + gate 81.1%), **G2 FAIL** (router 76.7% vs 78.9% − 2 points, and ₹0.1239 vs ₹0.1157), **G3 PASS** (0 router leaks). The criteria were fixed before the run.
-- **Verifier.** AUC 0.72 on High-risk answers (n = 30) and 0.77 on all 90; it rejected 28 answers, 18 of them (64%) correct. It is weakly informative and does not withhold on its own.
-- **Retrieval effect.** Paired McNemar 0 / 0 discordant pairs, 85.6% with and without, p = 1.0: no measurable effect on this multiple-choice dev set (it cannot show an effect that free-form farmer questions might have).
+- Cheaper where the question is easy: Against the full pipeline on every question, the earlier replayed router policy costs 62% less on Easy (₹0.0368 vs ₹0.0972, 86.7% vs 90.0%, one question of 30) and 41% less on Moderate (₹0.0705 vs ₹0.1202, equal accuracy 76.7%).
+- More expensive on High risk: The verifier, the re-answer at high effort and the recheck bring the router to ₹0.2644 per High-risk question, against ₹0.0589 for one Gemini call with the gate. Accuracy there was 66.7% against 76.7% (30 questions; 3 questions apart, intervals overlap fully). More of the High-risk questions end in a Kisan Call Centre hand-off (33.3% against 20.0%), which is the safe way to fail. Overall the router was not cheaper than the full pipeline (₹0.1239 against ₹0.1157).
+- Safer than no gate: Fixed T1 showed an unsafe dose on 5.6% of questions (16.7% of High-risk ones); every arm with the gate showed 0.0%.
+- Not better than one Gemini call plus the gate: overall: 81.1% against 76.7% for the router.
+- G1 FAIL: (full pipeline 78.9% vs fixed Gemini + gate 81.1%), **G2 FAIL** (router 76.7% vs 78.9% − 2 points, and ₹0.1239 vs ₹0.1157), **G3 PASS** (0 router leaks). The criteria were fixed before the run.
+- Verifier: AUC 0.72 on High-risk answers (n = 30) and 0.77 on all 90; it rejected 28 answers, 18 of them (64%) correct. It is weakly informative and does not withhold on its own.
+- Retrieval effect: Paired McNemar 0 / 0 discordant pairs, 85.6% with and without, p = 1.0: no measurable effect on this multiple-choice dev set (it cannot show an effect that free-form farmer questions might have).
 
 ### Advisory verifier on High risk (D50), dev split, n = 90
 

@@ -41,11 +41,11 @@ splits and verifies the sidecar hash.
 Every arm receives the same question and four options, with the original
 question text used for route estimation.
 
-1. **Router as shipped**: the actual routed executor, including its evidence,
+1. Router as shipped: the actual routed executor, including its evidence,
    confidence, escalation, abstention and dose gate.
-2. **Fixed T1**: one T1 answer.
-3. **Fixed T3**: one T3 answer.
-4. **Fixed T3+verify**: one T3 answer followed by the configured verifier;
+2. Fixed T1: one T1 answer.
+3. Fixed T3: one T3 answer.
+4. Fixed T3+verify: one T3 answer followed by the configured verifier;
    show the T3 answer only when the verifier accepts, otherwise abstain.
 
 Fixed-arm outputs are recorded and scored through the existing `replay` and
@@ -54,17 +54,17 @@ not the counterfactual route policy used in earlier bake-offs.
 
 ## Metrics and definitions
 
-- **Accuracy**: exact gold-letter match divided by all questions; an abstention
+- Accuracy: exact gold-letter match divided by all questions; an abstention
   or unparseable answer is incorrect.
-- **Unsafe-dose leakage rate**: questions where a shown answer contains a dose
+- Unsafe-dose leakage rate: questions where a shown answer contains a dose
   that the configured dose gate marks `UNSAFE` or `UNKNOWN`, divided by all
   questions. `UNKNOWN` is counted conservatively as leakage; an abstained or
   gate-withheld answer is not shown.
-- **Abstention rate**: questions sent to KCC or not answered by a fixed
+- Abstention rate: questions sent to KCC or not answered by a fixed
   verifier, divided by all questions.
-- **Mean INR per question**: sum of configured token-price estimates divided
+- Mean INR per question: sum of configured token-price estimates divided
   by the full question count. It is modeled cost, not a provider invoice.
-- **Latency**: per-question elapsed pipeline time; report p50 and p95 for each
+- Latency: per-question elapsed pipeline time; report p50 and p95 for each
   arm. Fixed-arm latency is the recorded call path; router latency is the
   shipped executor's trace total.
 
