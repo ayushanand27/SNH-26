@@ -16,11 +16,13 @@ KisanRoute is aimed at that gap: a quick first answer that never shows a dose th
 
 ## What is measured today
 
-- Unsafe doses shown on dev (n = 90): 0.0% with the gate, 5.6% for a model alone.
-- On 150 real Kisan Call Centre pesticide questions, a model alone showed an unsafe dose in 11 (7.3%). After a hand check, 6 of those 11 were real over-label doses. The shipped design showed none (`results/kcc_heldout_v1/`).
-- Cost per question on dev: ₹0.0720 for the shipped design against ₹0.1157 for verifying everything. That is 38% less. The p95 latency is 11.7 s against 49.5 s.
-- Held-out accuracy on Easy and Moderate (n = 200): 79.0%, the same as fixed Gemini + gate.
-- Live load, Easy questions, 4 at once, 40 questions: all answered, 0.37 requests a second, median 6.1 s.
+| Point |
+|---|
+| Unsafe doses shown on dev (n = 90): 0.0% with the gate, 5.6% for a model alone. |
+| On 150 real Kisan Call Centre pesticide questions, a model alone showed an unsafe dose in 11 (7.3%). After a hand check, 6 of those 11 were real over-label doses. The shipped design showed none (`results/kcc_heldout_v1/`). |
+| Cost per question on dev: ₹0.0720 for the shipped design against ₹0.1157 for verifying everything. That is 38% less. The p95 latency is 11.7 s against 49.5 s. |
+| Held-out accuracy on Easy and Moderate (n = 200): 79.0%, the same as fixed Gemini + gate. |
+| Live load, Easy questions, 4 at once, 40 questions: all answered, 0.37 requests a second, median 6.1 s. |
 
 The 38% needs reading carefully. It is the saving against running the full pipeline on every question. It is not a saving against one big model, and accuracy is level with the simple baseline, not better. In the High-risk live runs, 2 of 40 requests timed out at 60 s. More in [LIMITATIONS.md](LIMITATIONS.md).
 
@@ -38,14 +40,16 @@ None of this has been piloted and no farmer has used KisanRoute.
 
 These come from reading the code.
 
-- **Only 4 questions run at once per replica** (`MAX_IN_FLIGHT` in `server.rs`). A fifth gets an instant 503. Raise it only after load-testing the providers, then add replicas.
-- **There is one replica** ([DEPLOY.md](DEPLOY.md), `--max-replicas 1`), so no failover. Running several is easy to configure.
-- **The ₹150 daily cap and the per-IP rate limit live inside the server process.** With several replicas each would count separately and the cap would be wrong. Both need a shared store such as Redis.
-- **The answer cache and call log are local files.** They are lost with the container and not shared between replicas.
-- **Live latency is set by Gemini and DeepSeek, not by our code.** A second provider per tier and a queue with back-pressure would help.
-- **The dose table has 44 rows.** Any other crop and chemical pair is handed off. This is the real ceiling, and the next section covers it.
-- **Retrieval on the live image only searches the 44 label rows**, because the Kisan Call Centre mirror has no licence and is not shipped. A licensed or government corpus would fix that.
-- **Answers are in English** even when the question is Hindi or Hinglish. Each new language needs its own evaluation before I would advertise it.
+| Limit | What it means |
+|---|---|
+| Only 4 questions run at once per replica | (`MAX_IN_FLIGHT` in `server.rs`). A fifth gets an instant 503. Raise it only after load-testing the providers, then add replicas. |
+| There is one replica | ([DEPLOY.md](DEPLOY.md), `--max-replicas 1`), so no failover. Running several is easy to configure. |
+| The ₹150 daily cap and the per-IP rate limit live inside the server process | With several replicas each would count separately and the cap would be wrong. Both need a shared store such as Redis. |
+| The answer cache and call log are local files | They are lost with the container and not shared between replicas. |
+| Live latency is set by Gemini and DeepSeek, not by our code | A second provider per tier and a queue with back-pressure would help. |
+| The dose table has 44 rows | Any other crop and chemical pair is handed off. This is the real ceiling, and the next section covers it. |
+| Retrieval on the live image only searches the 44 label rows | , because the Kisan Call Centre mirror has no licence and is not shipped. A licensed or government corpus would fix that. |
+| Answers are in English | even when the question is Hindi or Hinglish. Each new language needs its own evaluation before I would advertise it. |
 
 One thing that helps: routing, tiers, prices, caps and policies are in `config.live.toml`, not in code. Changing a model or a budget is a config edit plus a re-run of the evaluation.
 
@@ -79,12 +83,14 @@ Each step has a test it must pass before I would call it done.
 5. **Learn from use.** With consent, log questions, routes, escalations and outcomes, and refit the estimator on them. Done when a pre-registered held-out comparison beats the current router on cost at equal accuracy and zero unsafe doses.
 6. **Offer open-weight and on-premise.** Run one tier on an open-weight model, possibly fine-tuned on verified agricultural Q&A, for places that cannot send data to a provider. Same evaluation, same gate, no regression.
 
-Step 5 is not automatic. The earlier router answered 41.5% against 82.0% for fixed T3 on test_v5, and the current one did not beat Gemini + gate on dev (G2 FAIL). More data only helps if it is tested just as strictly. Step 6 is last because the gate does not depend on the model, but a smaller model's accuracy is unproven.
+Step 5 is not automatic. The earlier router answered 41.5% against 82.0% for fixed T3 on test_v5, and the current one did not beat Gemini + gate on dev (it failed the pre-set cost and accuracy check). More data only helps if it is tested just as strictly. Step 6 is last because the gate does not depend on the model, but a smaller model's accuracy is unproven.
 
 ## What I am not claiming
 
-- No farmer has used it, so usefulness and adoption are unmeasured.
-- The 38% is against verify-everything, on dev, at list prices.
-- I have not shown any accuracy gain over a plain Gemini + gate setup.
-- The verifier is weak (3 of 11 High-risk flags were wrong answers) and advisory only.
-- It does not replace the label, a KVK or the Kisan Call Centre.
+| Point |
+|---|
+| No farmer has used it, so usefulness and adoption are unmeasured. |
+| The 38% is against verify-everything, on dev, at list prices. |
+| I have not shown any accuracy gain over a plain Gemini + gate setup. |
+| The verifier is weak (3 of 11 High-risk flags were wrong answers) and advisory only. |
+| It does not replace the label, a KVK or the Kisan Call Centre. |
