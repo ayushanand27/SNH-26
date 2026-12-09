@@ -1,10 +1,26 @@
 # Evidence, judge signals, tier choice and estimator, measured on dev (7 Dec 2026)
 
-Both checks use only dev data (`data/splits/dev_sweep.jsonl`, `data/splits/dev_v2.jsonl`) and the answers already stored in `results/replay_dev_sweep.jsonl` and `results/replay_dev_v2.jsonl`. No model was called and no test split was read. Reproduce with `python scripts/evidence_signal.py` (needs `data/raw/kcc_raw.jsonl` to rebuild the passage text; the script is a line-by-line port of `crates/core/src/evidence.rs` and `bm25::tokenize`).
+| Item | Detail |
+|---|---|
+| Data | Dev only: `data/splits/dev_sweep.jsonl`, `data/splits/dev_v2.jsonl`, and stored answers in `results/replay_dev_sweep.jsonl`, `results/replay_dev_v2.jsonl` |
+| Model calls | None. No test split was read |
+| Reproduce | `python scripts/evidence_signal.py` (needs `data/raw/kcc_raw.jsonl` to rebuild passage text; a line-by-line port of `crates/core/src/evidence.rs` and `bm25::tokenize`) |
+
+```mermaid
+flowchart LR
+    A[test_v5 run 2: 93 answers withheld] --> B[Check evidence signal on dev]
+    B --> C[Weak signal: AUC 0.46 to 0.67]
+    C --> D[Evidence only escalates, never withholds]
+```
 
 ## Why this was checked
 
-On test_v5 run 2 (`docs/EXPERIMENT_V5.md`) the router withheld 93 answers for low final confidence. In the shipped rule, final confidence is `min(model, evidence, gate)`, and on HighRisk the verifier had agreed on 60 of 61 questions, so the evidence term made the call. The change below was prompted by that run; it was decided on the dev numbers here, not tuned on test.
+| Point | Detail |
+|---|---|
+| Trigger | In test_v5 run 2 ([EXPERIMENT_V5.md](EXPERIMENT_V5.md)) the router withheld 93 answers for low final confidence |
+| Old rule | Final confidence = `min(model, evidence, gate)` |
+| Cause | On HighRisk the verifier agreed on 60 of 61 questions, so the evidence term made the call |
+| Method | The change was decided on the dev numbers here, not tuned on test |
 
 ## 1. Does evidence support separate right from wrong answers?
 
@@ -24,13 +40,14 @@ Reading: evidence support is weak for T1 and no better than chance for T2. Three
 
 `routing.evidence_escalates_only = true` in `config.live.toml`:
 
-- Evidence support still decides whether a Moderate T1 answer is escalated to T2 and rechecked by T1, and it is kept in every trace.
-- It no longer lowers the final confidence and can no longer cause an abstention on its own.
-- An answer is withheld only by a second model (HighRisk verifier, Moderate recheck), the dose gate, the output guard or the budget.
-
-Frozen runs v1 to v5b used the old rule; their configs leave the flag off, so they still reproduce. Test: `evidence_only_escalates_when_the_live_rule_is_on` in `crates/app/src/executor_tests.rs`.
-
-The effect on accuracy has not been measured on a held-out split yet.
+| Aspect | Rule |
+|---|---|
+| Escalation | Evidence support still decides whether a Moderate T1 answer is escalated to T2 and rechecked by T1. Kept in every trace |
+| Final confidence | No longer lowered by evidence, so it cannot cause an abstention on its own |
+| What can withhold an answer | A second model (HighRisk verifier, Moderate recheck), the dose gate, the output guard, or the budget |
+| Older runs | v1 to v5b used the old rule. Their configs leave the flag off, so they still reproduce |
+| Test | `evidence_only_escalates_when_the_live_rule_is_on` in `crates/app/src/executor_tests.rs` |
+| Measured effect | Not yet measured on a held-out split |
 
 ## 3. Judge signals on dev (verifier, recheck, agreement)
 
@@ -41,12 +58,12 @@ Decision rule, fixed before looking: a signal with dev AUC below 0.65 may only e
 | (a) HighRisk verifier verdict (T2 judging the HighRisk answer) | No. Dev replays only hold the Groq `verify` role (gpt-oss-20b), not this pair | – | – | – | Unchanged |
 | (b) Moderate recheck verdict (T1 judging an escalated answer) | No | – | – | – | Unchanged |
 | (c) T1/T3 agreement (DeepSeek vs Kimi) | Only 15 easy rows | 15 | 0.96 | 1 of 2 | Unchanged; too few rows |
-| (c′) T1/T2 agreement (DeepSeek vs Gemini), Gemini answer shown | Yes | 90 | 0.68 | 8 of 14 (57%) | Informational |
-| (c′) T1/T2 agreement, DeepSeek answer shown | Yes | 90 | 0.82 | 1 of 14 (7%) | Informational |
+| (c2) T1/T2 agreement (DeepSeek vs Gemini), Gemini answer shown | Yes | 90 | 0.68 | 8 of 14 (57%) | Informational |
+| (c2) T1/T2 agreement, DeepSeek answer shown | Yes | 90 | 0.82 | 1 of 14 (7%) | Informational |
 
-No live-ladder dev data exists for (a) and (b), so their rules stay as they were. Cross-family agreement (c′) is the strongest signal measured here, which supports keeping a second model in the loop for HighRisk. Measuring (a) and (b) needs paid calls: about 90 Gemini verifier calls plus 90 DeepSeek rechecks on dev_sweep, roughly ₹10 modeled.
+No live-ladder dev data exists for (a) and (b), so their rules stay as they were. Cross-family agreement (c2) is the strongest signal measured here, which supports keeping a second model in the loop for HighRisk. Measuring (a) and (b) needs paid calls: about 90 Gemini verifier calls plus 90 DeepSeek rechecks on dev_sweep, roughly ₹10 modeled.
 
-## 4. Which tier answers HighRisk 
+## 4. Which tier answers HighRisk
 
 Dev accuracy per tier (`dev_accuracy`, `dev_rows` in `config.live.toml`):
 
