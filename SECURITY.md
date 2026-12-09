@@ -20,7 +20,7 @@ Audit of 3 Dec 2026 on `origin/main` `2daf5ee`, updated 6 Dec 2026 for the deplo
 
 1. **Public demo spend.** The demo is open (no token) with a per-question cap, a per-client rate limit and a daily rupee cap. Anyone can use the whole daily cap; the service then answers 503 until the next UTC day. *(6 Dec)*
 2. **No authentication** on the open demo; turn on `KISANROUTE_API_TOKEN` to gate it. *(6 Dec)*
-3. **Dose table provenance**: 44 of 44 rows are `checked=yes` after the owner compared them with the MUP PDF (`docs/DOSE_EVIDENCE.md`), and the table was then independently reviewed by others (details not recorded in this repo). The gate fails closed on unverified rows, but a wrong *verified* row would pass.
+3. **Dose table provenance**: 44 of 44 rows are `checked=yes` after the owner compared them with the MUP PDF (`docs/DOSE_EVIDENCE.md`), and the table was then independently reviewed by others on 8 Dec 2026 (reviewers and outcome not recorded in this repo). The gate fails closed on unverified rows, but a wrong *verified* row would pass.
 4. **NaN config values** pass validation (ignored test `config_nan_values_are_invalid`): every cost becomes NaN, and how the budget check behaves on NaN is untested. Config is local and trusted, so low risk, but fix it.
 5. **Third-party LLM data flow**: farmer questions go to the Velona gateway (and on to DeepSeek, Google and Moonshot) and, for photo and voice, to Groq. *(6 Dec)* Disclose this; do not send personal data.
 6. **`.env` handling**: a malformed line (e.g. hyphenated name) breaks parsing. Never print `.env` in logs or chat.
