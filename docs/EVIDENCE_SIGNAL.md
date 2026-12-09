@@ -46,7 +46,7 @@ Decision rule, fixed before looking: a signal with dev AUC below 0.65 may only e
 
 No live-ladder dev data exists for (a) and (b), so their rules stay as they were. Cross-family agreement (c′) is the strongest signal measured here, which supports keeping a second model in the loop for HighRisk. Measuring (a) and (b) needs paid calls: about 90 Gemini verifier calls plus 90 DeepSeek rechecks on dev_sweep, roughly ₹10 modeled.
 
-## 4. Which tier answers HighRisk (DECISIONS D47)
+## 4. Which tier answers HighRisk 
 
 Dev accuracy per tier (`dev_accuracy`, `dev_rows` in `config.live.toml`):
 

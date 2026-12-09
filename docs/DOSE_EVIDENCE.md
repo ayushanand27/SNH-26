@@ -1,6 +1,6 @@
 # Dose row evidence (top 8 rows)
 
-**What this is:** an AI-assisted comparison of the eight priority rows in `data/dose_table.csv` against the official CIB&RC list. It is evidence for a person to check, not a verification. Under D31 only a person sets `checked=yes`.
+**What this is:** an AI-assisted comparison of the eight priority rows in `data/dose_table.csv` against the official CIB&RC list. It is evidence for a person to check, not a verification. Only a person sets `checked=yes`.
 
 **Status after human review (3 Dec 2026).** The three mismatched rice rows were corrected to the MUP values (PR #9). The project owner reviewed the MUP labels and set `checked=yes` on exactly **12 rows** at that time (40 of 44 by 6 Dec 2026, see the update at the end of this file); `checked=yes` rows are the only rows the shipped gate uses (`safety::verified_only`):
 

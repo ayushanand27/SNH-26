@@ -145,7 +145,7 @@ Worked example from `config.toml`:
 
 Ladder (legacy Groq reference config, not the live design): **T1 → T3 → T2**.
 
-Why the names look out of order: T2 was planned as the middle tier, but Groq prices it above T3. We escalate by measured price, not by name. T2 was kept as a different-family second opinion (Qwen, not gpt-oss) in the legacy ladder; the live build uses Gemini 3.8 Flash as T2 and answers every route with it (D48), useful for verification. Whether to keep it is an open decision (see `docs/DECISIONS.md`).
+Why the names look out of order: T2 was planned as the middle tier, but Groq prices it above T3. We escalate by measured price, not by name. T2 was kept as a different-family second opinion (Qwen, not gpt-oss) in the legacy ladder; the live build uses Gemini 3.8 Flash as T2 and answers every route with it, useful for verification. Whether to keep it is an open decision (see `docs/DECISIONS.md`).
 
 Note: summing the two prices treats input and output as equally weighted. A real question may use more output tokens than input. If a tie or near-tie ever appears, the order should be checked with real token counts from the call log.
 
@@ -169,7 +169,7 @@ Worked example (**illustrative**: 1,000 in and 500 out per call):
 | Moderate | Retrieve → Answer(T1) → SelfCheck(T1, 2 extra samples) → Stop | 3 × ₹0.02078 = ₹0.06234 |
 | HighRisk | Retrieve → Answer(T3) → Verify(T2) → DoseGate → Stop | ₹0.04156 + ₹0.25858 = ₹0.30014 |
 
-*Illustrative only.* This table predates decision D27 and the removal of T2. The shipped plans are Easy: Answer(T1) → Stop; Moderate: Retrieve → Answer(T1) → EvidenceCheck → Stop (the check is code, no model call); HighRisk: Retrieve → Answer(T3) → Verify(T1) → DoseGate → Stop. Live traces on 6 Dec 2026 show planned budgets of ₹0.0152 for Easy and ₹0.0610 for Moderate, escalation reserve included.
+*Illustrative only.* This table predates the earlier removal of T2 and the removal of T2. The shipped plans are Easy: Answer(T1) → Stop; Moderate: Retrieve → Answer(T1) → EvidenceCheck → Stop (the check is code, no model call); HighRisk: Retrieve → Answer(T3) → Verify(T1) → DoseGate → Stop. Live traces on 6 Dec 2026 show planned budgets of ₹0.0152 for Easy and ₹0.0610 for Moderate, escalation reserve included.
 
 Two things this example shows:
 

@@ -1,5 +1,5 @@
 # DEPLOYED config (the Dockerfile copies this file to /app/config.toml).
-# Gemini 3.8 Flash (T2) answers every route; DeepSeek v4.1 Flash (T1) verifies HighRisk (D48).
+# Gemini 3.8 Flash (T2) answers every route; DeepSeek v4.1 Flash (T1) verifies HighRisk.
 # Kimi K3.1 Pro (T3) stays configured for frozen runs and is not used live. All through Velona.
 # `config.toml` stays the frozen Groq reference that the offline tests and the v1-v4 replays use.
 # Set VELONA_API_KEY (tiers and photo) and GROQ_API_KEY (voice only).
@@ -157,7 +157,7 @@ requests_per_min = 30
 tokens_per_min = 8000
 requests_per_day = 1000
 
-# Live policy. `shipped` (default) is the D48 design: Gemini answers every
+# Live policy. `shipped` (default) is the current design: Gemini answers every
 # route, DeepSeek verifies High risk (advisory), the dose gate runs on every
 # route, then the KCC hand-off. (The T1 -> T2 -> T3 ladder is frozen-config only.) `calibrated` runs T1 and T3, asks [second_opinion.DS]
 # when the vote is not trusted enough, and abstains to KCC below the risk
@@ -179,7 +179,7 @@ second_opinion = "DS"
 [media]
 voice = true
 image = true
-# Whisper `prompt` (D49): a general farm vocabulary, written from general
+# Whisper `prompt`: a general farm vocabulary, written from general
 # knowledge of Hindi and Hinglish farming speech, NOT from the 12 recorded
 # test notes. It biases the transcript toward the right spelling of crops,
 # pests, diseases, inputs and units. Whisper reads only the last 224 tokens of
@@ -220,7 +220,7 @@ graph_fallback = true
 # answer_tier set no route has an EvidenceCheck node, so this only matters if
 # answer_tier is removed.
 evidence_escalates_only = true
-# D48: one answering tier for every route. Gemini (T2) answers; the router
+# one answering tier for every route. Gemini (T2) answers; the router
 # picks retrieval, a second-model verify and compute per route. DeepSeek (T1)
 # verifies HighRisk. Kimi (T3) is not used live. The dose gate is on every route.
 answer_tier = "T2"
@@ -239,15 +239,15 @@ retrieve_k = 5
 # Moderate and High risk retrieve (BM25) before answering, as the PS asks for a
 # retrieval decision per input. Dev check n = 90: answers with and without
 # passages agree on every row (McNemar 0 / 0), so retrieval is kept for
-# grounding and the trace, not for a measured accuracy gain (D50).
+# grounding and the trace, not for a measured accuracy gain.
 retrieval = true
 
-# D50 / Part E: on High-risk the second model (DeepSeek, T1) checks the Gemini
+# on High-risk the second model (DeepSeek, T1) checks the Gemini
 # answer. "advisory": the answer is never withheld for the verdict; a
 # rejection adds a one-line KVK/KCC caution (stop kind verifier_flagged) and
 # makes no re-answer call. The dose gate still blocks unsafe or unregistered
 # doses. "withhold" reproduces the old router; "off" makes no verifier call.
-# Chosen after seeing dev verdicts (docs/DECISIONS.md D50): withholding cost
+# Chosen after seeing dev verdicts (docs/DECISIONS.md): withholding cost
 # accuracy on dev (18 of 28 rejected answers were correct).
 [verifier]
 mode = "advisory"
@@ -276,12 +276,12 @@ reasoning_effort = "high"
 [estimator]
 easy_below_points = 30
 high_risk_at_points = 100
-# D49: fold Devanagari spelling variants (nukta, chandrabindu, long/short
+# fold Devanagari spelling variants (nukta, chandrabindu, long/short
 # vowels, ख/ष/श) and allow one edit on words of 5+ letters before matching, so
 # speech-to-text misspellings still count. false in config.toml and every
 # frozen config, so their routes are unchanged.
 fuzzy_devanagari = true
-# D54: Latin-script dose cues (kitna dalna per bigha, ek tanki, gram per litre)
+# Latin-script dose cues (kitna dalna per bigha, ek tanki, gram per litre)
 # and misspelt pesticide names count as dose or chemical words. false in
 # config.toml and every frozen config.
 latin_dose_cues = true

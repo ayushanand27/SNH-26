@@ -1,6 +1,6 @@
 # Load test
 
-What `kisanroute serve` does under concurrent load, for the **current design** (D48/D50): Gemini 3.8 Flash answers every route; High risk adds a DeepSeek v4.1 Flash verifier (advisory); the dose gate runs on every route. Raw outputs are in `results/load/`; a cell that was not run says **not measured**. Do not put a number on a slide that is not in that folder.
+What `kisanroute serve` does under concurrent load, for the **current design**: Gemini 3.8 Flash answers every route; High risk adds a DeepSeek v4.1 Flash verifier (advisory); the dose gate runs on every route. Raw outputs are in `results/load/`; a cell that was not run says **not measured**. Do not put a number on a slide that is not in that folder.
 
 ## What the numbers mean
 
@@ -55,7 +55,7 @@ The valid run: 40 distinct Easy questions, 4 at a time, 107 s wall, spend ₹2.1
 
 ## Earlier measurement (old design, kept for the record)
 
-`results/load/offline_c4.txt`, `offline_c32.txt` and `live_c1.txt` come from commit `49f0f84`, before D48: the old two-tier Groq plan (Easy T1, High risk T3 + T1 verifier). They are not numbers for the current design. They showed the same 503 guard (4 of 200 accepted at c = 32).
+`results/load/offline_c4.txt`, `offline_c32.txt` and `live_c1.txt` come from commit `49f0f84`, before the 7 Dec redesign: the old two-tier Groq plan (Easy T1, High risk T3 + T1 verifier). They are not numbers for the current design. They showed the same 503 guard (4 of 200 accepted at c = 32).
 
 ## What this does not cover
 

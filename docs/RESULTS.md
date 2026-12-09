@@ -76,7 +76,7 @@ Reading it: on High risk the second model flagged 3 of the 4 wrong answers and a
 
 ### Dev set, n = 90, live policy replayed on stored answers
 
-Not a live run: a gate block is `dose_gate_blocked` on any route; otherwise Easy and Moderate are `plan_complete` and High risk is `verifier_agreed` or `verifier_flagged` by the stored verdict. MCQ rows never hit label lookup, the budget or a failed step, so those columns are 0 by construction here; the live end-to-end run (D51) measures them.
+Not a live run: a gate block is `dose_gate_blocked` on any route; otherwise Easy and Moderate are `plan_complete` and High risk is `verifier_agreed` or `verifier_flagged` by the stored verdict. MCQ rows never hit label lookup, the budget or a failed step, so those columns are 0 by construction here; the live end-to-end run measures them.
 
 | route | plan_complete | verifier_agreed | verifier_flagged | dose_gate_blocked | label_lookup | budget | step_failed | other | total |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|

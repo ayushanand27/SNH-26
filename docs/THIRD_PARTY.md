@@ -9,7 +9,7 @@ Everything below is used by this project and is not ours. "Off" means it runs on
 | Item | Use | Licence / terms |
 |------|-----|-----------------|
 | Velona gateway (velona.in) serving `google/gemini-3.8-flash` (answers) and `deepseek/deepseek-v4.1-flash` (verifier) | Every live answer and verifier call in the deployed build (`config.live.toml`) | Provider terms; per-token billing |
-| Velona serving `moonshotai/kimi-k3.1-pro` | Configured in `config.live.toml` but not on any live route since D48; used in the frozen test_v5 experiments | Provider terms |
+| Velona serving `moonshotai/kimi-k3.1-pro` | Configured in `config.live.toml` but not on any live route since 7 Dec; used in the frozen test_v5 experiments | Provider terms |
 | Groq Whisper (`whisper-large-v3-turbo`) | Voice notes: `ask --audio`, `POST /api/ask-audio`. Run live once (`results/live_voice.json`) | Groq's terms |
 | Groq `qwen/qwen3.8-27b` (image input) | Earlier photo reader; rate-limited on the free tier, replaced in `config.live.toml` by Gemini 3.8 Flash through Velona ([MEDIA_EVAL.md](MEDIA_EVAL.md)). Plant photos used for the evaluation: PlantDoc (CC BY 4.0 as stated by the dataset repository) and Wikimedia, listed in `data/eval/media_photos.jsonl` | Groq / Alibaba terms |
 | Groq API serving `openai/gpt-oss-20b` and `openai/gpt-oss-120b` | Frozen reference config `config.toml`: offline tests and the v1 to v4 replays only | Open-weight models (Apache-2.0); served under Groq's terms |

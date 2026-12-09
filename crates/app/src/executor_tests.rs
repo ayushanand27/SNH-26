@@ -1144,7 +1144,7 @@ async fn every_event_belongs_to_a_node_of_the_traced_plan() {
     assert!(seen_grown, "no case escalated; the test lost its point");
 }
 
-/// The live config (D48) offline: every route answers on T2, runs the dose
+/// The live config offline: every route answers on T2, runs the dose
 /// gate, and records the route's compute in the trace.
 #[tokio::test]
 async fn live_graphs_answer_on_one_tier_gate_every_route_and_record_compute() {
