@@ -29,9 +29,11 @@ flowchart LR
     O --> T[test_v3.jsonl<br/>201 rows, hash recorded]
 ```
 
-- All four earlier split hashes are verified before sampling.
-- The seed and source hashes are in `data/splits/test_v3.json`. The JSONL and its SHA-256 sidecar are immutable.
-- A test checks normalised-text non-overlap against all four earlier splits and verifies the sidecar hash.
+| Point |
+|---|
+| All four earlier split hashes are verified before sampling. |
+| The seed and source hashes are in `data/splits/test_v3.json`. The JSONL and its SHA-256 sidecar are immutable. |
+| A test checks normalised-text non-overlap against all four earlier splits and verifies the sidecar hash. |
 
 ## Arms
 
@@ -64,9 +66,11 @@ The router matches or beats fixed T3 accuracy at lower cost, and leaks no more u
 
 The hypothesis is false if any of these holds:
 
-- The router's accuracy point estimate is below fixed T3.
-- Its mean cost is not lower.
-- Its leakage rate is higher than fixed T3 + verify.
+| Point |
+|---|
+| The router's accuracy point estimate is below fixed T3. |
+| Its mean cost is not lower. |
+| Its leakage rate is higher than fixed T3 + verify. |
 
 Failing to reject an equality null is not treated as proof of non-inferiority.
 
@@ -89,10 +93,12 @@ $env:GEMINI_API_KEY = "<set locally>"
 cargo run --release -p kisanroute -- experiment --split data/splits/test_v3.jsonl --out results/experiment_v3 --budget-inr 150
 ```
 
-- Before fixed replay calls, the harness reserves the router's per-question budget for every remaining question. It admits each call only if its worst-case cost fits, and stops before an unaffordable call, keeping its journals for `--resume`.
-- After an interruption or rate limit, repeat the command with `--resume`. Completed questions are skipped.
-- The command does not permit the offline mock. Every successful call is appended to `results/experiment_v3/calls.jsonl`.
-- Provider failures with no usage information cannot be reconciled against an invoice, so the spend figure is the app's configured modelled cost.
+| Point |
+|---|
+| Before fixed replay calls, the harness reserves the router's per-question budget for every remaining question. It admits each call only if its worst-case cost fits, and stops before an unaffordable call, keeping its journals for `--resume`. |
+| After an interruption or rate limit, repeat the command with `--resume`. Completed questions are skipped. |
+| The command does not permit the offline mock. Every successful call is appended to `results/experiment_v3/calls.jsonl`. |
+| Provider failures with no usage information cannot be reconciled against an invoice, so the spend figure is the app's configured modelled cost. |
 
 ## Prior
 

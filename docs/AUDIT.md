@@ -42,9 +42,11 @@ hash = SHA256(prev_hash + "\n" + canonical_json_without_hash)
 
 The canonical JSON uses the field order above and leaves out `hash`.
 
-- The writer verifies the existing chain before appending and recovers its sequence and hash on restart.
-- It refuses to append after corruption. Each record is flushed.
-- A write failure does not discard the farmer's answer. It increments `kisanroute_audit_write_failures_total` and makes `/ready` return 503 with `"audit":"failed"` until the server restarts and the log verifies.
+| Point |
+|---|
+| The writer verifies the existing chain before appending and recovers its sequence and hash on restart. |
+| It refuses to append after corruption. Each record is flushed. |
+| A write failure does not discard the farmer's answer. It increments `kisanroute_audit_write_failures_total` and makes `/ready` return 503 with `"audit":"failed"` until the server restarts and the log verifies. |
 
 ## Verify a log
 

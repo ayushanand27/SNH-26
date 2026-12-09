@@ -40,9 +40,11 @@ flowchart LR
     O -->|no| K[Show: call the Kisan Call Centre 1800-180-1551]
 ```
 
-- Ollama defaults: `OLLAMA_HOST=http://localhost:11434`, `OLLAMA_MODEL=gpt-oss:20b`. `--ollama` skips the cloud providers.
-- The offline mock is never used as a live fallback, because its canned answers would look like real advice.
-- Groq answers are cached in `cache/`, so a re-run costs ₹0 (marked `groq*`).
+| Point |
+|---|
+| Ollama defaults: `OLLAMA_HOST=http://localhost:11434`, `OLLAMA_MODEL=gpt-oss:20b`. `--ollama` skips the cloud providers. |
+| The offline mock is never used as a live fallback, because its canned answers would look like real advice. |
+| Groq answers are cached in `cache/`, so a re-run costs ₹0 (marked `groq*`). |
 
 ## Policies
 

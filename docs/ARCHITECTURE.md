@@ -22,9 +22,11 @@ The repo is a Cargo workspace with three crates. Each crate has one job.
 
 Why split it this way:
 
-- Core has no network and no async, so its tests run in seconds and are fully repeatable. Every number in the README can be checked against a test there.
-- The LLM crate hides the provider behind one trait (`LlmClient`). Tests and the offline demo swap in `MockClient`.
-- The app is thin. It wires core and llm together. Logic that can be tested lives in core.
+| Point |
+|---|
+| Core has no network and no async, so its tests run in seconds and are fully repeatable. Every number in the README can be checked against a test there. |
+| The LLM crate hides the provider behind one trait (`LlmClient`). Tests and the offline demo swap in `MockClient`. |
+| The app is thin. It wires core and llm together. Logic that can be tested lives in core. |
 
 ## Modules in `kisanroute-core`
 
@@ -167,11 +169,13 @@ Running each tier once and replaying policies from stored outputs (the RouterBen
 
 ## Why Rust
 
-- One small binary: for CLI, eval and server. No Python runtime on the demo machine. Python is used only for the one-off dataset download.
-- Fast, measurable routing. The estimator and planner are pure functions; their decision time can be reported in microseconds.
-- Type-checked contracts. `Route`, `NodeKind` and `Verdict` are enums, and matches are exhaustive, so a new route or verdict cannot be silently ignored.
-- Safe concurrency. Tokio runs parallel samples; the borrow checker and the `await_holding_lock` lint stop common async bugs.
-- Secrets stay hidden. Keys are `secrecy::SecretString`, so `{:?}` prints `[REDACTED]`.
-- Same practices as production Rust LLM gateways: (codex-rs, TensorZero, Helicone): see `docs/CODING_STANDARDS.md`.
+| Point |
+|---|
+| One small binary: for CLI, eval and server. No Python runtime on the demo machine. Python is used only for the one-off dataset download. |
+| Fast, measurable routing. The estimator and planner are pure functions; their decision time can be reported in microseconds. |
+| Type-checked contracts. `Route`, `NodeKind` and `Verdict` are enums, and matches are exhaustive, so a new route or verdict cannot be silently ignored. |
+| Safe concurrency. Tokio runs parallel samples; the borrow checker and the `await_holding_lock` lint stop common async bugs. |
+| Secrets stay hidden. Keys are `secrecy::SecretString`, so `{:?}` prints `[REDACTED]`. |
+| Same practices as production Rust LLM gateways: (codex-rs, TensorZero, Helicone): see `docs/CODING_STANDARDS.md`. |
 
 The cost of this choice: fewer ML libraries. That is one reason the router is rule-based and embeddings are on the cut list.

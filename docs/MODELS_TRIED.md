@@ -28,7 +28,9 @@ Aggregate of the Velona usage export: 2,865 calls, all with status success, tota
 
 Reading the table:
 
-- The n = 15 models were scored only on 15 easy rows, so their numbers are not comparable with the n = 90 ones. Per-route and per-model scoring: `python scripts/score_sweep.py`.
-- Accuracy here is MCQ letter accuracy on BhashaBench-Krishi rows. It says nothing about dose safety.
-- The Velona calls are not one-to-one with the dev_sweep rows: the log also holds the v1 to v5b runs and `dev-check` preparation, and the gpt-oss models appear because some runs went through the gateway.
-- No dev-check result exists yet; see [RESULTS.md](RESULTS.md).
+| Point |
+|---|
+| The n = 15 models were scored only on 15 easy rows, so their numbers are not comparable with the n = 90 ones. Per-route and per-model scoring: `python scripts/score_sweep.py`. |
+| Accuracy here is MCQ letter accuracy on BhashaBench-Krishi rows. It says nothing about dose safety. |
+| The Velona calls are not one-to-one with the dev_sweep rows: the log also holds the v1 to v5b runs and `dev-check` preparation, and the gpt-oss models appear because some runs went through the gateway. |
+| No dev-check result exists yet; see [RESULTS.md](RESULTS.md). |

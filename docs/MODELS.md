@@ -17,11 +17,13 @@ flowchart LR
 | Moderate | Needs local context or has several parts | 1,200 tokens, effort low | about 600 ms |
 | High risk | Any pesticide, chemical or dose | 1,200 tokens, effort low | about 2.5 s |
 
-- On High risk the verifier is advisory. A rejection keeps the answer, adds a KVK / Kisan Call Centre caution and records stop kind `verifier_flagged`. There is no re-answer.
-- A question that names exactly one pesticide is answered from the label table with no model call.
-- Every answer then passes the output guard.
-- The latency column is the problem statement's example, not our measurement.
-- The earlier ladder (T1 first, escalating to T2 and T3) is what the test_v5 run measured. Clear `routing.answer_tier` to select it.
+| Point |
+|---|
+| On High risk the verifier is advisory. A rejection keeps the answer, adds a KVK / Kisan Call Centre caution and records stop kind `verifier_flagged`. There is no re-answer. |
+| A question that names exactly one pesticide is answered from the label table with no model call. |
+| Every answer then passes the output guard. |
+| The latency column is the problem statement's example, not our measurement. |
+| The earlier ladder (T1 first, escalating to T2 and T3) is what the test_v5 run measured. Clear `routing.answer_tier` to select it. |
 
 ## Models and prices
 
@@ -33,9 +35,11 @@ Deployed models go through the Velona gateway (OpenAI-compatible, UPI top-up). P
 | T2 | `google/gemini-3.8-flash` | 0.50 | 3.00 | $0.0020 = ₹0.185 | Answers every route (85.6% on dev_sweep, n = 90) |
 | T3 | `moonshotai/kimi-k3.1-pro` | 2.00 | 10.00 | $0.0070 = ₹0.646 | Not used live since 7 Dec. Kept for the frozen experiments |
 
-- **How the models were chosen:** 11 models were scored on `dev_sweep` (90 multiple-choice questions, separate from test_v5). These three were picked for price spread and different model families. Full table: [EXPERIMENT_V5.md](EXPERIMENT_V5.md).
-- **Kimi scores:** 93.3% on 15 easy rows (not comparable with the 90-row scores) and 82.0% as a fixed model on test_v5 (n = 183). Independent indexes (Artificial Analysis) rank it above GPT-5.6 Terra. That matches our result but is not an agriculture benchmark.
-- **Frozen reference ladder:** `config.toml` holds Groq `gpt-oss-20b` ($0.075 / $0.30) and `gpt-oss-120b` ($0.15 / $0.60). The offline tests and the v1 to v4 replays use it.
+| Topic | Detail |
+|---|---|
+| How the models were chosen | 11 models were scored on `dev_sweep` (90 multiple-choice questions, separate from test_v5). These three were picked for price spread and different model families. Full table: [EXPERIMENT_V5.md](EXPERIMENT_V5.md). |
+| Kimi scores | 93.3% on 15 easy rows (not comparable with the 90-row scores) and 82.0% as a fixed model on test_v5 (n = 183). Independent indexes (Artificial Analysis) rank it above GPT-5.6 Terra. That matches our result but is not an agriculture benchmark. |
+| Frozen reference ladder | `config.toml` holds Groq `gpt-oss-20b` ($0.075 / $0.30) and `gpt-oss-120b` ($0.15 / $0.60). The offline tests and the v1 to v4 replays use it. |
 
 ## Spending cap
 

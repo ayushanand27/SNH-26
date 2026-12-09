@@ -19,10 +19,12 @@ Pick it per request:
 | HTTP | `POST /api/ask {"question": "…", "policy": "calibrated"}` or `POST /api/ask-audio?policy=calibrated` |
 | Default | `[policy] default = "calibrated"` in `config.toml` |
 
-- The calibrated cells come from `data/calibrated_cells_dev_v2.json`, written by `kisanroute fit-calibrated` from the committed `dev_v2` split. A test checks the file equals a refit, and a test split is refused.
-- τ = λ/(1+λ) by route: easy 0.50, moderate 0.67, high risk 0.80.
-- Caveat: the cells were measured on multiple-choice letter agreement. Live questions are free text, so agreement is read by a T1 "same main advice?" call. That the MCQ probabilities carry over is an assumption and is not measured. The trace says so (`calibrated.transfer_note`).
-- The dose gate, the `min(model, evidence, gate)` confidence and the output guard run on whatever `calibrated` shows, same as `shipped`.
+| Point |
+|---|
+| The calibrated cells come from `data/calibrated_cells_dev_v2.json`, written by `kisanroute fit-calibrated` from the committed `dev_v2` split. A test checks the file equals a refit, and a test split is refused. |
+| τ = λ/(1+λ) by route: easy 0.50, moderate 0.67, high risk 0.80. |
+| Caveat: the cells were measured on multiple-choice letter agreement. Live questions are free text, so agreement is read by a T1 "same main advice?" call. That the MCQ probabilities carry over is an assumption and is not measured. The trace says so (`calibrated.transfer_note`). |
+| The dose gate, the `min(model, evidence, gate)` confidence and the output guard run on whatever `calibrated` shows, same as `shipped`. |
 
 ## Voice and photo
 
@@ -65,5 +67,7 @@ The first should show a `Second opinion DS` step (or a `p ≥ τ` stop) with `vi
 | fixed T3 + gate | 29 | 0 | 0 | 0.0037 | 900 |
 | fixed T3 | 29 | 29 | 0 | 0.0037 | 900 |
 
-- Shows: the gate applies under both policies, even when all models agree on an overdose. Fixed T3 shows every blocked dose.
-- Does not show: how often real models produce such answers, or live cost and latency. The rupees and milliseconds come from mock token counts and mock latencies.
+| Point |
+|---|
+| Shows: the gate applies under both policies, even when all models agree on an overdose. Fixed T3 shows every blocked dose. |
+| Does not show: how often real models produce such answers, or live cost and latency. The rupees and milliseconds come from mock token counts and mock latencies. |
