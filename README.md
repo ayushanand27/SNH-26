@@ -6,7 +6,11 @@
 
 SNH'26 · Problem **SNH-AI-02 NeuroRoute** · AI track · Ayush Anand, Manipal University Jaipur
 
-**Live:** <https://kisanroute.proudbeach-00e2b0a0.southeastasia.azurecontainerapps.io> · **Demo video:** <https://youtu.be/TN8i99lo7U0> · **Slides:** <https://docs.google.com/presentation/d/1ImBbcI03-Nn4UoEig4UCHiTT6eHHVggg/edit?usp=sharing>
+| | |
+|---|---|
+| **Live app** | <https://kisanroute.proudbeach-00e2b0a0.southeastasia.azurecontainerapps.io> |
+| **Demo video** | <https://youtu.be/TN8i99lo7U0> |
+| **Slides** | <https://docs.google.com/presentation/d/1ImBbcI03-Nn4UoEig4UCHiTT6eHHVggg/edit?usp=sharing> |
 
 [![CI](https://github.com/ayushanand27/SNH-26/actions/workflows/ci.yml/badge.svg)](https://github.com/ayushanand27/SNH-26/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)

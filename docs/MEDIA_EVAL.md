@@ -20,9 +20,9 @@ n = 12 each. No confidence intervals are claimed; at this size they would be wid
 | Finding | Detail |
 |---|---|
 | Describe node | Present in 12/12 graphs. Mean ₹0.133 per photo |
-| Top-1 disease match | **4/12** (photos 1, 3, 5, 6) |
+| **Top-1 disease match 4/12** | Photos 1, 3, 5, 6 |
 | Label anywhere in the answer | **7/12** (adds 7, 8, 10) |
-| Healthy leaves recognised | **0/2** (photos 11 and 12) |
+| **Healthy leaves recognised 0/2** | Photos 11 and 12 |
 | Photo 11 (healthy tomato) | Read as pest damage. The answer named fruit borers and advised chlorantraniliprole 18.5% SC at 150 ml per hectare. The gate returned SAFE because 150 ml per hectare is a registered label dose for tomato. The gate checks the dose, not whether a spray is needed, so a healthy leaf got a correctly dosed, unneeded spray recommendation |
 | Time | The Describe step took 7 to 54 s per photo (mean of node times is in the table). Seconds, not the milliseconds of the problem statement's examples |
 | Labels | PlantDoc and Wikimedia photos listed in `data/eval/media_photos.jsonl`, with licence and source URL of each. Image files are not committed (`.gitignore`). The file records the SHA-256 of each local image (`data/eval/NNk.jpg` on the author's machine, in file order) |
