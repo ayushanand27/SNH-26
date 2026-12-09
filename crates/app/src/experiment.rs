@@ -680,7 +680,7 @@ fn router_observation(
 /// Name of the fixed pipeline that runs every check on every question.
 const FULL_ARM: &str = "fixed full";
 
-/// Replay roles for the single-answer-tier arms.
+/// Replay roles for the single-answer-tier arms (D48).
 struct SingleTierArms {
     /// `fixed Gemini + gate` (or `fixed <tier> (no retrieval) + gate`).
     gate_arm: String,

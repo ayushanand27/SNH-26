@@ -112,7 +112,7 @@ pub struct ReplayOptions {
     /// have no fixed T3+verify arm.
     pub verify: bool,
     /// `(answer tier, verifier)` when the config answers every route on one
-    /// tier: also record that tier's answer without retrieval
+    /// tier (D48): also record that tier's answer without retrieval
     /// ([`noret_role`]) and the verifier's verdict on its with-retrieval
     /// answer ([`verify_role`]). The with-retrieval answer itself must be an
     /// `extra`.

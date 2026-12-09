@@ -169,7 +169,7 @@ requests_per_min = 10
 tokens_per_min = 8000
 requests_per_day = 250
 
-# Devanagari spelling folding for speech-to-text output. Off here and in every
+# D49: Devanagari spelling folding for speech-to-text output. Off here and in every
 # frozen config so their routes stay as recorded; on only in config.live.toml.
 [estimator]
 fuzzy_devanagari = false
