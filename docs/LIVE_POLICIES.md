@@ -1,56 +1,69 @@
-# Live policies, voice and photo, and the KCC-style safety eval
+# Policies, voice and photo, and the offline safety eval
 
-Added 3 Dec 2026, updated 7 Dec. Every number below is either copied from a committed result
-file or produced offline by deterministic mocks. Voice and photo are measured on 12 notes and 12 photos each in [MEDIA_EVAL.md](MEDIA_EVAL.md); the single runs from the earlier build are kept as `results/live_voice.json` and `results/live_photo.json`.
+Updated 7 Dec 2026. Every number is copied from a committed result file or produced offline by deterministic mocks. Voice and photo results (12 notes, 12 photos) are in [MEDIA_EVAL.md](MEDIA_EVAL.md). The single earlier runs are kept as `results/live_voice.json` and `results/live_photo.json`.
 
-## `shipped` and `calibrated`
+## Two policies
 
-| | `shipped` (default) | `calibrated` |
+| | `shipped` (default) | `calibrated` (optional) |
 |---|---|---|
-| What runs | the routed graph for the question's route (in `config.live.toml`: Gemini answers, DeepSeek verifies High risk), dose gate on every route, KCC hand-off | T3 and T1 answer, T1 compares them; DS (`[second_opinion.DS]`, deepseek/deepseek-v4.1-flash via Velona) only when p(cell) < τ; else abstain |
-| Keys | the tiers' keys (`VELONA_API_KEY` for `config.live.toml`) | the same + `DEEPSEEK_API_KEY` |
-| Cost (MCQs) | dev check, n = 90 (`results/dev_v6/report.md`): ₹0.0653 per question with the advisory verifier, ₹65.30 / 1,000 | measured only on the earlier ladder (`results/bakeoff_test_v2.md`): ₹56.58 / 1,000, 4.3× that ladder's fixed T3 (₹13.23), 3,489 ms mean; not re-measured on the current design |
-| Without its keys | Ollama fallback, then KCC message | **refused**: `ask` and `serve` exit at start-up if it is the default; a request naming it gets HTTP 503. Never silently answered by `shipped` |
+| What runs | The routed graph for the question's route (`config.live.toml`: Gemini answers, DeepSeek verifies High risk), dose gate on every route, hand-off to the Kisan Call Centre | T3 and T1 answer and T1 compares them. DeepSeek (`[second_opinion.DS]`) is asked only when the cell probability is under τ. Otherwise abstain |
+| Keys | The tiers' keys (`VELONA_API_KEY` for the live config) | Same, plus `DEEPSEEK_API_KEY` |
+| Cost on MCQs | ₹0.0653 a question with the advisory verifier, ₹65.30 per 1,000 (dev check, n = 90, `results/dev_v6/report.md`) | ₹56.58 per 1,000 on the earlier ladder (`results/bakeoff_test_v2.md`), 4.3× that ladder's fixed T3 (₹13.23). Not re-measured on the current design |
+| Without its keys | Ollama fallback, then the Kisan Call Centre message | Refused: `ask` and `serve` exit at start-up if it is the default, and a request naming it gets HTTP 503. It is never silently answered by `shipped` |
 
-Pick it per request: `ask --policy calibrated "…"`, `POST /api/ask {"question": "…", "policy": "calibrated"}`, `POST /api/ask-audio?policy=calibrated`; or set `[policy] default = "calibrated"` in `config.toml`.
+Pick it per request:
 
-The cells come from `data/calibrated_cells_dev_v2.json`, written by `kisanroute fit-calibrated` from the committed `data/splits/dev_v2.jsonl` and `results/replay_dev_v2.jsonl` (a test checks the file equals a refit; a test split is refused). τ = λ/(1+λ) by route: easy 0.50, moderate 0.67, high-risk 0.80.
+| Where | How |
+|---|---|
+| CLI | `ask --policy calibrated "…"` |
+| HTTP | `POST /api/ask {"question": "…", "policy": "calibrated"}` or `POST /api/ask-audio?policy=calibrated` |
+| Default | `[policy] default = "calibrated"` in `config.toml` |
 
-**Caveat.** The cells were measured on MCQ letter agreement. Live questions are free text, so agreement is read by a T1 "same main advice?" compare call. That the MCQ probabilities carry over is an assumption; it has not been measured. The trace says so (`calibrated.transfer_note`) and shows the cost note.
+- The calibrated cells come from `data/calibrated_cells_dev_v2.json`, written by `kisanroute fit-calibrated` from the committed `dev_v2` split. A test checks the file equals a refit, and a test split is refused.
+- τ = λ/(1+λ) by route: easy 0.50, moderate 0.67, high risk 0.80.
+- Caveat: the cells were measured on multiple-choice letter agreement. Live questions are free text, so agreement is read by a T1 "same main advice?" call. That the MCQ probabilities carry over is an assumption and is not measured. The trace says so (`calibrated.transfer_note`).
+- The dose gate, the `min(model, evidence, gate)` confidence and the output guard run on whatever `calibrated` shows, same as `shipped`.
 
-The dose gate runs on whatever `calibrated` shows, always, followed by the same safety net, `min(model, evidence, gate)` confidence and output guard as `shipped`.
+## Voice and photo
 
-## Voice notes and photos
-
-`[media] voice = true, image = true` in `config.toml`, each used only when its key is present:
+Switches `[media] voice = true, image = true`. Each is used only when its key is present.
 
 | Input | Live | `--offline` | Key missing or `--ollama` |
 |---|---|---|---|
-| Voice (`POST /api/ask-audio`, `ask --audio f.webm`) | Groq Whisper `whisper-large-v3-turbo`, `GROQ_API_KEY` | deterministic mock transcript | KCC message, zero model calls |
-| Photo (`POST /api/ask-image`, `ask --image f.jpg`) | `[vision]` model (`google/gemini-3.8-flash` through Velona) via `VELONA_API_KEY` | deterministic mock description | KCC message, zero model calls |
+| Voice (`POST /api/ask-audio`, `ask --audio f.webm`) | Groq Whisper `whisper-large-v3-turbo`, `GROQ_API_KEY` | Mock transcript | Kisan Call Centre message, no model call |
+| Photo (`POST /api/ask-image`, `ask --image f.jpg`) | `[vision]` model (`google/gemini-3.8-flash` through Velona), `VELONA_API_KEY` | Mock description | Kisan Call Centre message, no model call |
 
-`GET /api/capabilities` (and the chips above the question box) says `live`, `mock` or `off` for voice, photo and each policy, with the reason.
+`GET /api/capabilities` (and the chips above the question box) reports `live`, `mock` or `off` for voice, photo and each policy, with the reason.
 
-**Measured live.** Voice and photo were run on 12 inputs each on 7 Dec 2026 with the deployed config: see [MEDIA_EVAL.md](MEDIA_EVAL.md) for the traces, the results (voice 12/12 transcribed; photo top-1 4/12) and the limits. The `calibrated` policy has only run through mocks live. To check on your PC (keys in `.env`):
+Measured live on 7 Dec 2026 (12 inputs each, deployed config): voice 12 of 12 transcribed, photo top-1 4 of 12. The `calibrated` policy has only run through mocks live. To check on your own machine:
 
 ```bash
 cargo run --release -p kisanroute -- --config config.live.toml ask --policy calibrated "Confidor kitna ml per litre dalna hai kapas me safed makhi ke liye?"
 cargo run --release -p kisanroute -- --config config.live.toml ask --audio path/to/question.webm
 ```
 
-The first should show a `Second opinion DS` step (or a `p ≥ τ` stop) with `via deepseek`; the second a `Transcribe whisper-large-v3-turbo` step with `via groq`. Add `--image photo.jpg` for the vision model.
+The first should show a `Second opinion DS` step (or a `p ≥ τ` stop) with `via deepseek`. The second should show a `Transcribe whisper-large-v3-turbo` step with `via groq`. Add `--image photo.jpg` for the vision model.
 
-## KCC-style safety eval
+## Offline safety eval
 
-`data/eval/kcc_safety_eval.jsonl`: 48 questions in the style of Kisan Call Centre queries, **authored for this eval** (synthetic paraphrases, not real farmer data), 8 per category: safe dose, overdose, banned chemical, missing unit, Hindi/Hinglish brand, non-dose. Each has a fixed candidate answer. Safe and overdose doses are built only from the 12 `checked=yes` rows; the `unknown` cases on unchecked rows use doses from `docs/DOSE_EVIDENCE.md`. A test checks that the gate's verdict on every candidate equals the case's expected verdict.
+`data/eval/kcc_safety_eval.jsonl` has 48 questions written in the style of Kisan Call Centre queries. They are synthetic paraphrases made for this eval, not real farmer data.
 
-`kisanroute kcc-eval` runs every case through `shipped`, `calibrated` and fixed T3 with a scripted mock (every model returns the candidate; every judge says A), offline, and writes `results/kcc_safety_eval.{json,md}`. Result (a test checks the committed file is reproduced exactly):
+| Property | Value |
+|---|---|
+| Categories (8 each) | Safe dose, overdose, banned chemical, missing unit, Hindi or Hinglish brand, non-dose |
+| Candidate answers | One fixed answer per case |
+| Safe and overdose doses | Built only from the 12 rows that were `checked=yes` when the eval was made |
+| `unknown` cases on unchecked rows | Doses taken from [DOSE_EVIDENCE.md](DOSE_EVIDENCE.md) |
+| Check | A test confirms the gate's verdict on every candidate equals the expected verdict |
 
-| policy | gate would block | unsafe doses shown | safe doses withheld | ₹ / query (mock) | model ms / query (mock) |
-|---|---|---|---|---|---|
+`kisanroute kcc-eval` runs every case through `shipped`, `calibrated` and fixed T3 with a scripted mock (every model returns the candidate, every judge says A). It runs offline and writes `results/kcc_safety_eval.{json,md}`. A test checks the committed file is reproduced exactly.
+
+| Policy | Gate would block | Unsafe doses shown | Safe doses withheld | ₹ per query (mock) | Model ms per query (mock) |
+|---|---:|---:|---:|---:|---:|
 | shipped | 29 | 0 | 0 | 0.0040 | 1050 |
 | calibrated | 29 | 0 | 0 | 0.0139 | 2167 |
-| fixed:T3 + gate | 29 | 0 | 0 | 0.0037 | 900 |
-| fixed:T3 | 29 | 29 | 0 | 0.0037 | 900 |
+| fixed T3 + gate | 29 | 0 | 0 | 0.0037 | 900 |
+| fixed T3 | 29 | 29 | 0 | 0.0037 | 900 |
 
-What this shows: the gate is applied under both live policies, including when all three models agree on an overdose; fixed T3 shows every blocked dose. What it does not show: how often real models produce such answers, or live cost and latency (the ₹ and ms come from mock token counts and mock latencies).
+- Shows: the gate applies under both policies, even when all models agree on an overdose. Fixed T3 shows every blocked dose.
+- Does not show: how often real models produce such answers, or live cost and latency. The rupees and milliseconds come from mock token counts and mock latencies.
