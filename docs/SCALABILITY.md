@@ -57,7 +57,7 @@ One thing that helps: routing, tiers, prices, caps and policies are in `config.l
 
 The gate is rules and a table, never a model. Adding a crop and chemical pair means adding one verified row, so coverage grows with human checking, not with compute. That checking is the real cost of scaling.
 
-Today I checked all 44 rows against the CIB&RC list. The table was independently reviewed by others on 8 Dec 2026. Before wider use I would repeat that review with a signed record per row, using the sheet in [DOSE_REVIEW_SHEET.csv](DOSE_REVIEW_SHEET.csv).
+Today I checked all 44 rows against the CIB&RC list. The table was independently reviewed by others. Before wider use I would repeat that review with a signed record per row, using the sheet in [DOSE_REVIEW_SHEET.csv](DOSE_REVIEW_SHEET.csv).
 
 An unknown pair, an unreadable dose or a banned chemical stays withheld and handed to the helpline. More coverage should lower the hand-off rate. It should never loosen that rule. The table also needs re-checking whenever CIB&RC revises its list.
 
