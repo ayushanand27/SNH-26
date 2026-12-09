@@ -1,17 +1,35 @@
 # Demo video script (final), SNH-AI-02 NeuroRoute
 
-Target: about 4:00, hard limit 5:00. Record the **deployed app** (`https://kisanroute.proudbeach-00e2b0a0.southeastasia.azurecontainerapps.io`), not localhost. Every number spoken is in [NUMBERS.md](NUMBERS.md) or is read off the screen at that moment. Anything not on screen or in NUMBERS.md is not claimed.
+| Item | Detail |
+|---|---|
+| Length | About 4:00, hard limit 5:00 |
+| Record | The **deployed app** (`https://kisanroute.proudbeach-00e2b0a0.southeastasia.azurecontainerapps.io`), not localhost |
+| Numbers | Every number spoken is in [NUMBERS.md](NUMBERS.md) or read off the screen at that moment. Anything else is not claimed |
 
-Design on screen (current design): Gemini 3.8 Flash answers every route; the DeepSeek v4.1 Flash verifier runs on High risk only and is advisory; the dose gate (44 of 44 rows checked by a person) runs on every route and fails closed; a single named pesticide plus a dose question is answered straight from the label table (no model call, zero rupees).
+Design on screen:
+
+```mermaid
+flowchart LR
+    Q[Question] --> L{One named pesticide?}
+    L -- yes --> T[Label table, no model call, Rs 0]
+    L -- no --> G[Gemini 3.8 Flash answers]
+    G --> H{High risk?}
+    H -- yes --> V[DeepSeek v4.1 Flash checks, advisory]
+    H -- no --> D
+    V --> D[Dose gate, 44 of 44 rows checked by a person, fails closed]
+    T --> D
+```
 
 ## Before recording
 
-1. Keys closed, no `.env` on screen, notifications off. Browser 1280 x 720, English, one tab.
-2. Check the wallet (Velona by UPI) and Groq quota. The whole script costs a few rupees at most (per-question cap ₹4).
-3. Cache warning. A repeated question returns the same ms and ₹ from the answer cache. Record each beat with the exact wording below, once. If you need a retake, change one word of the question (for example add "please"); do not claim the cached timing.
-4. Open Settings once and tick **Compare with Unguarded** before beat 5. Untick nothing else.
-5. Latency varies a lot between runs (Easy took 10 to 28 s in dry-runs). **Make no speed claim on camera.** Say what the screen says. If a call is slow, keep talking over the elapsed counter.
-6. Offline backup (every beat): run `kisanroute --offline serve --port 8081`; the page shows "Demo mode, no internet needed". Put a title card "MOCK: canned answers, not provider measurements". Never mix offline numbers with live ones.
+| # | Step |
+|---|---|
+| 1 | Keys closed, no `.env` on screen, notifications off. Browser 1280 x 720, English, one tab |
+| 2 | Check the Velona wallet (UPI) and Groq quota. The script costs a few rupees at most (cap ₹4 per question) |
+| 3 | Cache: a repeated question returns the same ms and ₹ from the answer cache. Record each beat once with the exact wording. For a retake change one word (add "please") and do not claim the cached timing |
+| 4 | Open Settings once and tick **Compare with Unguarded** before beat 5. Untick nothing else |
+| 5 | Latency varies a lot (Easy took 10 to 28 s in dry-runs). **Make no speed claim.** Say what the screen says. If a call is slow, keep talking over the elapsed counter |
+| 6 | Offline backup: `kisanroute --offline serve --port 8081` shows "Demo mode, no internet needed". Add a title card "MOCK: canned answers, not provider measurements". Never mix offline and live numbers |
 
 ## Beats
 
@@ -54,24 +72,35 @@ Expected values are from live dry-runs on the deployed backend on 8 Dec 2026, ru
 
 ## Flagged, not hidden
 
-- Latency is inconsistent: (Easy 10 to 28 s; Unguarded is sometimes faster). No speed claim in the narration.
-- Moderate presets are unreliable. The built-in tomato preset and "yellow rust in wheat" ended in dose_gate_blocked on Moderate in dry-runs. Use the cotton-wilt question typed by hand, not the preset chip.
-- Smoke check mismatch. `smoke_live.ps1` expects the onion-storage question to route Moderate; the estimator routes it Easy (known gap, [DEPLOY.md](DEPLOY.md)).
-- Label lookups have no second model. Do not say "second model agreed" on beats 6 and 7.
-- **Hinglish answers are mostly English**; one Hinglish fertiliser question ended in dose_gate_blocked.
-- The gate withheld 146 of 150 shipped KCC answers. It is safe but strict; say so, as in beat 9.
-- Moderate recall, High-risk accuracy, photo diagnosis (4 of 12) and a valid High-risk load test are not shown. See [LIMITATIONS.md](LIMITATIONS.md).
+| Issue | What to do |
+|---|---|
+| Latency is inconsistent (Easy 10 to 28 s; Unguarded sometimes faster) | No speed claim in the narration |
+| Moderate presets are unreliable (the tomato preset and "yellow rust in wheat" ended in dose_gate_blocked on Moderate) | Type the cotton-wilt question by hand, not the preset chip |
+| `smoke_live.ps1` expects the onion-storage question to route Moderate, the estimator routes it Easy | Known gap, see [DEPLOY.md](DEPLOY.md) |
+| Label lookups have no second model | Do not say "second model agreed" on beats 6 and 7 |
+| Hinglish answers are mostly English; one Hinglish fertiliser question ended in dose_gate_blocked | Do not claim Hindi output |
+| The gate withheld 146 of 150 shipped KCC answers | Safe but strict. Say so, as in beat 9 |
+| Not shown: Moderate recall, High-risk accuracy, photo diagnosis (4 of 12), a valid High-risk load test | See [LIMITATIONS.md](LIMITATIONS.md) |
 
 ## If something fails on camera
 
-- Provider error or hang. Say: "The provider is not answering; the system hands off to the Kisan Call Centre rather than guessing." Then use the offline take for that beat, labelled MOCK.
-- Verifier flags instead of agrees (beat 4). Say what the screen shows; do not re-run until it agrees.
-- Beat 5 returns a different route. Read the screen; if the gate does not withhold, swap to the committed Benchmarks tab and say so.
-- Page will not load. Offline server on 8081, MOCK card.
-- Asked about a number not in NUMBERS.md. Say it is not claimed.
+| Failure | Response |
+|---|---|
+| Provider error or hang | Say: "The provider is not answering; the system hands off to the Kisan Call Centre rather than guessing." Use the offline take for that beat, labelled MOCK |
+| Verifier flags instead of agrees (beat 4) | Say what the screen shows. Do not re-run until it agrees |
+| Beat 5 returns a different route | Read the screen. If the gate does not withhold, swap to the committed Benchmarks tab and say so |
+| Page will not load | Offline server on 8081, MOCK card |
+| Asked about a number not in NUMBERS.md | Say it is not claimed |
 
 ## Post-submission (not built, not claimed)
 
-Gate result taken from the matched row, shorter model timeouts and ingress timing, escalation events as counted events, compare loaded as a separate request, withheld-text wording, answer-language matching, Moderate recall work, a High-risk accuracy run.
+| Item |
+|---|
+| Gate result taken from the matched row |
+| Shorter model timeouts and ingress timing |
+| Escalation events as counted events |
+| Compare loaded as a separate request |
+| Withheld-text wording and answer-language matching |
+| Moderate recall work, a High-risk accuracy run |
 
 Commands: [CLI.md](CLI.md).
