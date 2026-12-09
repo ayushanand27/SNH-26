@@ -1,14 +1,32 @@
 # Every calculation in KisanRoute, step by step
 
-This file explains each number the system computes. Each section gives the formula, then a worked example.
+Each section gives the formula, then a worked example.
 
-Rules for this file:
+| Section | Topic |
+|---|---|
+| 1 | Cost of one model call |
+| 2 | INR per 1,000 questions |
+| 3 | Percentile latency (p50, p95) |
+| 4 | Complexity estimator score and route |
+| 5 | Escalation ladder ordering |
+| 6 | Budget per route |
+| 7 | Answer parsing and vote agreement |
+| 8 | Cascade cost and latency |
+| 9 | Accuracy and bootstrap confidence interval |
+| 10 | Expected Calibration Error (ECE) |
+| 11 | Pareto front |
+| 12 | Improvement over a fixed pipeline |
+| 13 | Dose normalisation |
+| 14 | BM25 retrieval score |
+| 15 | Token-budget check for the evaluation run |
 
-- Prices and rates in the worked examples come from the frozen reference config `config.toml` (Groq's models page and Wise, 1 Dec 2026), so the examples stay reproducible. The live prices are in `config.live.toml` and [MODELS.md](MODELS.md); the formulas are the same.
-- Where a module's constants are not final yet, the section says "see <file>" and gives the formula only.
-- Some examples need token counts or accuracies we have not measured yet. Those are marked **illustrative**. They show the arithmetic. They are not results.
+| Rule for this file | Detail |
+|---|---|
+| Prices and rates | Worked examples use the frozen reference config `config.toml` (Groq's models page and Wise, 1 Dec 2026) so they stay reproducible. Live prices are in `config.live.toml` and [MODELS.md](MODELS.md). The formulas are the same |
+| Constants not final | The section says "see <file>" and gives the formula only |
+| Illustrative numbers | Examples needing token counts or accuracies we have not measured are marked **illustrative**. They show the arithmetic, not results |
 
-Numbers used from the frozen default `config.toml` (the legacy ladder, not the deployed Gemini + DeepSeek design in `config.live.toml`, whose prices are in [MODELS.md](MODELS.md)):
+Prices used, from the frozen default `config.toml` (the legacy ladder, not the deployed Gemini + DeepSeek design in `config.live.toml`):
 
 | Tier | Model | USD per 1M input | USD per 1M output | price_in + price_out |
 |------|-------|-----------------:|------------------:|---------------------:|
