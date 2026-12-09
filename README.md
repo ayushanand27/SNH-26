@@ -99,6 +99,7 @@ Workspace: `crates/core` (pure logic: estimator, plans, dose gate, guards, BM25)
 | [NUMBERS.md](docs/NUMBERS.md) | Each headline number and the line it comes from |
 | [DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | The demo video script, with flagged weak spots |
 | [DEPLOY.md](docs/DEPLOY.md) | Docker and Azure Container Apps |
+| [SCALABILITY.md](docs/SCALABILITY.md) | What is measured on cost today, and what is only a goal |
 | [CHANGELOG.md](CHANGELOG.md) | Release notes |
 | [All docs](docs/README.md) | The full index |
 
