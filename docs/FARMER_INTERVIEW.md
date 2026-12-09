@@ -4,9 +4,10 @@ Short conversation, about 10 minutes. Purpose: check that the dose gate and the 
 
 ## Consent line (say this first)
 
-"Main ek college project ke liye kheti ki salah dene wale app par kaam kar raha hoon. Kya main aapse 5 minute kuch sawal pooch sakta hoon? Aapka naam ya number kahin nahi likhunga, aur aap kabhi bhi mana kar sakte hain."
-
-(English: "I am working on a farm advice app for a college project. May I ask you a few questions for 5 minutes? I will not write down your name or number anywhere, and you can stop at any time.")
+| Language | Text |
+|---|---|
+| Hindi (as said) | "Main ek college project ke liye kheti ki salah dene wale app par kaam kar raha hoon. Kya main aapse 5 minute kuch sawal pooch sakta hoon? Aapka naam ya number kahin nahi likhunga, aur aap kabhi bhi mana kar sakte hain." |
+| English | "I am working on a farm advice app for a college project. May I ask you a few questions for 5 minutes? I will not write down your name or number anywhere, and you can stop at any time." |
 
 Go ahead only if they say yes. Do not record audio unless they agree to that too.
 
@@ -23,13 +24,15 @@ Go ahead only if they say yes. Do not record audio unless they agree to that too
 
 ## What to note
 
-- Date, district or state, main crops. No name, no phone number.
-- Q1: the main source of dose advice.
-- Q2: yes or no, and what happened, in a few words.
-- Q3: the unit they use (acre, bigha, litre, tank). Tank size if they say it (15 L is common for knapsack sprayers; note if different). Note any local unit such as bigha, because our converter does not handle it yet.
-- Q4: called or not; wait time; useful or not.
-- Q5: preferred input mode.
-- Q6: trust more, annoyed, or mixed. Note their exact words if short.
-- Anything surprising, in one line.
+| Item | What to write |
+|---|---|
+| Context | Date, district or state, main crops. No name, no phone number |
+| Q1 | Main source of dose advice |
+| Q2 | Yes or no, and what happened, in a few words |
+| Q3 | The unit they use (acre, bigha, litre, tank). Tank size if they say it (15 L is common for knapsack sprayers). Note local units such as bigha, because our converter does not handle them yet |
+| Q4 | Called or not, wait time, useful or not |
+| Q5 | Preferred input mode |
+| Q6 | Trust more, annoyed, or mixed. Their exact words if short |
+| Other | Anything surprising, in one line |
 
 Save notes in `docs/notes/farmer_interviews.md`. Report findings in the README only as "n farmers interviewed, informal", never as statistics.

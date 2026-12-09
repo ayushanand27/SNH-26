@@ -1,8 +1,8 @@
 # Third-party tech disclosure
 
-Every outside model, dataset and paper this project uses. Moved from the root README on 7 Dec 2026.
+Every outside model, dataset and paper this project uses.
 
-## Third-party tech disclosure
+## Technology and data
 
 Everything below is used by this project and is not ours. "Off" means it runs only when its key or flag is set.
 
@@ -22,14 +22,26 @@ Everything below is used by this project and is not ours. "Off" means it runs on
 | Azure Container Apps and Azure Container Registry | Hosts the public demo | Microsoft terms |
 | RouteLLM (Apache-2.0), FrugalGPT, AutoMix, Hybrid LLM, HybridFlow | Ideas only, no code copied | Papers; see [NOTICE](../NOTICE) |
 
-**AI tools used in development.** AI coding assistants (Anthropic Claude) were used to help write code, tests and documentation; the author reviews and can explain every part of the implementation.
+## Other disclosures
 
-**KCC rows committed in `data/splits/`.** `test_v1.jsonl` (99 rows) and `dev_v1.jsonl` (49 rows) hold Kisan Call Centre question and answer text taken from a mirror that states no licence. The rows are used by the v1 experiments and by tests. They are kept and disclosed as coming from an unlicensed mirror of Government of India data; no current result depends on them ([LIMITATIONS.md](LIMITATIONS.md#data-and-service)).
+| Topic | Detail |
+|---|---|
+| AI tools used in development | AI coding assistants (Anthropic Claude) helped write code, tests and documentation. The author reviews and can explain every part of the implementation |
+| KCC rows committed in `data/splits/` | `test_v1.jsonl` (99 rows) and `dev_v1.jsonl` (49 rows) hold Kisan Call Centre question and answer text from a mirror that states no licence. Used by the v1 experiments and by tests. Kept and disclosed as coming from an unlicensed mirror of Government of India data. No current result depends on them ([LIMITATIONS.md](LIMITATIONS.md#data-and-service)) |
+| Code licence | MIT (see `Cargo.toml`) |
 
-Design references: RouteLLM, FrugalGPT, AutoMix, Hybrid LLM, RouterBench, RouterEval, HybridFlow, Conformal Cascade, NeMo Guardrails; engineering practice from openai/codex (`codex-rs`) and TensorZero. Sources with links are in [LIMITATIONS.md](LIMITATIONS.md) and `docs/notes/research.md`.
+## Related work
 
-Related work. The routing ideas here are not ours: model cascades with a stop rule and a learned or scored threshold (FrugalGPT, Chen et al. 2023), self-verification before escalating (AutoMix, Madaan et al. 2023), and routers judged against fixed strong/weak baselines on cost vs quality (RouteLLM, Ong et al. 2024). Our tuner is a small instance of that cascade-threshold idea, and like many routers in those papers' baselines it did not beat the strong fixed model on our test split. Confidence calibration uses Platt scaling (Platt 1999).
+Ideas used, no code copied. See [NOTICE](../NOTICE).
 
-Ideas used, no code copied: the cheap-to-strong cascade with a stop rule (FrugalGPT, Chen et al. 2023), self-verification before escalating (AutoMix, Madaan et al. 2023), answer agreement between a small and a large model as the confidence signal (Yue et al. 2023, "LLM cascades with mixture of thoughts"), and router evaluation as cost vs quality against fixed baselines (RouteLLM, Ong et al. 2024, Apache-2.0). See [NOTICE](../NOTICE).
+| Idea | Source |
+|---|---|
+| Cheap-to-strong cascade with a stop rule | FrugalGPT, Chen et al. 2023 |
+| Self-verification before escalating | AutoMix, Madaan et al. 2023 |
+| Agreement between a small and a large model as the confidence signal | Yue et al. 2023, "LLM cascades with mixture of thoughts" |
+| Router evaluation as cost vs quality against fixed baselines | RouteLLM, Ong et al. 2024 (Apache-2.0) |
+| Confidence calibration | Platt scaling (Platt 1999) |
 
-Code licence: MIT (see `Cargo.toml`).
+Our tuner is a small instance of the cascade-threshold idea and, like many routers in those papers' baselines, did not beat the strong fixed model on our test split.
+
+Other design references: Hybrid LLM, RouterBench, RouterEval, HybridFlow, Conformal Cascade, NeMo Guardrails. Engineering practice: openai/codex (`codex-rs`) and TensorZero. Sources with links: [LIMITATIONS.md](LIMITATIONS.md) and `docs/notes/research.md`.
