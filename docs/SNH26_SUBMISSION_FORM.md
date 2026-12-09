@@ -18,10 +18,10 @@ Fields of the submission form at <https://snh.hiringspectov.com/submission/>. **
 
 ## Draft answers
 
-Ready-to-paste text, written only from what is in the repo. Every number is sourced in [NUMBERS.md](NUMBERS.md). Recheck against the repo on the day of submission.
+Submitted on 8 Dec 2026 with this text. Name, email, mobile and registration ID are left out of the public repo. Written only from what is in the repo. Every number is sourced in [NUMBERS.md](NUMBERS.md). Recheck against the repo on the day of submission.
 
 **Registration ID:** `<REGISTRATION_ID>`
-**Project ID:** `<PROJECT_ID>`
+**Project ID:** SNH-AI-02
 **Full Name:** `<FULL_NAME>`
 **Email ID:** `<EMAIL>`
 **Mobile Number:** `<MOBILE>`
@@ -38,9 +38,9 @@ Ready-to-paste text, written only from what is in the repo. Every number is sour
 
 > Rust (tokio, axum, clap); Velona OpenAI-compatible gateway serving Gemini 3.8 Flash (answers, photo reading) and DeepSeek v4.1 Flash (verifier); Groq Whisper large-v3-turbo (voice); BM25 retrieval, complexity estimator and dose gate written in the repo; Azure Container Apps; BhashaBench-Krishi (BharatGen, CC BY 4.0) for MCQ evaluation; Kisan Call Centre Q&A (Hugging Face mirror mr-oogway/kccdata, no declared licence, disclosed, mostly not committed); CIB&RC Major Uses of Pesticides (dose labels, hand-checked); PlantDoc and Wikimedia photos (licences listed per photo) for the media evaluation only; routing ideas credited to RouteLLM, FrugalGPT and AutoMix (no code copied). AI coding assistants (Claude, Gemini) were used during development. Model log: docs/MODELS_TRIED.md.
 
-**PPT:** `<GOOGLE_DRIVE_LINK>`
-**GitHub / Source Code Repository Link:** `<REPO_URL>`
-**Demo Video:** `<VIDEO_LINK>`
+**PPT:** <https://docs.google.com/presentation/d/1ImBbcI03-Nn4UoEig4UCHiTT6eHHVggg/edit?usp=sharing>
+**GitHub / Source Code Repository Link:** <https://github.com/ayushanand27/SNH-26>
+**Demo Video:** <https://youtu.be/TN8i99lo7U0>
 
 Before pasting: every number must be in a committed file under `results/` or `docs/RESULTS.md`.
 
