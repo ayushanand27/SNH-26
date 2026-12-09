@@ -72,7 +72,7 @@ The executor (`executor.rs`) takes a `Plan`, walks it in topological order, and 
 
 ## Data flow for one question
 
-Live design (`config.live.toml`, decision D48): one model answers, the router decides everything around it.
+Live design (`config.live.toml`): one model answers, the router decides everything around it.
 
 ```mermaid
 flowchart LR
@@ -95,12 +95,12 @@ flowchart LR
 
 Step by step:
 
-1. Estimate: `estimate_with(question, cutoffs)` returns features, a score, a route and plain-English reasons. Any dose or chemical mention forces `HighRisk`.
-2. Plan: `plan_for(estimate, settings)` returns the route's DAG; `graph::compose` checks it against hard rules (exactly one Stop, a dose gate where one is needed, a verifier that is not the answering tier, the ₹ cap) and records why each node is there.
-3. Execute: The executor walks the DAG. Retrieve calls BM25 locally. Answer and Verify call models with the route's `max_tokens` and `reasoning_effort` (`[compute]`). DoseGate runs locally.
-4. Check: On High risk the verifier reads the answer. With `[verifier] mode = "advisory"` (live) a rejection never withholds or changes the answer: it adds the caution "A second model disagreed. Confirm with your KVK or call 1800-180-1551 before acting." and the stop kind `verifier_flagged`, with no re-answer call. `withhold` (the frozen router) re-answers once at `[compute.retry]`, rechecks and hands off to the KCC if it still disagrees; `off` makes no verifier call. Retrieval is a node behind `routing.retrieval` (on live).
-5. Stop: Every run ends with a typed `StopKind` (`stop.rs`). The dose gate always has the last word: nothing can un-block a dose. A failed step hands off to KCC with reason `step_failed`.
-6. Log: Every call becomes a `CallRecord` line in `results/calls.jsonl`. The whole run becomes a `Trace`.
+1. Estimate. `estimate_with(question, cutoffs)` returns features, a score, a route and plain-English reasons. Any dose or chemical mention forces `HighRisk`.
+2. Plan. `plan_for(estimate, settings)` returns the route's DAG; `graph::compose` checks it against hard rules (exactly one Stop, a dose gate where one is needed, a verifier that is not the answering tier, the ₹ cap) and records why each node is there.
+3. Execute. The executor walks the DAG. Retrieve calls BM25 locally. Answer and Verify call models with the route's `max_tokens` and `reasoning_effort` (`[compute]`). DoseGate runs locally.
+4. Check. On High risk the verifier reads the answer. With `[verifier] mode = "advisory"` (live) a rejection never withholds or changes the answer: it adds the caution "A second model disagreed. Confirm with your KVK or call 1800-180-1551 before acting." and the stop kind `verifier_flagged`, with no re-answer call. `withhold` (the frozen router) re-answers once at `[compute.retry]`, rechecks and hands off to the KCC if it still disagrees; `off` makes no verifier call. Retrieval is a node behind `routing.retrieval` (on live).
+5. Stop. Every run ends with a typed `StopKind` (`stop.rs`). The dose gate always has the last word: nothing can un-block a dose. A failed step hands off to KCC with reason `step_failed`.
+6. Log. Every call becomes a `CallRecord` line in `results/calls.jsonl`. The whole run becomes a `Trace`.
 
 The earlier ladder design (Answer T1, escalate to T2 and T3 on a failed vote or evidence check) runs when `routing.answer_tier` is empty, as in `config.toml`; it is what test_v5 measured.
 
@@ -165,10 +165,10 @@ Running each tier once and replaying policies from stored outputs (the RouterBen
 ## Why Rust
 
 - One small binary: for CLI, eval and server. No Python runtime on the demo machine. Python is used only for the one-off dataset download.
-- Fast, measurable routing: The estimator and planner are pure functions; their decision time can be reported in microseconds.
-- Type-checked contracts: `Route`, `NodeKind` and `Verdict` are enums, and matches are exhaustive, so a new route or verdict cannot be silently ignored.
-- Safe concurrency: Tokio runs parallel samples; the borrow checker and the `await_holding_lock` lint stop common async bugs.
-- Secrets stay hidden: Keys are `secrecy::SecretString`, so `{:?}` prints `[REDACTED]`.
+- Fast, measurable routing. The estimator and planner are pure functions; their decision time can be reported in microseconds.
+- Type-checked contracts. `Route`, `NodeKind` and `Verdict` are enums, and matches are exhaustive, so a new route or verdict cannot be silently ignored.
+- Safe concurrency. Tokio runs parallel samples; the borrow checker and the `await_holding_lock` lint stop common async bugs.
+- Secrets stay hidden. Keys are `secrecy::SecretString`, so `{:?}` prints `[REDACTED]`.
 - Same practices as production Rust LLM gateways: (codex-rs, TensorZero, Helicone): see `docs/CODING_STANDARDS.md`.
 
 The cost of this choice: fewer ML libraries. That is one reason the router is rule-based and embeddings are on the cut list.

@@ -29,7 +29,7 @@ Start with the root [README](../README.md). Everything below is grouped by the q
 | [NUMBERS.md](NUMBERS.md) | Every headline number and the file and line it comes from |
 | [IMPACT.md](IMPACT.md) | Who it helps and what is measured, scoped to the evidence |
 | [LIMITATIONS.md](LIMITATIONS.md) | What is not shown, failure modes, prior art |
-| [EVIDENCE_SIGNAL.md](EVIDENCE_SIGNAL.md) | Dev measurements behind the current design (D47, D48) |
+| [EVIDENCE_SIGNAL.md](EVIDENCE_SIGNAL.md) | Dev measurements behind the current design (how the current design was chosen) |
 | [EXPERIMENT_V5.md](EXPERIMENT_V5.md), [EXPERIMENT.md](EXPERIMENT.md), [EXPERIMENT_V4.md](EXPERIMENT_V4.md) | Pre-registered protocols (test_v5, test_v3, test_v4) |
 | [HISTORY.md](HISTORY.md) | Earlier runs (v1 to v4) and older traces |
 | [LOAD_TEST.md](LOAD_TEST.md) | Throughput and rate-limit behaviour |

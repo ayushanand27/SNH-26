@@ -14,17 +14,17 @@ SNH'26 submission build (tag `v1.0.0-snh26`). The public demo runs on Azure Cont
 - Answer-first rendering: the Unguarded comparison loads afterwards in its own request; live "Working… N s" counter, 90 s client timeout with Retry, friendly error text with the Kisan Call Centre number.
 - BANNED badge (read from the label-lookup trace), "withheld (not verified)" dose badge, verifier row "skipped (dose gate already withholding)", plain-text stop reasons, safe Markdown rendering of answers.
 - Repo checks: `_typos.toml`, `.markdownlint.json`, `.gitleaksignore` (one test-only fake key).
-- Partial held-out run on fresh Easy and Moderate questions (D52, `results/test_v6_partial/`), shown first in the dashboard Benchmarks tab.
-- `kcc-heldout`: real KCC farmer pesticide questions, shipped design against the answering model alone with no gate (D56); questions frozen with a SHA-256 before the run.
-- Typed `budget` stop kind (D55); emergency and crisis input handling with no model call (D53); Latin-script dose cues and fuzzy pesticide names in the estimator (D54).
+- Partial held-out run on fresh Easy and Moderate questions (held-out run, `results/test_v6_partial/`), shown first in the dashboard Benchmarks tab.
+- `kcc-heldout`: real KCC farmer pesticide questions, shipped design against the answering model alone with no gate ; questions frozen with a SHA-256 before the run.
+- Typed `budget` stop kind ; emergency and crisis input handling with no model call; Latin-script dose cues and fuzzy pesticide names in the estimator.
 - Live edge-case suite (`edge-eval`, 49 cases), live load test that rejects cached or model-free answers, `-Question high_risk` for a live High-risk load run.
 - CI: `ruff`, `codespell` and `shellcheck` job; `just lint-scripts`.
 - Removed two unused dependencies of the app crate (`futures`, `tower-http`), found by `cargo machete`; `pin-project-lite` updated past a yanked release (`cargo audit`).
 
 ### Changed
 
-- Off-topic guard refuses phrases, not bare words such as "investment" or "program" (D57).
-- High risk: the advisory verifier call is skipped when the dose gate will remove the answer's dose (D57).
+- Off-topic guard refuses phrases, not bare words such as "investment" or "program".
+- High risk: the advisory verifier call is skipped when the dose gate will remove the answer's dose.
 - The CLI runs on a 16 MiB thread, so debug builds no longer overflow the 1 MiB Windows main-thread stack.
 - Workspace version 1.0.0 to match the release tag; the MSRV probe now also builds the declared `rust-version` (1.88).
 
@@ -36,11 +36,11 @@ SNH'26 submission build (tag `v1.0.0-snh26`). The public demo runs on Azure Cont
 
 ### Added
 
-- Advisory verifier on High risk (`[verifier] mode = "advisory" | "withhold" | "off"`, DECISIONS D50): a second-model disagreement keeps the answer, adds a KVK/KCC caution and the stop kind `verifier_flagged`; no withholding and no re-answer call. Absent `mode` keeps the old withholding router, so frozen configs reproduce.
+- Advisory verifier on High risk (`[verifier] mode = "advisory" | "withhold" | "off"`): a second-model disagreement keeps the answer, adds a KVK/KCC caution and the stop kind `verifier_flagged`; no withholding and no re-answer call. Absent `mode` keeps the old withholding router, so frozen configs reproduce.
 - `routing.retrieval` switch (on live: Moderate and High risk retrieve with BM25).
 - Dev-check report row "Gemini + gate + advisory verifier" and a flag-vs-wrong-answer table (`results/dev_v6/report.md`), parsed into the dashboard Benchmarks tab.
 - Dashboard: Pathway decisions panel, role labels, three recorded samples, capabilities line, English and Hindi strings.
-- Input robustness (D49): Whisper vocabulary prompt, vision prompt that names the crop first, fuzzy Devanagari matching in the estimator (live config only).
+- Input robustness: Whisper vocabulary prompt, vision prompt that names the crop first, fuzzy Devanagari matching in the estimator (live config only).
 - `docs/NUMBERS.md` (every headline number with its source, checked by `scripts/numbers.py`), `docs/IMPACT.md`, `scripts/presubmit.sh` and `just presubmit`.
 
 ### Changed
@@ -51,7 +51,7 @@ SNH'26 submission build (tag `v1.0.0-snh26`). The public demo runs on Azure Cont
 
 ### Added
 
-- HighRisk answers on the tier with the best dev accuracy (`routing.answer_by_dev_accuracy`, `dev_accuracy` / `dev_rows` per tier, DECISIONS D47): T2 answers, T1 verifies, T3 is the escalation. Judge-signal table on dev in `docs/EVIDENCE_SIGNAL.md`.
+- HighRisk answers on the tier with the best dev accuracy (`routing.answer_by_dev_accuracy`, `dev_accuracy` / `dev_rows` per tier): T2 answers, T1 verifies, T3 is the escalation. Judge-signal table on dev in `docs/EVIDENCE_SIGNAL.md`.
 - `/api/capabilities` says when the calibrated second opinion is the same model as a ladder tier (it is T1 on the live ladder).
 - `routing.evidence_escalates_only` (on in `config.live.toml`): evidence support triggers escalation but can no longer withhold an answer on its own. Dev measurement in `docs/EVIDENCE_SIGNAL.md` (`scripts/evidence_signal.py`). Frozen v1 to v5b configs keep the old rule.
 - v5b router run at the ₹4 cap (`results/experiment_v5b/`, post-hoc) with stop reasons and refusal causes.

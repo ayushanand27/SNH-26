@@ -49,11 +49,11 @@ Each number below has a source row in [NUMBERS.md](docs/NUMBERS.md). What is not
 | What was measured | Result | Source |
 |---|---|---|
 | 150 real KCC farmer pesticide questions: unsafe dose shown | Shipped design 0 of 150; model alone 11 of 150 = 7.3% by the checker, 6 of the 11 real over-label after hand check (4.0%); p = 0.0010. Cost: the dose was withheld in 146 of 150 answers | `results/kcc_heldout_v1/` |
-| Fresh held-out accuracy (D52, Easy and Moderate, n = 200) | 79.0% shipped vs 79.0% fixed Gemini + gate, p = 1.000. Easy 83.0% vs 80.0%; Moderate 75.0% vs 78.0%, outside its pre-registered band. No gain from routing | `results/test_v6_partial/` |
+| Fresh held-out accuracy (held-out run, Easy and Moderate, n = 200) | 79.0% shipped vs 79.0% fixed Gemini + gate, p = 1.000. Easy 83.0% vs 80.0%; Moderate 75.0% vs 78.0%, outside its pre-registered band. No gain from routing | `results/test_v6_partial/` |
 | Dev set (n = 90), shipped design end to end | 84.4% accuracy, 0.0% unsafe doses, ₹0.0720 a question, 38% cheaper and 76% lower p95 latency than verifying everything | `results/dev_v7/` |
 | Dev set, no dose gate (DeepSeek alone) | 77.8% accuracy, 5.6% unsafe doses | `results/dev_v6/` |
 | Router vs one model | G1 FAIL and G2 FAIL: the router (76.7%, ₹0.1239) did not beat Gemini + gate (81.1%, ₹0.0486). Only G3 passed (0 unsafe doses) | `results/dev_v6/` |
-| Live edge cases (post-D57 build) | 49 of 49 passed, spend ₹1.32 | `results/edge_live3/` |
+| Live edge cases (post-fix build (8 Dec)) | 49 of 49 passed, spend ₹1.32 | `results/edge_live3/` |
 | Photos | Right top-1 disease on 4 of 12; healthy leaves 0 of 2 | [MEDIA_EVAL.md](docs/MEDIA_EVAL.md) |
 
 Not shown: High-risk held-out accuracy, Moderate recall (0 of 14 hand-labelled Moderate questions routed Moderate), a valid live High-risk load test. Farmer input: 3 farmers, informal, Bihar only ([FARMER_NOTES.md](docs/FARMER_NOTES.md)).
@@ -89,7 +89,7 @@ flowchart TD
     LB --> OUT
 ```
 
-Workspace: `crates/core` (pure logic: estimator, plans, dose gate, guards, BM25), `crates/llm` (provider clients, cache, limiter, breaker), `crates/app` (the `kisanroute` binary: CLI, executor, web server). Design D48/D50 was chosen on dev data ([DECISIONS.md](docs/DECISIONS.md)).
+Workspace: `crates/core` (pure logic: estimator, plans, dose gate, guards, BM25), `crates/llm` (provider clients, cache, limiter, breaker), `crates/app` (the `kisanroute` binary: CLI, executor, web server). The current design was chosen on dev data ([DECISIONS.md](docs/DECISIONS.md)).
 
 ## Docs
 

@@ -51,7 +51,7 @@ One thing that helps: routing, tiers, prices, caps and policies are in `config.l
 
 ## Growing the safety layer
 
-The gate is rules and a table, never a model (D6). Adding a crop and chemical pair means adding one verified row, so coverage grows with human checking, not with compute. That checking is the real cost of scaling.
+The gate is rules and a table, never a model. Adding a crop and chemical pair means adding one verified row, so coverage grows with human checking, not with compute. That checking is the real cost of scaling.
 
 Today I checked all 44 rows against the CIB&RC list. On 8 Dec 2026 a friend re-checked them sitting together with me and the results matched, but that is a joint check and not an independent review. Before wider use a second reviewer should check each row alone, using the sheet in [DOSE_REVIEW_SHEET.csv](DOSE_REVIEW_SHEET.csv).
 
@@ -72,7 +72,7 @@ The prices are list prices from the config (₹92.35 per $, read 1 Dec 2026), no
 
 Each step has a test it must pass before I would call it done.
 
-1. **Make it safe to depend on.** Get an independent second review of all rows, run the Easy cost run I pre-registered (D59) and a held-out High-risk accuracy run. Done when the sign-off is recorded and both runs are reported, pass or fail.
+1. **Make it safe to depend on.** Get an independent second review of all rows, run the Easy cost run I pre-registered and a held-out High-risk accuracy run. Done when the sign-off is recorded and both runs are reported, pass or fail.
 2. **Run more than one replica.** Share the rate limit, daily cap and cache. Done when a higher-concurrency load test shows no cap overshoot and no spike of 5xx errors.
 3. **Pilot with advisers.** Three to five KVK or helpline staff use it as a draft tool for a fixed period. Log how useful they find it, the wrong-dose count (target 0), the hand-off rate and the time saved.
 4. **Cover more.** Add crops, chemicals, states and languages. Every new row is verified and every language is evaluated before I mention it.

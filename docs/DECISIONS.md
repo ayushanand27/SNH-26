@@ -4,6 +4,8 @@ One entry per design decision: what we chose, why, what we rejected, and the
 numbers behind it. Calculations themselves live in `CALCULATIONS.md`; this file
 is the "why".
 
+The D numbers are just row numbers in the table below. Other docs describe a decision in words and do not rely on the number, so you can read them without this file.
+
 | # | Decision | Why | Rejected alternative |
 |---|----------|-----|----------------------|
 | D1 | Rust workspace (`core`, `llm`, `app`); Python only in `scripts/download.py` | One static binary, no runtime deps on the demo laptop; type system catches unit bugs in the dose gate | Python service: faster to write, but slower and harder to ship as one file |

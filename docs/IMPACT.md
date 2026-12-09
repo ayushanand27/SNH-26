@@ -9,8 +9,8 @@ Most farm questions have forgiving answers. A pesticide dose does not. Too much 
 ## What the system does about it
 
 - It decides per question how much checking to spend. Easy questions get one answer. Risky ones get a second model as well.
-- It shows a pesticide dose only if a CIB&RC label row that a person checked allows it (design decision D6: the gate is rules and a table, never a model). Otherwise it removes the dose and sends the farmer to the Kisan Call Centre, 1800-180-1551.
-- When the second model disagrees, it tells the farmer to confirm with the local KVK (advisory verifier, D50).
+- It shows a pesticide dose only if a CIB&RC label row that a person checked allows it (the gate is rules and a table, never a model). Otherwise it removes the dose and sends the farmer to the Kisan Call Centre, 1800-180-1551.
+- When the second model disagrees, it tells the farmer to confirm with the local KVK.
 - It keeps a rupee cap per question and logs tokens, milliseconds and rupees for every step.
 
 ## What is measured (dev split, n = 90)

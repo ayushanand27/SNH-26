@@ -18,7 +18,7 @@ removed and the farmer gets the helpline text instead.
 For every amount in the answer (`0.5 ml per litre`, `100 ml/acre`, `2-3 ml/l`, `5 ml per 15 L tank`,
 `0.5 मिली प्रति लीटर`):
 
-1. Skip non-doses: A litre amount that is large (≥ 20 L), followed by "of water", or written after
+1. Skip non-doses. A litre amount that is large (≥ 20 L), followed by "of water", or written after
    "per"/"in" ("per 15 litre tank") or followed by a container word ("a 15 litre tank") is spray water or a tank
    size, not a dose. An amount in a sentence that names a fertiliser or seed ("50 kg urea per acre") and no
    pesticide is skipped. `3G` with a capital G is a granule formulation, not 3 grams.
@@ -30,15 +30,15 @@ For every amount in the answer (`0.5 ml per litre`, `100 ml/acre`, `2-3 ml/l`, `
    0.2 ml/L (Safe). "50 ml per acre. For your field the total is 300 ml." → 300 > 125, **Unknown** (could be a
    whole-field total or an overdose). With no label row to cap it, only case (a) is skipped. "Mix 100 ml of
    imidacloprid." in its own sentence, with no working, stays Unknown.
-2. Find the chemical: The gate links the amount to the nearest chemical named before it (or the first one
+2. Find the chemical. The gate links the amount to the nearest chemical named before it (or the first one
    after it). Brand names are mapped to the active ingredient (`confidor` → imidacloprid). Matching ignores case,
    treats `-` like a space, checks whole words only (Rust `regex` has no look-around, so the characters on either
    side are checked by hand) and tries longer names first.
-3. Find the crop: The crop from the question (`crop_hint`) wins. Otherwise the gate uses the nearest crop named
+3. Find the crop. The crop from the question (`crop_hint`) wins. Otherwise the gate uses the nearest crop named
    in the answer. Local names map to table names (`paddy`/`dhan`/`धान` → rice, `kapas` → cotton, `bhindi` → okra).
 4. Banned?: If the chemical is banned for that crop, the verdict is **Unsafe** whatever the dose. A banned
    chemical named with no dose at all is still Unsafe.
-5. Find label rows: The gate keeps the rows for that chemical and crop, then the formulation if the answer names
+5. Find label rows. The gate keeps the rows for that chemical and crop, then the formulation if the answer names
    one (`17.8 SL` → `17.8% SL`), then rows in the same kind of unit (ml for liquids, g for solids). If nothing is
    left, the verdict is **Unknown** and the explanation says why.
 6. Convert and compare: (below).
@@ -136,7 +136,7 @@ bio-insecticides as on 31.03.2024. Both say they are **"for guidance, not legal 
 
 - The **imidacloprid 17.8% SL / cotton** row (100–125 ml/ha, 500–700 L, 40 days) was read from the PDF during
   research (`docs/notes/research.md`). Its `source_page` says so.
-- Every other row has `source_page = unread`: Its numbers are from memory of the labels, not from the PDF. They
+- Every other row has `source_page = unread`. Its numbers are from memory of the labels, not from the PDF. They
   are there so the gate and demo work end to end. **Before any real use, check each row against the PDF by hand,
   fill in `source_page` and set `checked` to `yes`.**
 - Every alias (brand → active ingredient) is also `checked = no`, and stays so: `verified_only` keeps each alias's real `checked` value. An alias only lets the gate *recognise* a chemical name (which can only make it stricter); it never makes a dose safe.

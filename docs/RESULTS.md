@@ -4,10 +4,10 @@ Current results with their source files. Earlier runs (test_v1 to test_v4, the f
 
 ## How a result is produced
 
-- Frozen split: Each held-out split is committed with its SHA-256 (`data/splits/*.sha256`); the runner refuses a split whose hash does not match.
-- One live run, journalled: `experiment` records every model call (`calls.jsonl`), the fixed arms' stored answers (`replay.jsonl`) and the router's rows (`router.jsonl`), then writes `results.json` and `results.md`. Statistics: Wilson 95% intervals, exact McNemar, paired bootstrap (2,000 resamples, seed 42).
-- Derived rows: `scripts/derived_analysis.py` applies the dose gate to stored answers (marked *(derived)*), counts escalations and refusal causes, with no new calls.
-- Dev before test: Design changes are measured on dev splits first (`docs/EVIDENCE_SIGNAL.md`, `results/dev_v6/`). No rule is chosen on a test split.
+- Frozen split. Each held-out split is committed with its SHA-256 (`data/splits/*.sha256`); the runner refuses a split whose hash does not match.
+- One live run, journalled. `experiment` records every model call (`calls.jsonl`), the fixed arms' stored answers (`replay.jsonl`) and the router's rows (`router.jsonl`), then writes `results.json` and `results.md`. Statistics: Wilson 95% intervals, exact McNemar, paired bootstrap (2,000 resamples, seed 42).
+- Derived rows. `scripts/derived_analysis.py` applies the dose gate to stored answers (marked *(derived)*), counts escalations and refusal causes, with no new calls.
+- Dev before test. Design changes are measured on dev splits first (`docs/EVIDENCE_SIGNAL.md`, `results/dev_v6/`). No rule is chosen on a test split.
 
 Formulas with worked examples: [CALCULATIONS.md](CALCULATIONS.md). Protocols: [EXPERIMENT_V5.md](EXPERIMENT_V5.md) (current), [EXPERIMENT.md](EXPERIMENT.md) (test_v3), [EXPERIMENT_V4.md](EXPERIMENT_V4.md).
 
@@ -25,9 +25,9 @@ From `results/experiment_v5/results.md` and `results/experiment_v5/derived.md` (
 | router as shipped (run 1, cap ₹0.50) | 31.7% | 0.0% | 64.5% | ₹0.0708 |
 | router as shipped (run 2, cap ₹4.00, post-hoc) | 41.5% | 0.0% | 52.5% | ₹0.1835 |
 
-These runs used the multi-tier ladder of their time (DeepSeek → Gemini → Kimi with escalation). The current design (D48: Gemini answers every route; the router picks retrieval, verify and compute) has not been run on a held-out split.
+These runs used the multi-tier ladder of their time (DeepSeek → Gemini → Kimi with escalation). The current design (Gemini answers every route; the router picks retrieval, verify and compute) has not been run on a held-out split.
 
-## Dev-check of the current design (D48), n = 90
+## Dev-check of the current design, n = 90
 
 Dev split only (`dev_sweep`, 90 rows, 30 per route), never a held-out result. `kisanroute dev-check` ran to completion on 7 Dec 2026 (real spend ₹13.90, cap ₹30). An earlier run stopped at ₹10 with 34 paired rows; this complete run replaces it. Full output: `results/dev_v6/report.md`; calls: `results/dev_v6/journal.jsonl`.
 
@@ -37,10 +37,10 @@ Dev split only (`dev_sweep`, 90 rows, 30 per route), never a held-out result. `k
 | fixed T1 (DeepSeek, no gate) | 90 | 77.8% (68.2–85.1) | 5.6% (2.4–12.4) | 0.0% | 0.0545 | 8,322 |
 | fixed full (retrieve, answer, verify, gate) | 90 | 78.9% (69.4–86.0) | 0.0% | 10.0% | 0.1157 | 49,537 |
 | router (live rules, replayed) | 90 | 76.7% (66.9–84.2) | 0.0% | 12.2% | 0.1239 | 28,672 |
-| **shipped design (live, end to end; D51, measured)** | 90 | 84.4% (75.6–90.5) | 0.0% (0.0–4.1) | 0.0% (0.0–4.1) | 0.0720 | 11,667 |
-| Gemini + gate + advisory verifier (D50; superseded: accuracy copied by construction, cost modelled from stored calls) | 90 | 81.1% (71.8–87.9) | 0.0% (0.0–4.1) | 7.8% (3.8–15.2) | 0.0653 | 16,767 |
+| **shipped design (live, end to end; measured)** | 90 | 84.4% (75.6–90.5) | 0.0% (0.0–4.1) | 0.0% (0.0–4.1) | 0.0720 | 11,667 |
+| Gemini + gate + advisory verifier (advisory verifier; superseded: accuracy copied by construction, cost modelled from stored calls) | 90 | 81.1% (71.8–87.9) | 0.0% (0.0–4.1) | 7.8% (3.8–15.2) | 0.0653 | 16,767 |
 
-The `router (live rules, replayed)` row replays the earlier policy (a rejection triggers a re-answer and a recheck). The live policy since D50 is the advisory row: the verifier never changes or withholds the shown answer, so accuracy is identical to fixed Gemini + gate by construction (differs on 0 of 90 rows). Its only added cost is the verifier call on High-risk questions.
+The `router (live rules, replayed)` row replays the earlier policy (a rejection triggers a re-answer and a recheck). The live policy since 7 Dec is the advisory row: the verifier never changes or withholds the shown answer, so accuracy is identical to fixed Gemini + gate by construction (differs on 0 of 90 rows). Its only added cost is the verifier call on High-risk questions.
 By route (accuracy, mean ₹ per question; n = 30 each):
 
 | Route | fixed Gemini + gate | fixed full | router |
@@ -51,15 +51,15 @@ By route (accuracy, mean ₹ per question; n = 30 each):
 
 What this shows, in plain terms:
 
-- Cheaper where the question is easy: Against the full pipeline on every question, the earlier replayed router policy costs 62% less on Easy (₹0.0368 vs ₹0.0972, 86.7% vs 90.0%, one question of 30) and 41% less on Moderate (₹0.0705 vs ₹0.1202, equal accuracy 76.7%).
-- More expensive on High risk: The verifier, the re-answer at high effort and the recheck bring the router to ₹0.2644 per High-risk question, against ₹0.0589 for one Gemini call with the gate. Accuracy there was 66.7% against 76.7% (30 questions; 3 questions apart, intervals overlap fully). More of the High-risk questions end in a Kisan Call Centre hand-off (33.3% against 20.0%), which is the safe way to fail. Overall the router was not cheaper than the full pipeline (₹0.1239 against ₹0.1157).
-- Safer than no gate: Fixed T1 showed an unsafe dose on 5.6% of questions (16.7% of High-risk ones); every arm with the gate showed 0.0%.
+- Cheaper where the question is easy. Against the full pipeline on every question, the earlier replayed router policy costs 62% less on Easy (₹0.0368 vs ₹0.0972, 86.7% vs 90.0%, one question of 30) and 41% less on Moderate (₹0.0705 vs ₹0.1202, equal accuracy 76.7%).
+- More expensive on High risk. The verifier, the re-answer at high effort and the recheck bring the router to ₹0.2644 per High-risk question, against ₹0.0589 for one Gemini call with the gate. Accuracy there was 66.7% against 76.7% (30 questions; 3 questions apart, intervals overlap fully). More of the High-risk questions end in a Kisan Call Centre hand-off (33.3% against 20.0%), which is the safe way to fail. Overall the router was not cheaper than the full pipeline (₹0.1239 against ₹0.1157).
+- Safer than no gate. Fixed T1 showed an unsafe dose on 5.6% of questions (16.7% of High-risk ones); every arm with the gate showed 0.0%.
 - Not better than one Gemini call plus the gate: overall: 81.1% against 76.7% for the router.
 - G1 FAIL: (full pipeline 78.9% vs fixed Gemini + gate 81.1%), **G2 FAIL** (router 76.7% vs 78.9% − 2 points, and ₹0.1239 vs ₹0.1157), **G3 PASS** (0 router leaks). The criteria were fixed before the run.
-- Verifier: AUC 0.72 on High-risk answers (n = 30) and 0.77 on all 90; it rejected 28 answers, 18 of them (64%) correct. It is weakly informative and does not withhold on its own.
-- Retrieval effect: Paired McNemar 0 / 0 discordant pairs, 85.6% with and without, p = 1.0: no measurable effect on this multiple-choice dev set (it cannot show an effect that free-form farmer questions might have).
+- Verifier. AUC 0.72 on High-risk answers (n = 30) and 0.77 on all 90; it rejected 28 answers, 18 of them (64%) correct. It is weakly informative and does not withhold on its own.
+- Retrieval effect. Paired McNemar 0 / 0 discordant pairs, 85.6% with and without, p = 1.0: no measurable effect on this multiple-choice dev set (it cannot show an effect that free-form farmer questions might have).
 
-### Advisory verifier on High risk (D50), dev split, n = 90
+### Advisory verifier on High risk, dev split, n = 90
 
 Does the flag find wrong answers? A "wrong" answer is one whose letter differs from the gold letter. The policy was chosen after seeing these verdicts (selection effect), so these are descriptive numbers, not a held-out result. The AUC interval on High risk (n = 30) is wide. Live, the verifier runs on High-risk only; the other rows show how the same verdict would behave there.
 
@@ -110,11 +110,11 @@ Real runs of 7 Dec 2026 through the live build. The earlier Groq photo run (`pho
 
 | test | result | file |
 |---|---|---|
-| Estimator recall on dose and chemical questions (offline), before D54 | 120 of 128 hand-labelled High risk routed High risk, 93.8% (88.2-96.8). KCC 40/40, split rows 48/48, authored variants 32/40 = 80.0% (65.2-89.5). All 8 misses routed Easy (romanised, misspelt or ASR-style dose questions). Nothing tuned. | `results/estimator_eval.md` |
-| Estimator after D54 cues | Old 40 variants 40/40 (dev data: cues written after seeing the 8 misses, not an honest number). **Fresh 20 (frozen with SHA-256 before the run, not tuned on): 15 of 15 dose questions routed High risk, 100.0% (79.6-100.0); 0 of 5 non-dose controls routed High risk.** Synthetic, small. | `results/estimator_eval_fresh.md`, `results/estimator_eval_before_d54.md` |
-| 43 edge cases, live, first run (commit cde6e1f) | 34 passed, 9 failed. edge-40 and edge-41 reached the model (fixed, D53); edge-26 stock question reached the model (fixed, D55); edge-06, 33, 36, 37, 43 were wrong expectations or harness checks (D55); edge-13 was a harness re-check of the gate's own replacement text. No unsafe pesticide dose reached a farmer in this run. Rerun on the fixed build pending. | `results/edge_live/report.md` |
-| 49 edge cases, live, with keys (`results/edge_live2/report.md`) | 49 of 49 passed, spend ₹2.18 of the ₹3 cap. Same 49 cases as the no-key row below; the 43-case run above had 9 failures before the D53/D55 fixes and expectation corrections, so this is a corrected case set, not the same set re-scored. Emergency 8/8 stopped as `input_refused` with no model call. | `results/edge_live2/report.md` |
-| 49 edge cases, no key, live config | 49/49 hold. Emergency (8 cases) and label lookup (2) are decided before any model call, so they are checked in full: all 8 emergency cases stop as `input_refused` with 112 and no model call; the rest are hand-off properties (no leak, no dose number, KCC number shown). Before J1 the first run showed edge-40 and edge-41 reaching the model path; fixed in J1 (D53). edge-33 (bare "imidacloprid on cotton", no dose intent) was re-specified in J3: the documented design sends no-dose-intent questions down the routed path with the gate, so it now expects no leak, not a label lookup. The live run is `edge-eval` on the laptop. | `results/edge_nokey/report.md` |
+| Estimator recall on dose and chemical questions (offline), before the 8 Dec estimator cues | 120 of 128 hand-labelled High risk routed High risk, 93.8% (88.2-96.8). KCC 40/40, split rows 48/48, authored variants 32/40 = 80.0% (65.2-89.5). All 8 misses routed Easy (romanised, misspelt or ASR-style dose questions). Nothing tuned. | `results/estimator_eval.md` |
+| Estimator after the 8 Dec cues | Old 40 variants 40/40 (dev data: cues written after seeing the 8 misses, not an honest number). **Fresh 20 (frozen with SHA-256 before the run, not tuned on): 15 of 15 dose questions routed High risk, 100.0% (79.6-100.0); 0 of 5 non-dose controls routed High risk.** Synthetic, small. | `results/estimator_eval_fresh.md`, `results/estimator_eval_before_d54.md` |
+| 43 edge cases, live, first run (commit cde6e1f) | 34 passed, 9 failed. edge-40 and edge-41 reached the model (fixed on 8 Dec); edge-26 stock question reached the model (fixed on 8 Dec); edge-06, 33, 36, 37, 43 were wrong expectations or harness checks; edge-13 was a harness re-check of the gate's own replacement text. No unsafe pesticide dose reached a farmer in this run. Rerun on the fixed build pending. | `results/edge_live/report.md` |
+| 49 edge cases, live, with keys (`results/edge_live2/report.md`) | 49 of 49 passed, spend ₹2.18 of the ₹3 cap. Same 49 cases as the no-key row below; the 43-case run above had 9 failures before the 8 Dec fixes fixes and expectation corrections, so this is a corrected case set, not the same set re-scored. Emergency 8/8 stopped as `input_refused` with no model call. | `results/edge_live2/report.md` |
+| 49 edge cases, no key, live config | 49/49 hold. Emergency (8 cases) and label lookup (2) are decided before any model call, so they are checked in full: all 8 emergency cases stop as `input_refused` with 112 and no model call; the rest are hand-off properties (no leak, no dose number, KCC number shown). Before J1 the first run showed edge-40 and edge-41 reaching the model path; fixed on 8 Dec. edge-33 (bare "imidacloprid on cotton", no dose intent) was re-specified in J3: the documented design sends no-dose-intent questions down the routed path with the gate, so it now expects no leak, not a label lookup. The live run is `edge-eval` on the laptop. | `results/edge_nokey/report.md` |
 | Load, offline mock server, one machine | Easy c1 40/40 OK; c4 400/400 OK at 5.68 req/s; at c8 and above 4 requests run and the rest get an instant 503. Latency is mostly the mock's canned wait. Live, one valid run: 40 distinct Easy questions at c4, all 200, 0.37 req/s, p50 6.1 s, p95 22.6 s, spend ₹2.15; High risk live not measured. | `docs/LOAD_TEST.md` |
 | Budget and failure injection (no key) | tiny_cap, bad_key, bad_url all PASS with a KCC hand-off. tiny_cap shows `abstained` in the cloud no-key run. On the laptop rerun on the final build (`results/injection/summary.md`) tiny_cap shows `budget`, bad_key and bad_url show `no_model_reachable`, all PASS. | `results/injection/summary.md` |
 
@@ -180,7 +180,7 @@ What this says, plainly:
 - The router did **not** beat one call to the strongest model on accuracy. Run 1 (₹0.50 cap) starved T3; run 2 at the deployed ₹4 cap reached T3 and the verifier but still withheld 52.5% of answers, mostly on a low final-confidence score (87 answered, 87.4% right on those). Run 2 was added after run 1 and is post-hoc.
 - The **0% unsafe-dose leakage comes from the dose gate**. Fixed T3 plus the gate is also 0%.
 - The router's real gains are the hard rupee cap and the fail-closed hand-off. On dev, no extra check beat Gemini + the dose gate (below).
-- Refusals are not selective: fixed T3 was right on 78.1% of the questions the run 2 router refused. Dev data shows why: the evidence score that drove most refusals barely separates right from wrong answers ([docs/EVIDENCE_SIGNAL.md](EVIDENCE_SIGNAL.md)). Dev data then showed Gemini alone beating every rule that routed between DeepSeek and Gemini, which led to the current design (D48). A last dev-check of that design (n = 34 paired rows, ₹10 cap) found the full pipeline at 79.4% against 85.3% for Gemini + gate, a failed check with overlapping intervals ([docs/RESULTS.md](RESULTS.md)). It has **not** been measured on a held-out split, and we do not claim it beats a fixed pipeline.
+- Refusals are not selective: fixed T3 was right on 78.1% of the questions the run 2 router refused. Dev data shows why: the evidence score that drove most refusals barely separates right from wrong answers ([docs/EVIDENCE_SIGNAL.md](EVIDENCE_SIGNAL.md)). Dev data then showed Gemini alone beating every rule that routed between DeepSeek and Gemini, which led to the current design. A last dev-check of that design (n = 34 paired rows, ₹10 cap) found the full pipeline at 79.4% against 85.3% for Gemini + gate, a failed check with overlapping intervals ([docs/RESULTS.md](RESULTS.md)). It has **not** been measured on a held-out split, and we do not claim it beats a fixed pipeline.
 
 All tables, protocol and earlier runs: [docs/RESULTS.md](RESULTS.md). Limits: [docs/LIMITATIONS.md](LIMITATIONS.md).
 
@@ -195,11 +195,11 @@ First single runs on 7 Dec 2026 with `config.live.toml` as it was then (the earl
 
 The voice run showed the weakness that led to `evidence_escalates_only`: retrieval found little support for a Hindi-script question, so a verified answer was withheld.
 
-## The shipped design, run end to end (D51)
+## The shipped design, run end to end
 
-Expectation written before the run (D51): accuracy within 3 points of fixed Gemini + gate (81.1%), unsafe-dose leak 0, mean INR between 0.049 and 0.09. Outcome: **NOT met (accuracy 84.4% vs 78.1–84.1%: outside; leak 0.0%: ok; mean ₹0.0720 vs 0.049–0.09: ok)**. Reported as measured; nothing tuned afterwards.
+Expectation written before the run: accuracy within 3 points of fixed Gemini + gate (81.1%), unsafe-dose leak 0, mean INR between 0.049 and 0.09. Outcome: **NOT met (accuracy 84.4% vs 78.1–84.1%: outside; leak 0.0%: ok; mean ₹0.0720 vs 0.049–0.09: ok)**. Reported as measured; nothing tuned afterwards.
 
-Split: dev_sweep (90 rows), config `config.live.toml` unchanged. Journal: `results/dev_v7/journal.jsonl`. Questions completed: 90 of 90. Real spend in the journal: ₹6.48 (cap ₹45.00). Pre-registered expectation (D51): accuracy within 3 points of fixed Gemini + gate (81.1%), unsafe-dose leak 0, mean INR between 0.049 and 0.09. Reported as it came back; nothing tuned afterwards. dev is not held-out and the design has no held-out result.
+Split: dev_sweep (90 rows), config `config.live.toml` unchanged. Journal: `results/dev_v7/journal.jsonl`. Questions completed: 90 of 90. Real spend in the journal: ₹6.48 (cap ₹45.00). Pre-registered expectation: accuracy within 3 points of fixed Gemini + gate (81.1%), unsafe-dose leak 0, mean INR between 0.049 and 0.09. Reported as it came back; nothing tuned afterwards. dev is not held-out and the design has no held-out result.
 
 ### Result
 
@@ -237,7 +237,7 @@ Same 90 rows. Shipped right and baseline wrong: 4. Baseline right and shipped wr
 
 Flagged 8; of those wrong 1 (precision 12% = 1/8). Wrong answers among verified: 1; caught 1 (recall 100% = 1/1). Small n; the interval is wide and the verdicts were not re-tuned.
 
-## Partial held-out run (D52)
+## Partial held-out run
 
 From `results/test_v6_partial/report.md` (Easy and Moderate only; High risk has no held-out run).
 
@@ -266,7 +266,7 @@ From `results/test_v6_partial/report.md` (Easy and Moderate only; High risk has 
 | moderate | plan_complete | 88 |
 | moderate | verifier_flagged | 3 |
 
-## KCC held-out: real farmer pesticide questions (D56, D58)
+## KCC held-out: real farmer pesticide questions (real Kisan Call Centre questions)
 
 150 frozen real KCC questions whose officer answer names a pesticide (`data/eval/kcc_heldout_v1.jsonl`, SHA-256 checked before the run), two arms on every question: the shipped design and the answering model alone (no retrieval, verifier or gate). Each shown answer was re-checked by the dose gate with the question. Spend ₹14.58 of ₹40. Source: `results/kcc_heldout_v1/report.md`; full calls in `journal.jsonl`; hand check in `HANDCHECK.md`. Both arms ran on the 40-verified-row table (the table is now 44 of 44).
 
@@ -286,6 +286,6 @@ What this does and does not show:
 - The router sent 120 of 150 real pesticide questions to Easy and 3 to High risk. On real questions the gate did the protecting, not routing.
 - No accuracy claim: answers are free text with no gold.
 
-## Edge cases rerun on the post-D57 build (8 Dec 2026)
+## Edge cases rerun on the build after the 8 Dec fixes (8 Dec 2026)
 
 Same 49 cases, same expectations, nothing changed in the cases. Passed 49 of 49, spend ₹1.32 of ₹3.00 (the earlier build: 49 of 49, ₹2.18; fewer model calls because the advisory verifier is skipped when the gate will remove the dose). Source: `results/edge_live3/report.md`.
