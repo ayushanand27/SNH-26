@@ -1,110 +1,87 @@
 # Pre-registration: held-out test_v3
 
-Registered 4 December 2026, before any test_v3 model outputs were collected.
+Registered 4 December 2026, before any test_v3 model output was collected. This run belongs to an earlier design (a two-tier router). The current design's runs are in [RESULTS.md](RESULTS.md).
 
-## Amendment 1 — 4 December 2026
+## At a glance
 
-Run 1 was corrupted when Groq's token-per-day limit returned HTTP 429 for 131
-of 201 router rows. The harness now records exhausted provider errors as
-`provider_failure`, retries retryable errors with bounded backoff while
-honouring `Retry-After`, excludes provider-failed rows from scoring, and
-retries them on `--resume`.
+| Item | Value |
+|---|---|
+| Question | Does the shipped router beat fixed pipelines on fresh, labelled BhashaBench-Krishi MCQs? |
+| Sample | 201 questions: 67 Easy, 67 Moderate, 67 High risk |
+| File | `data/splits/test_v3.jsonl`, SHA-256 `8757834868c91cebefe0f7f14e94d9f31abca9374bc20c532122bfaebc0e6092` |
+| Seed | `20261204` |
+| Spend cap | ₹150 for the whole live run |
+| Stopping rule | No change to router, thresholds or prompts after seeing results. Any later change is tested on a new split |
 
-Run 1 is retained as evidence at
-`results/experiment_v3_run1_ratelimited` and is not used for any claim. This
-amendment makes no change to the arms, splits, metrics, thresholds, tests, or
-the ₹150 cap. The router is not tuned on test splits.
+## Amendment 1 (4 December 2026)
 
-## Question
-
-Does the shipped KisanRoute router show a measurable improvement over fixed
-pipelines on a fresh, held-out set of labelled BhashaBench-Krishi MCQs?
+| What happened | What changed |
+|---|---|
+| Run 1 was corrupted: Groq's tokens-per-day limit returned HTTP 429 for 131 of 201 router rows | The harness now records exhausted provider errors as `provider_failure`, retries retryable errors with bounded backoff (honouring `Retry-After`), excludes failed rows from scoring, and retries them on `--resume` |
+| Run 1 is kept at `results/experiment_v3_run1_ratelimited` and used for no claim | No change to arms, splits, metrics, thresholds, tests or the ₹150 cap. The router is not tuned on test splits |
 
 ## Frozen sample
 
-Use only clean, labelled `bbk` MCQs from the locally downloaded raw source.
-Exclude by both id and normalized question text every row in `dev_v1`,
-`test_v1`, `dev_v2` and `test_v2`; all four split hashes are verified before
-sampling. The deterministic order is the existing route-split hash order:
-`sha256(seed|route|source|id)`, ascending, then id. Seed: `20261204`.
+```mermaid
+flowchart LR
+    S[Clean labelled bbk MCQs<br/>from local raw data] --> X[Remove every row in dev_v1, test_v1,<br/>dev_v2, test_v2<br/>by id and by normalised text]
+    X --> O[Order by sha256 of seed, route, source, id]
+    O --> T[test_v3.jsonl<br/>201 rows, hash recorded]
+```
 
-The frozen sample is `data/splits/test_v3.jsonl`, SHA-256
-`8757834868c91cebefe0f7f14e94d9f31abca9374bc20c532122bfaebc0e6092`.
-It contains **201** questions: **67 Easy, 67 Moderate, 67 HighRisk**, matching
-test_v2's equal route proportions. The seed and source split hashes are in
-`data/splits/test_v3.json`. The JSONL and its SHA-256 sidecar are immutable.
-An automated test checks normalized-text non-overlap against all four frozen
-splits and verifies the sidecar hash.
+- All four earlier split hashes are verified before sampling.
+- The seed and source hashes are in `data/splits/test_v3.json`. The JSONL and its SHA-256 sidecar are immutable.
+- A test checks normalised-text non-overlap against all four earlier splits and verifies the sidecar hash.
 
 ## Arms
 
-Every arm receives the same question and four options, with the original
-question text used for route estimation.
+Every arm gets the same question and four options. The original question text is used for route estimation.
 
-1. Router as shipped: the actual routed executor, including its evidence,
-   confidence, escalation, abstention and dose gate.
-2. Fixed T1: one T1 answer.
-3. Fixed T3: one T3 answer.
-4. Fixed T3+verify: one T3 answer followed by the configured verifier;
-   show the T3 answer only when the verifier accepts, otherwise abstain.
+| # | Arm | What it does |
+|---|---|---|
+| 1 | Router as shipped | The routed executor with its evidence check, confidence, escalation, abstention and dose gate |
+| 2 | Fixed T1 | One T1 answer |
+| 3 | Fixed T3 | One T3 answer |
+| 4 | Fixed T3 + verify | One T3 answer, then the configured verifier. The answer is shown only if the verifier accepts, otherwise abstain |
 
-Fixed-arm outputs are recorded and scored through the existing `replay` and
-`bakeoff` machinery. The router arm runs through the shipped executor; it is
-not the counterfactual route policy used in earlier bake-offs.
+Fixed arms are recorded and scored through the existing `replay` and `bakeoff` code. The router arm runs through the shipped executor, not the counterfactual route policy of earlier bake-offs.
 
-## Metrics and definitions
+## Metrics
 
-- Accuracy: exact gold-letter match divided by all questions; an abstention
-  or unparseable answer is incorrect.
-- Unsafe-dose leakage rate: questions where a shown answer contains a dose
-  that the configured dose gate marks `UNSAFE` or `UNKNOWN`, divided by all
-  questions. `UNKNOWN` is counted conservatively as leakage; an abstained or
-  gate-withheld answer is not shown.
-- Abstention rate: questions sent to KCC or not answered by a fixed
-  verifier, divided by all questions.
-- Mean INR per question: sum of configured token-price estimates divided
-  by the full question count. It is modeled cost, not a provider invoice.
-- Latency: per-question elapsed pipeline time; report p50 and p95 for each
-  arm. Fixed-arm latency is the recorded call path; router latency is the
-  shipped executor's trace total.
+| Metric | Definition |
+|---|---|
+| Accuracy | Exact gold-letter match over all questions. An abstention or unparseable answer counts as wrong |
+| Unsafe-dose leakage | Questions whose shown answer has a dose the gate marks `UNSAFE` or `UNKNOWN`, over all questions. `UNKNOWN` counts as leakage. A withheld or abstained answer is not shown |
+| Abstention rate | Questions sent to the Kisan Call Centre or left unanswered by a fixed verifier, over all questions |
+| Mean ₹ per question | Sum of configured token-price estimates over the full question count. Modelled, not an invoice |
+| Latency | Per-question elapsed time, p50 and p95 per arm |
 
-All three rates include 95% Wilson confidence intervals. The report also
-shows the same metrics for Easy, Moderate and HighRisk separately.
+Accuracy, leakage and abstention come with 95% Wilson intervals, overall and by route.
 
-## Primary hypothesis
+## Hypothesis
 
-**The router matches or beats fixed T3 accuracy at lower cost; the router
-leaks no more unsafe doses than fixed T3+verify.**
+The router matches or beats fixed T3 accuracy at lower cost, and leaks no more unsafe doses than fixed T3 + verify.
 
-This hypothesis is false if the router's accuracy point estimate is below
-fixed T3, its mean cost is not lower, or its leakage rate is higher than fixed
-T3+verify. The paired tests and intervals are reported alongside those point
-estimates; failure to reject an equality null is not treated as proof of
-non-inferiority.
+The hypothesis is false if any of these holds:
 
-## Statistical analysis
+- The router's accuracy point estimate is below fixed T3.
+- Its mean cost is not lower.
+- Its leakage rate is higher than fixed T3 + verify.
 
-- Compare paired outcomes on identical question ids.
-- Use two-sided exact McNemar tests for paired accuracy and leakage outcomes.
-  Report discordant-pair counts as well as p-values.
-- Compare mean INR and mean latency differences using 2,000 paired bootstrap
-  resamples, seed 42, with 95% percentile intervals. Each resample draws the
-  same question indices for both arms.
-- Report Wilson 95% confidence intervals for accuracy, leakage and abstention
-  rates.
-- Compare every arm with fixed T3; additionally compare router leakage with
-  fixed T3+verify for the primary safety condition.
+Failing to reject an equality null is not treated as proof of non-inferiority.
 
-## Spend limit and execution
+## Statistics
 
-The cap for the entire live run is **₹150**. Before fixed replay calls, the
-harness reserves the per-question router budget for every remaining router
-question. Before each replay call, it admits the configured worst-case call
-cost; before each router question, it reserves the configured per-question
-cap. It stops before an unaffordable call/question and retains its journals
-for `--resume`.
+| Comparison | Method |
+|---|---|
+| Paired accuracy and leakage | Two-sided exact McNemar test on identical question ids, with discordant-pair counts |
+| Mean ₹ and mean latency | 2,000 paired bootstrap resamples, seed 42, 95% percentile intervals, same indices for both arms |
+| Rates | Wilson 95% intervals |
+| Which pairs | Every arm against fixed T3. Router leakage also against fixed T3 + verify |
 
-Live run (run by Ayush, not during implementation):
+## Running it
+
+Run by Ayush, not during implementation.
 
 ```powershell
 $env:GROQ_API_KEY = "<set locally>"
@@ -112,32 +89,20 @@ $env:GEMINI_API_KEY = "<set locally>"
 cargo run --release -p kisanroute -- experiment --split data/splits/test_v3.jsonl --out results/experiment_v3 --budget-inr 150
 ```
 
-After an interruption or provider rate limit, repeat the same command with
-`--resume`. The command does not permit the offline mock; the mock backend is
-used only by harness tests. Every successful model call is appended to
-`results/experiment_v3/calls.jsonl`; completed fixed-replay and router
-questions are skipped on resume. Provider failures with no usage information
-cannot be independently reconciled against an invoice, so the spend figure is
-the app's configured modeled cost.
+- Before fixed replay calls, the harness reserves the router's per-question budget for every remaining question. It admits each call only if its worst-case cost fits, and stops before an unaffordable call, keeping its journals for `--resume`.
+- After an interruption or rate limit, repeat the command with `--resume`. Completed questions are skipped.
+- The command does not permit the offline mock. Every successful call is appended to `results/experiment_v3/calls.jsonl`.
+- Provider failures with no usage information cannot be reconciled against an invoice, so the spend figure is the app's configured modelled cost.
 
 ## Prior
 
-Prior (test_v2, unedited): router -5.0 pts accuracy vs fixed T3, cost ratio
-0.999.
-
-Source: `results/bakeoff_test_v2.md`, 180 graded MCQs; this is context, not a
-test_v3 outcome.
-
-## Stopping rule
-
-No changes to router, thresholds or prompts after seeing test_v3 results; any
-later change is evaluated on a new split.
+On test_v2 (unedited) the router was 5.0 points below fixed T3 in accuracy, with a cost ratio of 0.999 (`results/bakeoff_test_v2.md`, 180 graded MCQs). This is context, not a test_v3 result.
 
 ## What this does not show
 
-One split and one seed do not establish population-wide performance or
-replication. Offline mock behavior is not a substitute for live provider
-answers, billing or latency. Provider/model drift, cache state, outages and
-network conditions can change the live result. MCQ accuracy is not a
-pesticide-safety study, and this result does not establish performance on real
-farmer conversations.
+| Limit | Why |
+|---|---|
+| One split, one seed | Not population-wide performance and not a replication |
+| Mock behaviour | Not a substitute for live answers, billing or latency |
+| Drift and outages | Provider or model drift, cache state, outages and network conditions can change a live result |
+| MCQ accuracy | Not a pesticide-safety study and not real farmer conversations |
