@@ -2,6 +2,14 @@
 
 Start with the root [README](../README.md). Everything below is grouped by the question it answers.
 
+```mermaid
+flowchart LR
+    A[What was asked] --> B[How it works]
+    B --> C[Evidence]
+    C --> D[Limits and disclosure]
+    D --> E[Submission]
+```
+
 ## What was asked and how it is met
 
 | Doc | Read it for |
