@@ -76,9 +76,9 @@ def has(name):
 
 
 def before_after():
-    """The D49 before/after tables. After columns show 'not run' until after_*.json exist."""
+    """The before/after tables. After columns show 'not run' until after_*.json exist."""
     fz = load("fuzzy_reroute.json")
-    o = ["Same inputs, one change each, not a held-out test. n = 12 each. The changes were chosen after reading the 'before' failures on these same inputs, so any gain below is measured on the inputs that exposed the faults. What changed and why: D49 in [DECISIONS.md](DECISIONS.md). The after runs are one run per input, saved whatever they show, in `results/media_eval/after_voice_N.json` and `after_photo_N.json` (`scripts/media_after.py`, total spend capped at ₹5); an after column that says 'not run' has no result yet.", ""]
+    o = ["Same inputs, one change each, not a held-out test. n = 12 each. The changes were chosen after reading the 'before' failures on these same inputs, so any gain below is measured on the inputs that exposed the faults. What changed and why: the input-robustness change in [DECISIONS.md](DECISIONS.md). The after runs are one run per input, saved whatever they show, in `results/media_eval/after_voice_N.json` and `after_photo_N.json` (`scripts/media_after.py`, total spend capped at ₹5); an after column that says 'not run' has no result yet.", ""]
     # C1 voice
     o += ["### C1 Whisper vocabulary prompt (`[media].whisper_prompt`), voice notes 1 to 12", "",
           "| Note | Before: transcript | Before route | After: transcript | After route |", "|--:|---|---|---|---|"]

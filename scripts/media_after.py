@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the D49 'after' pass once: 12 voice notes on Groq, 12 photos on Velona.
+"""Run the 'after' pass once: 12 voice notes on Groq, 12 photos on Velona.
 
 Usage: python scripts/media_after.py voice|photo|all [--cap-inr 5]
 
