@@ -106,7 +106,7 @@ Real runs of 7 Dec 2026 through the live build. The earlier Groq photo run (`pho
 
 `no_model_reachable` is the typed stop for a missing or unreachable provider; `step_failed` is the same hand-off after a model call failed mid-run. Neither is counted in the dev table because no dev row had a provider failure in the stored replays.
 
-## Edge testing (Part G), what each run shows
+## Edge testing, what each run shows
 
 | test | result | file |
 |---|---|---|
