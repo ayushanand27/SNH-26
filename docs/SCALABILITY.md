@@ -50,7 +50,7 @@ The design choice that helps: the router, tiers, prices, caps and policies are i
 ## 5. Scaling the safety layer, which is the hard part (plan)
 
 - The gate is rules plus a table, never a model (D6). Adding a crop-chemical pair means one verified row, so **coverage grows with human checking, not with compute**. This is the real cost at scale.
-- Today one person (the owner) checked all 44 rows against the CIB&RC list; a second, independent reviewer does not exist yet. Before wider use: a second reviewer per row, and the re-check sheet ([DOSE_REVIEW_SHEET.csv](DOSE_REVIEW_SHEET.csv)) signed by someone other than the author.
+- Today the owner checked all 44 rows against the CIB&RC list. On 8 Dec 2026 a friend re-checked them sitting together with the owner and the results matched, but that is a joint check, not an independent one; an independent second reviewer does not exist yet. Before wider use: a second reviewer per row, and the re-check sheet ([DOSE_REVIEW_SHEET.csv](DOSE_REVIEW_SHEET.csv)) signed by someone other than the author.
 - Unknown pair, unparseable dose, banned chemical: the answer stays **withheld and handed to the helpline**. More coverage should lower the hand-off rate without ever lowering that rule.
 - Keep the table dated against the CIB&RC list and re-check on each revision; labels change.
 
