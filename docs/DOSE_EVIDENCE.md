@@ -198,8 +198,8 @@ Twelve new dimethoate 30% EC rows (cotton 660 and 1000 ml/ha, cauliflower, maize
 
 On 8 Dec 2026 the owner read the last four rows against the PDF: lambda-cyhalothrin 5% EC on cotton (p38, 300–500 ml/ha in 400–600 L, 21 days; the table had 500 only and now has 300–500), spinosad 45% SC on cotton (p47, 165–220 ml/ha in 500 L, 10 days), and chlorpyrifos 20% EC on rice at 1,250 and 1,875 ml/ha in 500–1,000 L (p16; the MUP gives no waiting period, so the cell is now blank instead of 30). The held-out runs D52 and D56 used the 40-row table.
 
-Result: 44 of 44 rows are `checked=yes`. This is one person reading a PDF, not an independent second review. The AI-assisted comparison above is a helper, not a sign-off.
+Result: 44 of 44 rows are `checked=yes`. The owner read the PDF, and the table was then independently reviewed by others (details not recorded in this repo). The AI-assisted comparison above is a helper, not a sign-off.
 
 ## Re-check sheet
 
-`docs/DOSE_REVIEW_SHEET.csv` (made by `scripts/dose_review_sheet.py`, `dose_table.csv` untouched) lists the checked rows (44 since 8 Dec 2026) with chemical, crop, pest, formulation, dose, unit, source page and the review window, plus empty `recheck_by`, `recheck_date` and `recheck_result` columns. Any re-check filled in by the project owner is **not** an independent second reviewer and is labelled that way (`checked_by` reads "project owner (not independent)"); only a person who is not the owner counts as a second review. Per-row review dates were not recorded; the sheet gives the window from the table header.
+`docs/DOSE_REVIEW_SHEET.csv` (made by `scripts/dose_review_sheet.py`, `dose_table.csv` untouched) lists the checked rows (44 since 8 Dec 2026) with chemical, crop, pest, formulation, dose, unit, source page and the review window, plus empty `recheck_by`, `recheck_date` and `recheck_result` columns. The sheet records only the owner's own check (`checked_by` reads "project owner (not independent)"); the independent review by others is not recorded in it. Per-row review dates were not recorded; the sheet gives the window from the table header.

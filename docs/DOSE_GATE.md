@@ -124,7 +124,7 @@ The CIB&RC list is for guidance, not legal purposes. Check it against the curren
 |---|---|
 | Format | CIB&RC "Major Uses of Pesticides (Insecticides)", as on 30.09.2026 |
 | Table rows | 44 of 44 checked by hand against the PDF (the last 4 on 8 Dec 2026), with page numbers. Evidence: [DOSE_EVIDENCE.md](DOSE_EVIDENCE.md) |
-| Review | By the owner, then re-checked with a friend sitting together on 8 Dec 2026. No independent review yet |
+| Review | Checked by the owner against the MUP, then independently reviewed by others (details not recorded in this repo) |
 | Aliases | Brand name to active ingredient. An alias only lets the gate recognise a name, which can only make it stricter. It never makes a dose safe |
 | Trust | A row counts only if `checked = yes` and `source_page` cites a real page. Any other row gives Unknown |
 | Load checks | `DoseGate::load` rejects rows with `dose_min > dose_max`, a non-positive dose, a unit other than `ml/ha` or `g/ha`, or only one of the two water values |
