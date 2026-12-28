@@ -8,8 +8,8 @@ SNH'26 · Problem **SNH-AI-02 NeuroRoute** · AI track · Ayush Anand, Manipal U
 
 | | |
 |---|---|
-| **Live app** | <https://kisanroute.proudbeach-00e2b0a0.southeastasia.azurecontainerapps.io> |
 | **Demo video** | <https://youtu.be/TN8i99lo7U0> |
+| **Live app** | <https://kisanroute.proudbeach-00e2b0a0.southeastasia.azurecontainerapps.io> (not answering when checked on 28 Dec 2026; the video shows it running, and [Quick start](#quick-start) runs it offline with no key) |
 | **Slides** | <https://docs.google.com/presentation/d/1ImBbcI03-Nn4UoEig4UCHiTT6eHHVggg/edit?usp=sharing> |
 
 [![CI](https://github.com/ayushanand27/SNH-26/actions/workflows/ci.yml/badge.svg)](https://github.com/ayushanand27/SNH-26/actions/workflows/ci.yml)
